@@ -26,6 +26,7 @@ pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
 The editable install puts `valtoryn_tooling` (the `tools/` directory) and the library packages on the import path. The tools and tests then import by package name, without `sys.path` edits.
 
 ```bash
+ruff check .
 python tools/check_docs.py
 python tools/check_config.py
 python tools/check_interfaces.py
@@ -46,6 +47,7 @@ A pull request should:
 - Include a concise validation record with commands, environment, and results.
 - Call out unresolved risks, skipped tests, hardware dependencies, and evidence limitations.
 - Update the implementation-status and related documents when implementation or validation status changes.
+- Be current with `main` when you merge. Two pull requests that each pass CI can fail together (on 12 December 2026 a new test file broke a packaging guard added by another pull request). Update your branch from `main` and rerun the local checks before merging.
 
 Use descriptive titles and conventional, scoped commits (for example, `fix(drive): reject non-finite wheel commands`). Keep the PR focused; avoid unrelated formatting or generated artifacts.
 

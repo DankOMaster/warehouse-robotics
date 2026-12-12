@@ -103,13 +103,13 @@ Each interface has a simulated counterpart implementing identical semantics:
 | HI-6 | EtherCAT evaluation for modular machines (fieldbus identity/topology precedent, R02 §3.7) — defer until mechanical modularity phase |
 
 
-## 6. Implementation status (3 December 2026)
+## 6. Implementation status (12 December 2026)
 
-The repository contains ROS message/service/action packages, a differential-drive `ros2_control` plugin, a CiA 402 codec, a virtual CAN bus and drive model, and a TCP client/daemon software interface. These components are built or exercised in the ROS/Python CI lanes as documented in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+The repository contains ROS message/service/action packages, a differential-drive `ros2_control` plugin, a CiA 402 codec, a virtual CAN bus and drive model, a software CiA 402 master and SocketCAN transport (exercised only against the virtual bus), and a TCP client/daemon software interface. These components are built or exercised in the ROS/Python CI lanes as documented in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 The following remain proposals or hardware-gated work, not implemented physical interfaces:
 
-- physical CiA 402 drive-node adapter and SocketCAN receive/dispatch;
+- validation of the CiA 402 master and SocketCAN receive/dispatch against a physical drive and CAN bus;
 - selected drive, connector, harness, MCU and BMS part numbers;
 - IMU driver and measured Allan-variance parameters;
 - physical safety-state channel and safety-controller integration;
