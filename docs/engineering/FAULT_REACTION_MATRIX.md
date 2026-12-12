@@ -28,8 +28,8 @@ These are the fault classes a real robot needs a defined reaction for. The repos
 
 | # | Fault / condition | Intended owner of the reaction | Status |
 |---|---|---|---|
-| 12 | Emergency stop pressed | Independent safety domain (outside ROS); hardwired chain | **[UNRESOLVED]** no circuit, no interface beyond the proposed `SafetyStatus` message |
-| 13 | Protective scanner field violation | Safety scanner outputs into the safety domain | **[UNRESOLVED]** `SafetyStatus.protective_field_clear` is a proposed, unimplemented interface |
+| 12 | Emergency stop pressed | Independent safety domain (outside ROS); hardwired chain | **[UNRESOLVED]** no circuit; the only interface is the `SafetyStatus` message, consumed in software and fed in simulation by a labelled simulated source, with no hardware source |
+| 13 | Protective scanner field violation | Safety scanner outputs into the safety domain | **[UNRESOLVED]** `SafetyStatus.protective_field_clear` is read by the software gate, but no scanner or safety-domain source feeds it outside simulation |
 | 14 | Safe torque off / safe stop (STO, SS1) | Drive safety inputs, safety controller | **[UNRESOLVED]** read-only status is proposed; no wiring or drive selected |
 | 15 | Holding brake engagement on power loss or fault | Drive/MCU hardware | **[UNRESOLVED]** no brake in the reference configuration |
 | 16 | Drive over-current, over-temperature, encoder fault | Drive firmware; reported via CiA 402 error code | **[UNRESOLVED]** codec decodes the error code; no thresholds or vendor drive |

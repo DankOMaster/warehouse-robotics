@@ -3,7 +3,7 @@
 > **Reading note:** this is a chronological engineering log. Older sections are snapshots from the date they were written; their statements about “remaining” or “not implemented” work may be superseded by later entries. For the current baseline, use [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md) and [DEVELOPMENT_ROADMAP.md](engineering/DEVELOPMENT_ROADMAP.md).
 
 > Persistent checkpoint for multi-session work. Update after each completed milestone.
-> Last updated: 2026-12-03.
+> Last updated: 2026-12-12.
 
 ## Phase 4 closure work — charging model + state persistence (2026-12-02)
 
@@ -64,7 +64,7 @@ Remaining work, in order:
    `--controller-manager /amr02/controller_manager`.
 3. `nav2.launch.py`: accept `namespace` + `params_file` args and pass
    `namespace` through to `nav2_bringup/bringup_launch.py`.
-4. `config/nav2_params_amr02.yaml`: copy of nav2_params.yaml with
+4. `config/nav2_params_amr02.yaml` (now `src/valtoryn_bringup/config/nav2_params_amr02.yaml`): copy of nav2_params.yaml with
    `base_link`→`amr02_base_link`, `odom` frame→`amr02_odom` (AMCL
    `odom_frame_id`, costmap `global_frame`/`robot_base_frame`),
    `/scan`→`/amr02/scan`, odom topics namespaced. Also a controllers param
@@ -877,3 +877,12 @@ This checkpoint supersedes earlier statements in the chronology that described m
 ## 2026-12-06 — Correction: drive-daemon physical path wording
 
 The 2026-12-03 reconciliation above (and the README, SECURITY.md, IMPLEMENTATION_STATUS, DECISION_GATES and DEPENDENCY_MATRIX text it fed) said the daemon only creates virtual drives and rejects SocketCAN. The source had already moved on: `PhysicalCiA402Drive` (master side), `SocketCanBus` subscription/dispatch and `tools/run_drive_bench_check.py` exist (see `docs/engineering/CAN_BENCH_VALIDATION.md`). They are exercised only on the virtual bus and have not been run against a physical drive. The documents now say that, and the daemon refuses a `socketcan:` bus unless `--allow-unvalidated-physical-bus` is passed (QA audit issues #67 and #73).
+
+
+## 2026-12-12 — CI repair and documentation reconciliation
+
+**CI.** The default branch failed `static-and-unit-checks` because `tests/test_api_scopes.py` (#181) still edited `sys.path`, which the packaging guard added by #179 forbids; each pull request passed alone. Pull request #183 imports the module by package name and changes the workflow so runs on the default branch are never cancelled, adds a weekly scheduled run and a `merge_group` trigger. Run [48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658) on `0385c48` passed all three jobs. The default branch has no branch protection, so the same collision can recur until required checks and up-to-date branches are enforced.
+
+**Documentation.** Status statements were re-checked against source and CI at `0385c48`. The 2026-12-06 correction above missed several documents that still said the drive daemon builds virtual drives only and that `SocketCanBus.subscribe()` is not implemented: `HARDWARE_ABSTRACTION.md`, `DEVELOPMENT_ROADMAP.md`, `SYSTEM_ARCHITECTURE.md` and `HARDWARE_INTERFACE_SPECIFICATION.md`. They now say what the source does: a software master, SocketCAN transport and bench harness exist, have only been exercised on the virtual bus, and have never run against a physical drive. Other corrections: VDA 5050 status (vehicle addressing, `headerId`, connection message and last will are implemented and unit-tested against a fake client; #61 is still open), the order API's credential scopes, the CI baseline and run ids, and the dead R02-S23 source link.
+
+**Not changed.** No hardware was available and no physical test, measurement or safety evidence was produced. GitHub shows issue #23 closed, but the threshold registry has 0 measured rows, so no F-dimension threshold is established.

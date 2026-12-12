@@ -1,6 +1,6 @@
 # Hardware abstraction — Valtoryn platform
 
-> **Status:** Architecture specification with partial software implementation. Mock/Gazebo interfaces, the C++ ROS hardware plugin, a virtual CiA 402 model and a TCP drive client exist. The physical SocketCAN/CiA 402 backend is not operational; do not infer physical readiness from generated URDF or a successful virtual-drive test. See [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
+> **Status:** Architecture specification with partial software implementation. Mock/Gazebo interfaces, the C++ ROS hardware plugin, a virtual CiA 402 model, a software CiA 402 master (`PhysicalCiA402Drive`), a python-can SocketCAN transport and a TCP drive client exist. The master and transport have only been exercised against the virtual bus; the physical SocketCAN/CiA 402 backend has never run against hardware and is not validated; do not infer physical readiness from generated URDF or a successful virtual-drive test. See [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Basis:** R02 §3.2/§5, R03 §15, R04 §2.2, R05 §5.1, R08 §4.
 
 ## 1. Boundary definition
@@ -63,7 +63,7 @@ upstream contribution (R03 unresolved #3).
 ## 4. Actuator and drive boundary
 
 The interface is intended to support interchangeable drive families (R03 §15.6 [REC]); the currently implemented
-CiA 402 path is a virtual-drive software model only. Physical drive integration is tracked separately in issue #18.
+CiA 402 path is a virtual-drive software model plus a master-side software adapter that has only been exercised against that model. Physical drive integration is tracked separately in issue #18.
 
 | Backend | Interface | Status |
 |---|---|---|
@@ -116,16 +116,18 @@ Every backend (real, Gazebo, mock, HIL) must implement the same interface set fo
 | Plugin mapping in URDF generator | `mock`: `<plugin>valtoryn_diff_drive/DiffDriveHardware</plugin>` with `mock_hardware: true`.<br>`gazebo`: `<plugin>gz_ros2_control/GazeboSimSystem</plugin>` with `<gazebo>` system plugin.<br>`physical`: `<plugin>valtoryn_diff_drive/DiffDriveHardware</plugin>` with `mock_hardware: false` + `drive_daemon_url` (ADR-014: thin TCP client of the Valtoryn drive daemon, which owns the CAN bus). |
 | Same command/state interface names, types, units, limits | Limits enforced identically (mock may relax for testability, declared in config) |
 | Same lifecycle semantics | configure→activate→read/write→deactivate→cleanup; error→FINALIZED |
-| Physical backend availability | The C++ plugin contains a TCP daemon client and fails closed on connection/protocol/fault errors. However, the daemon currently constructs virtual drives only and rejects SocketCAN; a physical CiA 402 node adapter and SocketCAN receive/dispatch are not implemented. **Physical motion is unavailable.** |
+| Physical backend availability | The C++ plugin contains a TCP daemon client and fails closed on connection/protocol/fault errors. On the virtual bus the daemon hosts `VirtualCiA402Drive` slaves; on a SocketCAN bus it acts as master through `PhysicalCiA402Drive` and refuses to start unless `--allow-unvalidated-physical-bus` is given (and `--allow-placeholder-eds` while the EDS mapping is a placeholder). The master path has never run against a physical drive. **Physical motion is not validated and must not be assumed available.** |
 | Same diagnostics topics | Simulator reports simulated faults through the same path |
 | Determinism label | Real: physical; sim: statistical (N-run gates per R05 §5.7) |
 
 Mock hardware (`valtoryn_diff_drive/DiffDriveHardware`) supports software controller/launch testing, and Gazebo
 physics simulation uses the standard `gz_ros2_control` system plugin. The C++ hardware component also contains a
-TCP JSON-lines client for the Valtoryn drive daemon. At present that daemon creates `VirtualCiA402Drive` objects
-only; its SocketCAN bus scaffold is not connected to a physical CiA 402 drive implementation. The daemon now
-rejects SocketCAN requests explicitly. Therefore the TCP path and `tools/run_hil_check.py` demonstrate software
-interface behavior against virtual drives only. They are not a usable physical backend or physical HIL result.
+TCP JSON-lines client for the Valtoryn drive daemon. On the virtual bus that daemon hosts `VirtualCiA402Drive`
+objects; on a SocketCAN bus it would act as the CiA 402 master of the drives through `PhysicalCiA402Drive`, and it
+refuses a `socketcan:` bus unless `--allow-unvalidated-physical-bus` is passed. The TCP path and
+`tools/run_hil_check.py` demonstrate software interface behavior against virtual drives, and
+`tools/run_drive_bench_check.py` is the harness for a future supervised bench run. None of them is a validated
+physical backend or a physical HIL result.
 
 ## 9. Error handling contract
 
@@ -155,10 +157,10 @@ The current verified backends are mock/software and Gazebo. The software drive m
 
 The real hardware path is still blocked:
 
-1. `SocketCanBus.subscribe()` is not implemented for the drive-node callback interface.
-2. `DriveDaemon` currently constructs `VirtualCiA402Drive` instances and has no physical CiA 402 drive node adapter.
-3. No physical CAN bench result is present.
+1. No physical CAN bench result is present. The master (`PhysicalCiA402Drive`), `SocketCanBus` and `tools/run_drive_bench_check.py` have only been exercised on the virtual bus, and the hardware-only receive path is not covered by tests.
+2. The EDS mapping is a placeholder (`model: unconfigured`); no vendor drive profile has been validated.
+3. No physical safety channel exists.
 
-A request to start the current daemon on `socketcan:IFACE` is rejected. This is intentional fail-closed behavior; it avoids making a virtual drive model appear to be a real motor adapter. Issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18) tracks the physical CAN path and bench validation. Do not connect real motors or claim a physical backend until that issue is resolved with code and evidence.
+A request to start the daemon on `socketcan:IFACE` is refused unless `--allow-unvalidated-physical-bus` is passed. This is intentional fail-closed behavior, so a bench bring-up cannot start by accident and no virtual result is mistaken for a real motor adapter. Issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18) tracks the physical CAN path and bench validation. Do not connect real motors or claim a physical backend until that issue is resolved with code and evidence.
 
 The independent safety-domain boundary remains outside ROS. The repository's safety-gate code does not implement protective functions, STO, emergency-stop circuits, or safety certification.

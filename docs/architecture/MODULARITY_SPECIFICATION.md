@@ -48,18 +48,18 @@ modules:
     pose: { xyz: [0,0,0], rpy: [0,0,0] }
     parameters: { wheel_radius: ..., wheel_separation: ..., ... }
     safety_evidence: ["SE-000"]        # references, never claims
-target: { profile: simulation|hardware|hil, ros_distro: "lyrical", rmw: "..." }
+target: { profile: simulation|hardware|hil, ros_distro: "jazzy", rmw: "..." }
 ```
 
 - Generators emit: URDF/xacro (incl. `<ros2_control>`), launch files, controller/Nav2 parameter files,
-  module manifests, and (later) VDA 5050 factsheet projection. Generated files are build artifacts; the build
+  module manifests, and a VDA 5050 factsheet projection (`tools/export_factsheet.py`). Generated files are build artifacts; the build
   fails if they differ from generator output (FR-M6).
 - Escape hatch: an `unvalidated` module type flag for hardware outside the catalogue (R02 R7); such modules
   cannot pass C3 on motion/safety paths.
 
 ## 4. Module manifest
 
-Fields (R02 R9, condensed — full schema is a deliverable of the config-generator work item):
+Fields (R02 R9, condensed — the full schema is `schemas/module-manifest.schema.json`):
 
 | Field group | Contents |
 |---|---|
@@ -73,6 +73,11 @@ Fields (R02 R9, condensed — full schema is a deliverable of the config-generat
 | Extensibility | Enumerations (kinematics, payload class, actions) are open/extensible per VDA 5050 precedent |
 
 ## 5. Compatibility pipeline (gates C1–C5)
+
+> Implementation note (verified against `tools/` on 2026-12-12): `tools/check_config.py` implements C1 and a
+> partial ("C2-lite") static check; `tools/check_identity.py` implements the C3 comparison against observed or
+> mock identity. C4 runtime monitoring and the C5 safety-hash re-validation block were not found in `tools/`.
+> The table below is the target specification. None of it is physically validated.
 
 | Gate | When | Check | Failure behaviour |
 |---|---|---|---|

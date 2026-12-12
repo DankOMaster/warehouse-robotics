@@ -1,6 +1,6 @@
 # R03 — Hardware and Mechanical Engineering
 
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Research snapshot dated 2026-11-07; proposed findings, not an implementation report. Later software and simulation work is tracked in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R03 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend

@@ -1,6 +1,10 @@
 # Simulation requirements — Valtoryn platform
 
-> **Status:** Proposed requirements. No simulator is installed or run; no Valtoryn model exists.
+> **Status:** Requirements, partly implemented. A Gazebo Harmonic warehouse world, generated robot model and Nav2
+> scenario suite run in CI (see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)); this is simulation evidence
+> only. Requirements below that are not listed there (e.g. the SR-11 motor model, SR-13 power model, SR-14 latency
+> stage, SR-22/SR-25 channel profiles) are not claimed as implemented, and every fidelity threshold is still pending
+> hardware data.
 > **Basis:** R05 (primary), R04 §2.5, HARDWARE_INTERFACE_SPECIFICATION §4, RESEARCH_AUDIT.
 > Simulation is a validation environment, not the product. Every result carries an evidence level (E0–E4).
 
