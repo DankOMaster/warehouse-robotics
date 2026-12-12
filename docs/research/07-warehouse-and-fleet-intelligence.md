@@ -1,5 +1,7 @@
 # R07 — Warehouse Automation and Fleet Intelligence
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Historical research snapshot dated 2026-11-07. This document records warehouse and fleet research findings and proposals at that date; it is not a current
+> implementation report. Current software/build/simulation evidence is maintained in
+> [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R07 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend
@@ -10,7 +12,7 @@
 - **[REC]** Valtoryn recommendation or proposal (engineering judgement, not established fact).
 - **[UNRESOLVED]** could not be established; what would resolve it is stated.
 
-Nothing in this document describes an implemented Valtoryn capability. No Valtoryn hardware exists and nothing here was tested on hardware. Paywalled standards (ISO, ANSI/A3) were read only at catalogue/abstract level or through secondary public summaries; their full text was **not** inspected.
+Nothing in this document describes an implemented Valtoryn capability (as of its 2026-11-07 date; for what the repository now implements, see IMPLEMENTATION_STATUS.md). No Valtoryn hardware exists and nothing here was tested on hardware. Paywalled standards (ISO, ANSI/A3) were read only at catalogue/abstract level or through secondary public summaries; their full text was **not** inspected.
 
 ---
 

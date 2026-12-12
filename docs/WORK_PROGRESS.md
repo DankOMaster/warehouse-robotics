@@ -64,7 +64,7 @@ Remaining work, in order:
    `--controller-manager /amr02/controller_manager`.
 3. `nav2.launch.py`: accept `namespace` + `params_file` args and pass
    `namespace` through to `nav2_bringup/bringup_launch.py`.
-4. `config/nav2_params_amr02.yaml`: copy of nav2_params.yaml with
+4. `config/nav2_params_amr02.yaml` (now `src/valtoryn_bringup/config/nav2_params_amr02.yaml`): copy of nav2_params.yaml with
    `base_link`→`amr02_base_link`, `odom` frame→`amr02_odom` (AMCL
    `odom_frame_id`, costmap `global_frame`/`robot_base_frame`),
    `/scan`→`/amr02/scan`, odom topics namespaced. Also a controllers param

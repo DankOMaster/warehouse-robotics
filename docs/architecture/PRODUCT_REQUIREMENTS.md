@@ -105,12 +105,12 @@ Software modularity is delivered first; mechanical modularity is introduced prog
 
 | ID | Constraint | Basis |
 |---|---|---|
-| C-1 | Primary ROS 2 distribution: **Lyrical Luth** (LTS to May 2031) with **Jazzy** as documented fallback — conditional on R04 Gates A–C. Not yet decided by owner. | R04 §4.1, §4.3; RESEARCH_AUDIT A-1 |
-| C-2 | Gazebo Jetty (LTS to May 2031) paired with the chosen ROS distro via `ros_gz`/`gz_ros2_control`. | R04 §4.1, R05 §5.2 |
+| C-1 | ROS 2 distribution: **Jazzy Jalisco** on Ubuntu 24.04 (LTS to May 2029) is the pinned baseline (ADR-013, which supersedes the conditional Lyrical-primary status of ADR-002); Lyrical is tracked, not targeted. | ADR-013, DECISION_GATES.md; R04 §4.1 |
+| C-2 | Gazebo Harmonic (gz-sim 8, LTS to May 2029) paired with Jazzy via `ros_gz`/`gz_ros2_control`; this is the CI simulation baseline. Jetty is not the current target. | ADR-013, R04 §4.1, R05 §5.2 |
 | C-3 | ros2_control hardware set is static per configuration (no URDF reload documented) → cold reconfiguration is the default tier. | R02 §3.2, §5.6 |
 | C-4 | Nav2 collision monitor and all ROS components are explicitly not safety-certified. | R04 §2.3 [FACT R04-S44] |
 | C-5 | Open-RMF Lyrical support unconfirmed; do not depend on it. | R01 §5.1 [UNRESOLVED] |
-| C-6 | No hardware exists; all performance numbers in engineering specs are [EST]/[CALC] until measured. | Project status |
+| C-6 | No physical robot has been built or validated; all performance numbers in engineering specs are [EST]/[CALC] until measured. Software and simulation evidence is in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md). | Project status |
 
 ## 6. Success criteria for the architecture milestone
 

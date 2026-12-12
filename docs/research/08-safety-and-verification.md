@@ -1,5 +1,7 @@
 # R08 — Safety, Standards and Verification
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Historical research snapshot dated 2026-11-07. This document records safety and verification research findings and proposals at that date; it is not a current
+> implementation report. Current software/build/simulation evidence is maintained in
+> [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R08 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Read this first (mandatory framing)

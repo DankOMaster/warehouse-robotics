@@ -1,5 +1,5 @@
 # R02 — Modular Robotics Architecture
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Research snapshot dated 2026-11-07; proposed findings, not an implementation report. Later software and simulation work is tracked in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R02 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend
@@ -10,7 +10,7 @@
 - **[REC]** Valtoryn recommendation or proposal (engineering judgement, not established fact)
 - **[UNRESOLVED]** could not be established; what is needed is stated
 
-Nothing in this document describes a capability of the Valtoryn platform as implemented. No hardware exists, and no hardware has been tested. Every statement about Valtoryn is a proposal.
+Nothing in this document describes a capability of the Valtoryn platform as implemented; every statement about Valtoryn is a proposal as of the 2026-11-07 research baseline. Later software and simulation work (for example the configuration-driven robot description, generators and a second sensor variant) is recorded in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md), which is authoritative for repository state. No physical hardware has been built or tested.
 
 ---
 
@@ -347,7 +347,7 @@ I distinguish six layers because they have different rates of change, different 
 
 ## 7. Implications and recommendations for Valtoryn
 
-All items in this section are proposals [REC]; none is implemented.
+All items in this section are proposals [REC] as of the 2026-11-07 baseline; for what the repository now implements, see [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 
 ### 7.1 Architectural principles
 

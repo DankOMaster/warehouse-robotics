@@ -38,6 +38,8 @@ monolith (ROS authors state this). Mitigations: Discovery Server or Zenoh router
 
 **Status:** Proposed — conditional on gates · **Date:** 2026-11-07
 
+> Status note (2026-12-12): superseded in effect by ADR-013, which pins Jazzy; Lyrical is not the current target. Decision text below is unchanged.
+
 **Requirements.** Support horizon ≥ product effort; Tier-1 platform for robot compute and dev host; ecosystem
 maturity for Nav2/ros2_control/Gazebo pairing.
 
@@ -118,6 +120,8 @@ warehouse validation required (R05 F14).
 ## ADR-005 — Gazebo Jetty + ros_gz as the default simulator
 
 **Status:** Proposed · **Date:** 2026-11-07
+
+> Status note (2026-12-12): the simulator in use is Gazebo Harmonic, not Jetty (ADR-013; `osrf/ros:jazzy-desktop` CI). Decision text below is unchanged.
 
 **Requirements.** ROS 2-native integration; physics fidelity adequate for AMR validation; LTS alignment;
 headless CI; sensor simulation.
@@ -363,6 +367,10 @@ driver exists only on Lyrical.
 
 **Status:** Decided for Phase 5 · **Date:** 2026-12-04 · **Resolves:** HA-4 (partially), enables Phase 5
 deliverable "motor/drive integration"
+
+> Status note (2026-12-12): the daemon, codec, master and bench harness are implemented and tested on the virtual
+> bus only; no physical drive run is recorded (issue #18), and the daemon refuses a `socketcan:` bus unless
+> `--allow-unvalidated-physical-bus` is passed. Decision text below is unchanged.
 
 **Requirements.** Velocity command + position/velocity feedback per joint; current/torque limits;
 status-word and fault reporting; STO/SS1 consumed read-only; identical command/state semantics

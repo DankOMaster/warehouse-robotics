@@ -1,6 +1,8 @@
 # R06 — Autonomy: Mapping, Localisation, Planning, Control and Fault Handling
 
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Historical research snapshot dated 2026-11-07. This document records autonomy research findings and proposals at that date; it is not a current
+> implementation report. Current software/build/simulation evidence is maintained in
+> [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R06 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend
@@ -11,7 +13,7 @@
 - **[REC]** Valtoryn recommendation or proposal (engineering judgement, not established fact).
 - **[UNRESOLVED]** could not be established; what would resolve it is stated.
 
-Nothing in this document describes an implemented Valtoryn capability. No hardware exists, and no hardware was tested. Every statement about "Valtoryn" is a proposal.
+Nothing in this document describes an implemented Valtoryn capability (as of its 2026-11-07 date; for what the repository now implements, see IMPLEMENTATION_STATUS.md). No hardware exists, and no hardware was tested. Every statement about "Valtoryn" is a proposal.
 
 ---
 
@@ -331,7 +333,7 @@ No hardware exists; this section lists tests to perform when it does. Acceptance
 
 ## 9. Limitations of this research
 
-- Documentation-only; no code, tests, builds or measurements.
+- Documentation-only research: this study ran no code, tests, builds or measurements.
 - Nav2 pages are mostly from the Rolling (development) docs. Defaults and plugin availability differ in released distributions; only MPPI and Route Server pages were cross-checked against Jazzy.
 - Performance figures (MPPI at 100+ Hz, planner times, SLAM scale, route-server timings) are vendor/author claims on unspecified or loosely specified hardware.
 - Warehouse-specific evidence on SLAM failure is thin: one weak vendor article, one 2008 research paper on mirrors/windows, one subterranean degeneracy abstract. Search-result snippets about 2D lidar degeneracy were not opened and are not cited.
