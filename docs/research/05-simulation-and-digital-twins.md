@@ -1,5 +1,7 @@
 # R05 — Simulation, Digital Twins and the Reality Gap
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Historical research snapshot dated 2026-11-07. This document records simulation and digital-twin research findings and proposals at that date; it is not a current
+> implementation report. Current software/build/simulation evidence is maintained in
+> [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R05 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend
@@ -10,7 +12,7 @@
 - **[REC]** Valtoryn recommendation or proposal (engineering judgement, not established fact).
 - **[UNRESOLVED]** could not be established; what would resolve it is stated.
 
-No Valtoryn software, simulator model, or hardware exists yet. Every statement about what Valtoryn "should" do is a proposal. No hardware was tested, and no simulator was run, by this research; all simulator statements below come from documentation, source repositories, or papers that were opened and read.
+At the 2026-11-07 research date no Valtoryn software, simulator model, or hardware existed; later software and Gazebo simulation work is recorded in IMPLEMENTATION_STATUS.md, and no physical validation exists. Every statement about what Valtoryn "should" do is a proposal. No hardware was tested, and no simulator was run, by this research; all simulator statements below come from documentation, source repositories, or papers that were opened and read.
 
 ---
 

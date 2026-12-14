@@ -1,6 +1,6 @@
 # Dependency compatibility matrix
 
-> **Status:** Living compatibility record. The maintained software baseline is ROS 2 Jazzy on Ubuntu 24.04 with Gazebo Harmonic. This matrix records CI/build evidence separately from physical hardware readiness. Last reviewed: 3 December 2026.
+> **Status:** Living compatibility record. The maintained software baseline is ROS 2 Jazzy on Ubuntu 24.04 with Gazebo Harmonic. This matrix records CI/build evidence separately from physical hardware readiness. Last reviewed: 12 December 2026.
 
 ## Matrix
 
@@ -21,6 +21,7 @@
 | Safety scanner telemetry | `sick_safetyscanners2` / `urg_node2` candidates | **Telemetry path identified** | ROS telemetry is not a protective safety function; safety outputs remain independent |
 | RGB-D cameras | `realsense2_camera`, `orbbec_camera`, `depthai-ros` candidates | **Jazzy availability checked** | No final camera selection or physical integration claim |
 | Motor drive software | `valtoryn_diff_drive`, CiA 402 codec, virtual drive and daemon client | **Software prototype** | Virtual bus tests pass. The SocketCAN transport and master-side drive adapter exist but have never run against hardware; the daemon refuses a `socketcan:` bus without `--allow-unvalidated-physical-bus`. Do not use as a physical backend until the bench run (issue #18) is recorded. |
+| `python-can` / `paho-mqtt` | Optional extras: `python-can>=4.2,<5.0` (`socketcan` extra of `valtoryn_drive`), `paho-mqtt>=2.0,<3.0` (`vda-mqtt` extra in `pyproject.toml`) | **Optional; not exercised against real hardware or a live broker** | `python-can` is needed only for the unvalidated SocketCAN path and the bench run; `paho-mqtt` only for the VDA 5050 MQTT gateway (unit tests use a fake client) |
 | IMU | MCU/serial/CAN bridge concept | **Open** | Driver integration and Allan-variance measurements tracked in issue #19 |
 | Safety domain | Independent controller/scanner/STO path | **Open physical integration** | Physical channel and MCU link tracked in issue #20 |
 

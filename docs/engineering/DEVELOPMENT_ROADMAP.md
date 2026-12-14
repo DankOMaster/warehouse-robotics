@@ -1,6 +1,6 @@
 # Development roadmap — Valtoryn platform
 
-> **Status:** Active. This roadmap reflects the current repository state as of 3 December 2026. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
+> **Status:** Active. This roadmap reflects the current repository state as of 12 December 2026. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
 
 ## Phase 0 — Research, requirements and architecture
 
@@ -27,7 +27,7 @@
 
 **Verified:** static/configuration checks, offline unit tests, ROS 2 Jazzy workspace build, integration spike, and Gazebo-related builds in CI.
 
-**Remaining:** complete hardware-specific adapters and validation. The physical drive path is not operational: the drive daemon currently instantiates virtual CiA 402 drives only, and SocketCAN is an incomplete transport scaffold. See [Hardware abstraction](../architecture/HARDWARE_ABSTRACTION.md) and issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18).
+**Remaining:** complete hardware-specific adapters and validation. The physical drive path is not validated: a software CiA 402 master (`PhysicalCiA402Drive`), a SocketCAN transport and a bench harness exist but have only been exercised against the virtual bus, the EDS mapping is a placeholder, and the daemon refuses a `socketcan:` bus unless `--allow-unvalidated-physical-bus` is passed. See [Hardware abstraction](../architecture/HARDWARE_ABSTRACTION.md) and issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18).
 
 ## Phase 3 — Single-robot autonomy in simulation
 
@@ -48,10 +48,10 @@ Docking and physical payload pick/drop remain explicit fail-closed stubs. The si
 - Whole-route reservation/queue coordinator, order lifecycle, idempotency, ambiguous-outcome verification, charging, and simulated store-and-forward behavior.
 - Deterministic software fleet simulation.
 - ROS fleet bridge and two-robot Gazebo/Nav2 bring-up check.
-- HTTP order API with optional bearer-token authentication, TLS, rate limiting, audit logging, optional atomic JSON persistence, and a runtime-only robot progress/ETA report with a lower-bound queue wait estimate.
+- HTTP order API with optional bearer-token authentication (named credentials with per-route scopes), TLS, rate limiting, audit logging, optional atomic JSON persistence, and a runtime-only robot progress/ETA report with a lower-bound queue wait estimate.
 - VDA 5050 v3 JSON/state builders and a thin pluggable MQTT gateway.
 
-**Remaining:** live VDA 5050 master interoperability; upstream RMF/LIF import validation; real WMS contract validation; operator cancellation and time-windowed reservations, both deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); production-grade persistence, authorization scopes and deployment hardening; multi-host throughput; richer horizon/action semantics; and physical fleet testing.
+**Remaining:** live VDA 5050 master interoperability; upstream RMF/LIF import validation; real WMS contract validation; operator cancellation and time-windowed reservations, both deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); production-grade persistence, secret rotation, audit retention and deployment hardening (credential scopes exist; see the facility layer document); multi-host throughput; richer horizon/action semantics; and physical fleet testing.
 
 See [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md).
 
@@ -59,9 +59,9 @@ See [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md).
 
 **Objective:** complete the physical drive, sensing, power, compute, and independent safety interfaces, then collect component-level evidence.
 
-**Software work present:** CiA 402 codec and virtual-drive model; drive daemon and TCP protocol; C++ `ros2_control` daemon client; software HIL runner; parameter registry; safety-gate decision core, ROS adapter that keeps the three-way verdict, and a fail-closed velocity-gate consumer with a launch entry (issue #88).
+**Software work present:** CiA 402 codec and virtual-drive model; software CiA 402 master, SocketCAN transport and bench harness (exercised only on the virtual bus); drive daemon and TCP protocol; C++ `ros2_control` daemon client; software HIL runner; parameter registry; safety-gate decision core, ROS adapter that keeps the three-way verdict, and a fail-closed velocity-gate consumer with a launch entry (issue #88).
 
-**Not yet achieved:** physical CAN bench validation, real IMU driver/Allan variance, physical safety-domain channel, real-drive HIL, and E2 component measurements. The physical CAN path is blocked until a physical CiA 402 drive adapter and SocketCAN receive/dispatch are implemented and validated.
+**Not yet achieved:** physical CAN bench validation, real IMU driver/Allan variance, physical safety-domain channel, real-drive HIL, and E2 component measurements. The physical CAN path stays blocked until the master, transport and bench harness have been run and recorded against a real drive (issue #18).
 
 Tracked work: [#18](https://github.com/valtoryn/warehouse-robotics/issues/18), [#19](https://github.com/valtoryn/warehouse-robotics/issues/19), and [#20](https://github.com/valtoryn/warehouse-robotics/issues/20).
 

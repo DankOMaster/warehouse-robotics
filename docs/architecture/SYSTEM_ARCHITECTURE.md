@@ -176,11 +176,11 @@ All intra-robot contracts use ROS 2 (topics/services/actions) unless stated. Ext
 
 ## 12. Current implementation mapping and constraints
 
-As of 3 December 2026, the repository contains the configuration/generation layer, ROS 2 Jazzy packages, Gazebo Harmonic/Nav2 simulation, a two-robot Gazebo fleet bridge, a facility/fleet software layer, an HTTP order API, a thin VDA 5050 v3 MQTT gateway, and drive-development software. The latest recorded CI run ([47046295023](https://github.com/valtoryn/warehouse-robotics/actions/runs/47046295023)) passed static/unit checks, the ROS 2 integration build, Gazebo/Nav2 scenarios, and the two-robot bring-up check.
+As of 12 December 2026, the repository contains the configuration/generation layer, ROS 2 Jazzy packages, Gazebo Harmonic/Nav2 simulation, a two-robot Gazebo fleet bridge, a facility/fleet software layer, an HTTP order API, a thin VDA 5050 v3 MQTT gateway, and drive-development software. The latest verified CI run on the default branch ([48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658)) passed static/unit checks, the ROS 2 integration build, Gazebo/Nav2 scenarios, and the two-robot bring-up check.
 
 The architecture diagram remains a target decomposition; it must not be read as proof that every layer is fully implemented. In particular:
 
-- The physical CAN/CiA 402 path is incomplete. The drive daemon currently supports virtual drives only and rejects SocketCAN; the C++ daemon client does not make the physical path operational.
+- The physical CAN/CiA 402 path is unvalidated. A software master and SocketCAN transport exist but have only been exercised against the virtual bus, and the daemon refuses a `socketcan:` bus unless explicitly overridden; the C++ daemon client does not make the physical path operational.
 - Safety-domain hardware and its physical communication channel are not implemented or certified. ROS safety-gate code is diagnostic/software groundwork only.
 - Docking and material-handling primitives remain fail-closed stubs.
 - VDA 5050 MQTT, WMS API, and facility exporters are prototypes with explicit interoperability gaps.

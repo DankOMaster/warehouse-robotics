@@ -60,7 +60,7 @@ Sequenced per R05 §5.9 and F-dimensions:
 ## 5. Regression and release gates
 
 - Per-PR: unit + component + smoke scenario subset.
-- Nightly: full scenario suite with N repeats; run-to-run spread report.
+- Scheduled (target; CI currently runs a weekly scheduled run on the default branch, not a nightly one): full scenario suite with N repeats; run-to-run spread report.
 - Release: compatibility-matrix check (ROS distro, Gazebo, Nav2, RMF, VDA lib versions) + licence BOM
   audit (Nav2 mixed licences; SLAM Toolbox LGPL) + manifest schema validation.
 - Field: rosbag2/MCAP snapshot capture on any fault event; post-incident replay in sim where possible.

@@ -22,7 +22,7 @@ Phase 4 adds fleet intelligence (L6) above the single-robot autonomy stack. The 
 | VDA 5050 v3 MQTT gateway | `vda_mqtt.py` | Thin pluggable MQTT prototype; unit tests use a fake client; live master not tested |
 | Benchmark | `tools/benchmark_fleet.py` | Single-host software benchmark; not a warehouse throughput prediction |
 
-The CI workflow's latest recorded successful run is [47046295023](https://github.com/valtoryn/warehouse-robotics/actions/runs/47046295023). Its Gazebo job builds the workspace, runs the scenario suite, and runs the two-robot fleet bring-up check.
+The CI workflow's latest verified successful run on the default branch is [48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658) (12 December 2026). Its Gazebo job builds the workspace, runs the scenario suite, and runs the two-robot fleet bring-up check.
 
 ## 2. Internal facility model
 
@@ -121,7 +121,7 @@ The `/api/v1` surface includes:
 | `POST /robots/{id}/connectivity` | Connectivity-loss/reconnect callback |
 | `GET /snapshot` | Coordinator snapshot |
 
-The service enforces an idempotency key, validates request fields and facility nodes, and reports dispatch denials through order state. Optional hardening includes bearer-token authentication, TLS, per-client token-bucket rate limiting and audit logging.
+The service enforces an idempotency key, validates request fields and facility nodes, and reports dispatch denials through order state. Optional hardening includes bearer-token authentication with named credentials and per-route scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, per-client token-bucket rate limiting and audit logging that records the credential name. A valid credential without the route's scope gets HTTP 403; the single-token mode remains as an admin credential.
 
 Optional `state_path` persistence serializes the coordinator into one versioned JSON document with a checksum and atomic file replacement. It preserves orders, reservations, routes, robot states, charging tasks, offline reconciliation and events across a service restart. Progress/ETA reports are runtime-only and are not persisted; after a restart they are absent until a robot reports again. It is not a transactional database: there is no replication, multi-writer coordination, database migration framework, or production backup strategy.
 
@@ -143,7 +143,9 @@ The bridge's own limitations remain important:
 
 ## 8. VDA 5050 v3 MQTT gateway
 
-`vda_mqtt.py` implements a thin MQTT prototype over a pluggable paho-compatible client. It subscribes to its current order-topic helper and emits state and instantActions payloads using its present helper-generated paths. **These paths are not yet VDA 5050 v3 topic-conformant.** The current helpers place the topic name before manufacturer/serial, while v3.0.0 §4.3 specifies `interfaceName/majorVersion/manufacturer/serialNumber/topic`. In addition, the prototype publishes `instantActions` from the robot side, while the standard requires fleet control to publish and the mobile robot to subscribe. Correct both before claiming protocol interoperability or connecting to a live master.
+`vda_mqtt.py` implements a thin MQTT prototype over a pluggable paho-compatible client. It plays the vehicle side. Topics follow `vda5050/v3/{manufacturer}/{serialNumber}/{topic}` per v3.0.0 §4.3 (issue #58, closed). On 12 December 2026 the topic structure, publisher direction, `headerId` rule and `state`/`connection` QoS and retain settings were compared with the 3.0.0 tag of the official VDA5050 repository and match; the authoritative PDF and the 3.0.1 text were not read. The gateway subscribes to `order` and `instantActions` and publishes `state` and `connection`. It never publishes `instantActions`; inbound instant actions are reported as unsupported rather than executed.
+
+Implemented and unit-tested against a fake client: an order on a vehicle's topic is executed by that vehicle, an order naming unknown nodes is rejected, a changed `orderUpdateId` for an existing order is reported and not applied, `headerId` increases per vehicle and topic, an `ONLINE` connection message is published retained at QoS 1, and a last will is registered only when the gateway serves a single vehicle. `state` is published at QoS 0 and credentials without TLS are flagged, not refused; issue #61 remains open. Known deviations from that text: the last will uses the value `CONNECTIONBROKEN` where §7.7 specifies `CONNECTION_BROKEN`; `close()` does not publish the graceful `OFFLINE` connection message (§6.5); `order` and `instantActions` are subscribed at QoS 1 where §4.1 specifies QoS 0; and a last will is registered for one vehicle only, although the specification expects one per vehicle. Nothing here has been checked against a live master.
 
 Tests inject a fake MQTT client; a live broker and fleet master are not required for the unit suite. This verifies topic construction, handler routing and message-building behavior, not real broker interoperability.
 
@@ -162,7 +164,7 @@ This layer is a software coordination baseline. It is not a physical robot contr
 External/software integration work remains:
 
 - Import RMF and LIF exports using upstream tooling and record the exact versions/results.
-- Validate the HTTP contract with a real WMS and define authorization scopes, secret rotation, audit retention and deployment topology.
+- Validate the HTTP contract with a real WMS. Credential scopes exist; secret rotation, audit retention and deployment topology are still to be defined.
 - Validate VDA v3 order/state/instantActions behavior against a live master and upstream conformance cases.
 - Implement full horizon/action execution and ensure an incoming robot-addressed order cannot be reassigned to another robot by fleet dispatch.
 - Add production persistence/replication only with an explicit consistency and recovery design.

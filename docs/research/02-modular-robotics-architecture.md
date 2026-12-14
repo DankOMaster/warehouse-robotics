@@ -1,5 +1,5 @@
 # R02 — Modular Robotics Architecture
-> **Status:** Research document — proposed findings, nothing here is implemented.
+> **Status:** Research snapshot dated 2026-11-07; proposed findings, not an implementation report. Later software and simulation work is tracked in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Workstream:** R02 · **Last verified:** 2026-11-07 · **Evidence legend:** see below
 
 ## Evidence legend
@@ -10,7 +10,7 @@
 - **[REC]** Valtoryn recommendation or proposal (engineering judgement, not established fact)
 - **[UNRESOLVED]** could not be established; what is needed is stated
 
-Nothing in this document describes a capability of the Valtoryn platform as implemented. No hardware exists, and no hardware has been tested. Every statement about Valtoryn is a proposal.
+Nothing in this document describes a capability of the Valtoryn platform as implemented; every statement about Valtoryn is a proposal as of the 2026-11-07 research baseline. Later software and simulation work (for example the configuration-driven robot description, generators and a second sensor variant) is recorded in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md), which is authoritative for repository state. No physical hardware has been built or tested.
 
 ---
 
@@ -347,7 +347,7 @@ I distinguish six layers because they have different rates of change, different 
 
 ## 7. Implications and recommendations for Valtoryn
 
-All items in this section are proposals [REC]; none is implemented.
+All items in this section are proposals [REC] as of the 2026-11-07 baseline; for what the repository now implements, see [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 
 ### 7.1 Architectural principles
 
@@ -470,7 +470,7 @@ All items in this section are proposals [REC]; none is implemented.
 | R02-S20 | Developer Guide (ROS 2 documentation source) | ROS 2 documentation (Open Robotics) | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/The-ROS2-Project/Contributing/Developer-Guide.rst | n/a (not stated on page) | 2026-11-07 | ROS SemVer rules: no major bump in a distro, ABI is public interface |
 | R02-S21 | Distributions (ROS 2 documentation source, Releases) | ROS 2 documentation (Open Robotics) | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/Releases.rst | n/a (not stated on page) | 2026-11-07 | Distribution release and end-of-life dates; stability intent after release |
 | R02-S22 | Lyrical Luth release notes (ROS 2 documentation source) | ROS 2 documentation (Open Robotics) | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/Releases/Release-Lyrical-Luth.rst | Release May 2026 | 2026-11-07 | Lyrical is LTS, supported to May 2031; new executor, rosidl::Buffer |
-| R02-S23 | Interfaces (ROS 2 documentation source, About-Interfaces) | ROS 2 documentation (Open Robotics) | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/ROS-Framework/interfaces/About-Interfaces.rst | n/a (not stated on page) | 2026-11-07 | msg/srv/action IDL description and code generation |
+| R02-S23 | Interfaces (ROS 2 Jazzy documentation source, About-Interfaces) | ROS 2 documentation (Open Robotics) | https://raw.githubusercontent.com/ros2/ros2_documentation/jazzy/source/Concepts/Basic/About-Interfaces.rst | n/a (not stated on page) | 2026-12-12 | msg/srv/action IDL description and code generation. Replaces the rolling-branch URL, which returned 404 on 2026-12-12; the Jazzy page was opened and read |
 | R02-S24 | ROS 2 types on the wire: type descriptions and hashing in Iron and beyond (slides) | Emerson Knapp (Bonsai Robotics); ROSCon 2023 | https://roscon.ros.org/2023/talks/ROS_2_Types_On-the-wire_Type_Descriptions_and_Hashing_in_Iron_and_onwards.pdf | 2023 (ROSCon 2023) | 2026-11-07 | RIHS01 type hash, type description service, future evolved type translation |
 | R02-S25 | Type Description Distribution (REP-2011 subset / REP-2016) issue #1159 | ros2/ros2 GitHub, emersonknapp et al. | https://github.com/ros2/ros2/issues/1159 | Opened 2021-07-21; closed 2023-07-28 | 2026-11-07 | History and completion of type description distribution |
 | R02-S26 | Semantic Versioning 2.0.0 | Tom Preston-Werner | https://semver.org/ | n/a (not stated on page) | 2026-11-07 | MAJOR.MINOR.PATCH rules; 0.y.z initial development |

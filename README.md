@@ -4,7 +4,7 @@
 
 Valtoryn Warehouse Robotics is an open engineering project for a modular autonomous warehouse robotics platform. The long-term objective is one reusable software platform that can support different chassis, locomotion systems, sensor configurations, and payload modules.
 
-> **Project status — 3 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
+> **Project status — 12 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
 
 ## What is in the repository
 
@@ -13,19 +13,19 @@ Valtoryn Warehouse Robotics is an open engineering project for a modular autonom
 - **Autonomy simulation:** an authored warehouse world in Gazebo Harmonic, Nav2 navigation, localization/SLAM configuration, obstacle scenarios, and repeatable CI tests.
 - **Fleet intelligence:** an internal versioned facility graph, route planning, capability-based dispatch, lane/node reservations, charging behavior, order lifecycle management, and a deterministic software fleet simulator.
 - **Multi-robot simulation:** a ROS fleet bridge connecting the facility coordinator to two namespaced Nav2 robots in Gazebo.
-- **Order integration:** a standard-library HTTP API with idempotency, optional bearer-token authentication, TLS, rate limiting, audit logging, and optional restart-safe JSON state persistence.
-- **External fleet integration:** VDA 5050 v3 JSON exporters and a thin MQTT gateway prototype. Its current MQTT topic ordering and `instantActions` direction still need v3.0.0 conformance fixes; live-master interoperability and full horizon execution are not demonstrated.
+- **Order integration:** a standard-library HTTP API with idempotency, optional bearer-token authentication with named credentials and scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting, audit logging, and optional restart-safe JSON state persistence.
+- **External fleet integration:** VDA 5050 v3 JSON exporters and a thin MQTT gateway prototype that plays the vehicle side and is unit-tested against a fake MQTT client. Instant actions are reported as unsupported, not executed. Full horizon execution, live-master interoperability and any conformance claim are not demonstrated.
 - **Drive development:** a CiA 402 codec, virtual CAN bus and virtual drive model, TCP drive daemon, and C++ ROS hardware client.
 
 See the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) for the component-by-component evidence, current limitations, and open work.
 
 ## Verification
 
-The latest recorded CI run on 3 December 2026 is [run 47046295023](https://github.com/valtoryn/warehouse-robotics/actions/runs/47046295023). All three jobs passed:
+The latest verified CI run on the default branch (12 December 2026, commit `0385c48`) is [run 48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658). All three jobs passed:
 
-1. Static checks, configuration/interface validation, offline unit tests, fleet software simulation and API smoke tests.
-2. ROS 2 Jazzy workspace build and integration spike.
-3. Gazebo Harmonic/Nav2 scenario verification and a two-robot fleet bring-up check.
+1. `ruff` lint, static checks, configuration/interface validation, offline unit tests, fleet software simulation, the single-lane stall scenario (unit level, mocked Nav2) and API smoke tests.
+2. ROS 2 Jazzy workspace build, integration spike, package tests for the drive and safety packages, and the safety-gate consumer check (synthetic status).
+3. Gazebo Harmonic/Nav2 scenario verification (including one run with the simulated-status safety gate on) and a two-robot fleet bring-up check.
 
 CI results apply to the tested software revision and environment. They are not evidence of physical robot performance or safety.
 
@@ -59,7 +59,14 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 
 ## Local checks
 
-**Requirements.** Python 3.10 or newer for the offline tools and tests (CI uses 3.12; ROS 2 Jazzy ships 3.12; a static scan with `vermin` put the code's minimum at 3.9, and 3.10 is the supported floor). The offline checks need `PyYAML` and `jsonschema`, pinned in `requirements-ci.txt`: `pip install -r requirements-ci.txt`. `paho-mqtt` is needed only to run the VDA 5050 gateway against a real broker, and `python-can` only for a SocketCAN bus.
+**Requirements.** Python 3.10 or newer for the offline tools and tests (CI uses 3.12; ROS 2 Jazzy ships 3.12; a static scan with `vermin` put the code's minimum at 3.9, and 3.10 is the supported floor). `pyproject.toml` declares that floor and the dependency ranges; `requirements.txt` pins the runtime versions and `requirements-ci.txt` adds the linter: `pip install -r requirements-ci.txt`. `paho-mqtt` is needed only to run the VDA 5050 gateway against a real broker (the `vda-mqtt` extra), and `python-can` only for a SocketCAN bus.
+
+Install the workspace packages once, so the tools and tests import by package name. No `sys.path` edits are needed:
+
+```bash
+pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
+  -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+```
 
 From the repository root:
 
