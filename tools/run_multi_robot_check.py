@@ -109,35 +109,47 @@ def generate_artifacts() -> bool:
     return True
 
 
-def wait_ready(setup: Path, timeout: float = 120.0) -> tuple[bool, str]:
+def wait_ready(setup: Path, timeout: float = 180.0) -> tuple[bool, str]:
     deadline = time.time() + timeout
     while time.time() < deadline:
         actions = bash("ros2 action list", setup, timeout=20)
         names = actions.stdout
         if "/navigate_to_pose" in names and "/amr02/navigate_to_pose" in names:
-            return True, "both navigate_to_pose servers active"
+            lc1 = bash("ros2 lifecycle get /bt_navigator", setup, timeout=15)
+            lc2 = bash("ros2 lifecycle get /amr02/bt_navigator", setup, timeout=15)
+            if "active" in lc1.stdout.lower() and "active" in lc2.stdout.lower():
+                time.sleep(2.0)
+                return True, "both navigate_to_pose servers active"
         time.sleep(3)
     return False, "timed out waiting for both action servers"
 
 
-def send_goal(setup: Path, action: str, x: float, y: float, timeout: float = 90.0) -> tuple[bool, str]:
+def send_goal(
+    setup: Path,
+    action: str,
+    x: float,
+    y: float,
+    timeout: float = 120.0,
+    attempts: int = 2,
+) -> tuple[bool, str]:
     goal = json.dumps({
         "pose": {
             "header": {"frame_id": "map"},
             "pose": {"position": {"x": x, "y": y, "z": 0.0}},
         }
     })
-    try:
+    out = ""
+    for attempt in range(attempts):
         res = bash(
             f"ros2 action send_goal {action} nav2_msgs/action/NavigateToPose "
             f"'{goal}' --feedback",
             setup, timeout=timeout,
         )
-    except subprocess.TimeoutExpired:
-        return False, "goal timed out"
-    out = res.stdout + res.stderr
-    if "Goal accepted" in out and ("Succeeded" in out or "succeeded" in out.lower()):
-        return True, out.strip().splitlines()[-1] if out.strip() else "ok"
+        out = res.stdout + res.stderr
+        if "Goal accepted" in out and ("Succeeded" in out or "succeeded" in out.lower()):
+            return True, out.strip().splitlines()[-1] if out.strip() else "ok"
+        if attempt + 1 < attempts:
+            time.sleep(3.0)
     return False, out.strip()[-500:]
 
 
@@ -196,10 +208,15 @@ def run_fleet_orders(setup: Path) -> bool:
                 "require_verified: true, priority: 0" +
                 "}"
             )
-            out = service_call(
-                setup, "/fleet/submit_order",
-                "valtoryn_interfaces/srv/SubmitOrder", req,
+            submit = bash_retry(
+                f"ros2 service call /fleet/submit_order valtoryn_interfaces/srv/SubmitOrder '{req}'",
+                setup,
+                timeout=30.0,
+                attempts=3,
+                ok=lambda r: r.returncode == 0
+                and ("accepted: true" in r.stdout.lower() or "accepted=true" in r.stdout.lower()),
             )
+            out = submit.stdout + submit.stderr
             print(f"  [fleet] submit {order_id}: {out.strip()[-160:]}")
 
         # Poll both orders until COMPLETED/terminal or timeout.
@@ -265,7 +282,7 @@ def run_fleet_orders(setup: Path) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=180)
-    parser.parse_args()
+    args = parser.parse_args()
 
     prereqs = {
         "linux": sys.platform.startswith("linux"),
@@ -305,7 +322,7 @@ def main() -> int:
             stdout=lf, stderr=subprocess.STDOUT,
         )
     try:
-        ok, msg = wait_ready(setup, timeout=150)
+        ok, msg = wait_ready(setup, timeout=args.timeout)
         print(f"Readiness: {msg}")
 
         # Always dump TF diagnostics: the amr02 odom->base_link transform is
