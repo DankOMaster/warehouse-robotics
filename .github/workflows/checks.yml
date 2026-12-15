@@ -290,6 +290,7 @@ jobs:
             generated/gazebo_3robot_report.json
             generated/fleet_3robot_sim.log
             generated/fleet_3robot_bridge.log
+            generated/fleet_3robot_metrics.json
             generated/vehicle_states_3robot.json
             generated/ref-amr-diff-v1_gazebo.urdf
             generated/ref-amr02_gazebo.urdf

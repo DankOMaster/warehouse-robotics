@@ -301,8 +301,11 @@ class LiveSimController:
                     )
 
             after = self._discrete_signature()
-            if self.service is not None and after != before:
-                self.service._persist()
+            if self.service is not None:
+                if after != before:
+                    self.service._persist()
+                elif hasattr(self.service, "record_shift_frame"):
+                    self.service.record_shift_frame()
 
     def step_many(self, steps: int = 1) -> None:
         for _ in range(steps):
