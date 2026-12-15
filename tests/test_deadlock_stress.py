@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -157,6 +159,48 @@ class BringupAndWorldAssetTests(unittest.TestCase):
         models = {m.attrib.get("name") for m in tree.findall(".//model")}
         self.assertIn("station_charge_west", models)
         self.assertIn("station_charge_east", models)
+
+    def test_live_3robot_gazebo_check_ci_job_and_artifacts(self) -> None:
+        from valtoryn_tooling import run_3robot_gazebo_check as check3
+
+        wf = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+        )
+        jobs = wf["jobs"]
+        self.assertIn("gazebo-3robot-stress-simulation", jobs)
+        steps_text = "\n".join(
+            str(s.get("run", "")) for s in jobs["gazebo-3robot-stress-simulation"]["steps"]
+        )
+        self.assertIn("tools/run_3robot_gazebo_check.py", steps_text)
+        # Missing ROS/Gazebo prerequisites on offline Windows/non-ROS hosts return EXIT_ENV_UNAVAILABLE (2)
+        if not (ROOT / "install" / "setup.bash").exists():
+            self.assertEqual(check3.main(["--timeout", "10"]), check3.EXIT_ENV_UNAVAILABLE)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_urdf = Path(tmp) / "ref-amr03_gazebo.urdf"
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "gen_urdf.py"),
+                    str(ROOT / "config" / "robots" / "ref-amr-diff-v1.yaml"),
+                    "--backend",
+                    "gazebo",
+                    "--params",
+                    str(ROOT / "src" / "valtoryn_bringup" / "config" / "controllers_amr03.yaml"),
+                    "--namespace",
+                    "amr03",
+                    "--out",
+                    str(out_urdf),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            urdf3 = out_urdf.read_text(encoding="utf-8")
+            self.assertIn("<namespace>amr03</namespace>", urdf3)
+            self.assertIn("amr03/scan", urdf3)
+            self.assertIn("controllers_amr03.yaml", urdf3)
 
 
 if __name__ == "__main__":
