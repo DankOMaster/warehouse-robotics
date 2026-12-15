@@ -1,6 +1,6 @@
 # Valtoryn Warehouse Robotics
 
-[![checks-and-ros-build](https://github.com/panditbhavik15/warehouse-robotics/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/panditbhavik15/warehouse-robotics/actions/workflows/checks.yml)
+[![checks-and-ros-build](https://github.com/valtoryn/warehouse-robotics/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/valtoryn/warehouse-robotics/actions/workflows/checks.yml)
 
 Valtoryn Warehouse Robotics is an open engineering project for a modular autonomous warehouse robotics platform. The long-term objective is one reusable software platform that can support different chassis, locomotion systems, sensor configurations, and payload modules.
 
@@ -19,9 +19,9 @@ Valtoryn Warehouse Robotics is an open engineering project for a modular autonom
 
 See the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) for the component-by-component evidence, current limitations, and open work.
 
-## Fork Features
+## WMS Dashboard, Analytics and Multi-Robot Congestion Features
 
-This fork builds on the upstream Valtoryn platform with an interactive WMS order builder, live KPI & bottleneck analytics, VDA 5050 v3 instant actions over HTTP and MQTT, and a 3-robot high-density congestion & deadlock stress suite:
+This section covers an interactive WMS order builder, live KPI & bottleneck analytics, VDA 5050 v3 instant actions over HTTP and MQTT, and a 3-robot high-density congestion & deadlock stress suite:
 
 ### 1. Standalone WMS Order Dispatcher & Live KPI Dashboard (`/wms`)
 - Self-contained frontend at [tools/wms_dashboard.html](tools/wms_dashboard.html) served by [tools/serve_fleet_api.py](tools/serve_fleet_api.py) at `/wms` (alongside the full control room at `/`):
@@ -44,7 +44,7 @@ This fork builds on the upstream Valtoryn platform with an interactive WMS order
 
 ### 4. 3-Robot High-Density Congestion, Deadlock Resolution & Dual Charging Bays
 - Added a third namespaced AMR (`amr03` configs in [src/valtoryn_bringup/config/controllers_amr03.yaml](src/valtoryn_bringup/config/controllers_amr03.yaml) and [src/valtoryn_bringup/config/nav2_params_amr03.yaml](src/valtoryn_bringup/config/nav2_params_amr03.yaml)), dynamic bypass obstacles in [worlds/warehouse.sdf](worlds/warehouse.sdf), and a duplicated high-density dual-charger facility/world configuration ([facilities/warehouse_3robot_congestion.yaml](facilities/warehouse_3robot_congestion.yaml), [worlds/warehouse_3robot_congestion.sdf](worlds/warehouse_3robot_congestion.sdf), [src/valtoryn_bringup/launch/congestion_3robot.launch.py](src/valtoryn_bringup/launch/congestion_3robot.launch.py), [src/valtoryn_bringup/launch/deadlock_stress_test.launch.py](src/valtoryn_bringup/launch/deadlock_stress_test.launch.py)).
-- Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 offline stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py) and automated live headless Gazebo Harmonic + 3× Nav2 + ROS fleet bridge execution in [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py) (wired as the fourth CI job `gazebo-3robot-stress-simulation` in [.github/workflows/checks.yml](.github/workflows/checks.yml)).
+- Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 offline stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py) and a live headless Gazebo Harmonic + 3× Nav2 + ROS fleet bridge check script, [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), wired as the fourth CI job `gazebo-3robot-stress-simulation` in [.github/workflows/checks.yml](.github/workflows/checks.yml). This is simulation evidence only: no physical hardware was tested, and the CI job's pass/fail result is the record of whether the live run succeeded.
 
 ![3-Robot High-Density Congestion Simulation](docs/images/congestion-3robot-sim.gif)
 
