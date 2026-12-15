@@ -154,6 +154,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="treat idle robots' current nodes as blocked when routing (auto-enabled for 3-robot fleets)",
     )
+    parser.add_argument(
+        "--history-db",
+        type=Path,
+        default=None,
+        help="optional SQLite database path for historical shift replay & CSV/JSON export (default: in-memory)",
+    )
     args = parser.parse_args(argv)
 
     token = args.token
@@ -236,6 +242,7 @@ def main(argv: list[str] | None = None) -> int:
         allow_client_time=not args.server_clock_only,
         max_terminal_orders=args.max_terminal_orders,
         sim_controller=sim_controller,
+        history_db=args.history_db,
     )
     if sim_controller is not None:
         sim_controller.attach_service(service)

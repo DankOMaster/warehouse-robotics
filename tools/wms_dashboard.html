@@ -161,6 +161,47 @@
       margin-bottom: 6px; font-size: 11px;
     }
     .muted { color: var(--muted); }
+    .replay-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .replay-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .replay-slider {
+      flex: 1;
+      min-width: 160px;
+      accent-color: #f59e0b;
+      cursor: pointer;
+    }
+    .replay-events {
+      max-height: 110px;
+      overflow-y: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .ev-pill {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .ev-pill.cat-deadlock_yield { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+    .ev-pill.cat-reservation_wait { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
+    .ev-pill.cat-order_completion { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
   </style>
 </head>
 <body>
@@ -203,6 +244,27 @@
             <g id="layer-nodes"></g>
             <g id="layer-robots"></g>
           </svg>
+        </div>
+
+        <div class="replay-box">
+          <div class="replay-row">
+            <strong style="font-size:12px;">Shift Replay Timeline</strong>
+            <span class="badge mono" id="replay-mode-badge">LIVE</span>
+            <span class="muted mono" id="replay-frame-label" style="font-size:11px;">0 frames recorded</span>
+            <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-xs" id="replay-load-btn">Sync Timeline</button>
+              <button type="button" class="btn btn-xs btn-warn" id="replay-play-btn" disabled>Play Replay</button>
+              <button type="button" class="btn btn-xs btn-success" id="replay-live-btn" disabled>Return to Live</button>
+            </div>
+          </div>
+          <div class="replay-row">
+            <button type="button" class="btn btn-xs" id="replay-prev-btn" disabled>◀</button>
+            <input type="range" id="replay-slider" class="replay-slider" min="0" max="0" value="0" disabled />
+            <button type="button" class="btn btn-xs" id="replay-next-btn" disabled>▶</button>
+          </div>
+          <div class="replay-events mono" id="replay-events-list">
+            <span class="muted" style="font-size:11px;">Shift events (poses, reservation waits, deadlock yields, order completions) appear here for scrubbing.</span>
+          </div>
         </div>
       </section>
 
@@ -268,7 +330,11 @@
       <section class="panel">
         <div class="panel-head">
           <h2>Real-Time Fleet Utilization &amp; Bottleneck KPIs <span class="muted" style="font-weight:400;">(1000ms poll)</span></h2>
-          <span class="badge mono" id="sim-time-badge">t=0.0s</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge mono" id="sim-time-badge">t=0.0s</span>
+            <button type="button" class="btn btn-xs btn-primary" id="export-csv-btn">Export Shift Report (CSV)</button>
+            <button type="button" class="btn btn-xs" id="export-json-btn">Export JSON</button>
+          </div>
         </div>
         <div class="kpi-grid" id="kpi-grid"></div>
         <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Active vs. Idle vs. Charging Ratio</div>
@@ -307,6 +373,11 @@
         clickTarget: "pickup",
         nodeById: {},
         edgeById: {},
+        replayMode: false,
+        replayFrames: [],
+        replayEvents: [],
+        replayIndex: 0,
+        replayTimer: null,
       };
 
       $("api-base-input").value = state.apiBase;
@@ -620,9 +691,107 @@
         `).join("") || `<div class="muted">No orders yet. Dispatch one above.</div>`;
       }
 
+      function renderReplayUi() {
+        const slider = $("replay-slider");
+        const n = state.replayFrames.length;
+        slider.max = String(Math.max(0, n - 1));
+        slider.disabled = n === 0;
+        $("replay-prev-btn").disabled = n <= 1;
+        $("replay-next-btn").disabled = n <= 1;
+        $("replay-play-btn").disabled = n <= 1;
+        $("replay-live-btn").disabled = !state.replayMode;
+        $("replay-play-btn").textContent = state.replayTimer ? "Pause Replay" : "Play Replay";
+
+        if (state.replayMode && n > 0) {
+          const frame = state.replayFrames[Math.min(state.replayIndex, n - 1)];
+          slider.value = String(state.replayIndex);
+          $("replay-mode-badge").textContent = "REPLAY";
+          $("replay-mode-badge").className = "badge badge-warn mono";
+          $("replay-frame-label").textContent = `Frame ${state.replayIndex + 1}/${n} · t=${Number(frame.t).toFixed(1)}s`;
+          $("poll-badge").textContent = `REPLAY @ t=${Number(frame.t).toFixed(1)}s`;
+          $("poll-badge").className = "badge badge-warn mono";
+        } else {
+          if (n > 0) slider.value = String(n - 1);
+          $("replay-mode-badge").textContent = "LIVE";
+          $("replay-mode-badge").className = "badge badge-ok mono";
+          $("replay-frame-label").textContent = `${n} frames recorded`;
+        }
+
+        const keyEvents = state.replayEvents.filter((e) => e.category !== "pose").slice(-40).reverse();
+        const showEvents = keyEvents.length ? keyEvents : state.replayEvents.slice(-25).reverse();
+        $("replay-events-list").innerHTML = showEvents.length
+          ? showEvents.map((e) => `
+              <button type="button" class="ev-pill cat-${esc(e.category)}" data-ev-t="${esc(e.t)}" title="${esc(e.summary)}">
+                t=${Number(e.t).toFixed(1)}s · ${esc(e.category)} · ${esc(e.subject_id)}
+              </button>
+            `).join("")
+          : `<span class="muted" style="font-size:11px;">Shift events appear here as robots move, wait, yield, and complete orders.</span>`;
+      }
+
+      function applyReplayFrame(index) {
+        if (!state.replayFrames.length) return;
+        const clamped = Math.max(0, Math.min(index, state.replayFrames.length - 1));
+        state.replayMode = true;
+        state.replayIndex = clamped;
+        const frame = state.replayFrames[clamped];
+        state.live = {
+          ...(state.live || {}),
+          coordinator_time: frame.t,
+          robots: frame.robots || [],
+          reservations: frame.reservations || { nodes: {}, edges: {} },
+          orders: frame.orders || [],
+          analytics: frame.analytics || {},
+          holds: frame.holds || {},
+        };
+        renderReplayUi();
+        renderDynamicMap();
+        renderRobots();
+        renderKpisAndQueue();
+      }
+
+      function stopReplayTimer() {
+        if (state.replayTimer) {
+          clearInterval(state.replayTimer);
+          state.replayTimer = null;
+        }
+      }
+
+      async function syncTimeline() {
+        const res = await api("/history/frames?limit=500");
+        if (!res.ok) return;
+        state.replayFrames = res.data.frames || [];
+        state.replayEvents = res.data.events || [];
+        renderReplayUi();
+      }
+
+      async function downloadExport(fmt) {
+        const headers = {};
+        if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+        const url = `${state.apiBase.replace(/\/+$/, "")}/api/v1/history/export?format=${encodeURIComponent(fmt)}`;
+        const resp = await fetch(url, { headers });
+        if (!resp.ok) {
+          showBanner("wms-feedback", false, `Export failed (${resp.status})`);
+          return;
+        }
+        const blob = await resp.blob();
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = `valtoryn-shift-report.${fmt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(dlUrl);
+        showBanner("wms-feedback", true, `Exported shift report (${fmt.toUpperCase()})`);
+      }
+
       async function poll() {
         try {
           if (!state.facilityMap) await loadFacilityAndWhoami();
+          if (state.replayMode) {
+            renderReplayUi();
+            return;
+          }
           const res = await api("/dashboard/state");
           if (!res.ok) {
             $("poll-badge").textContent = `HTTP ${res.status}`;
@@ -635,6 +804,7 @@
           renderDynamicMap();
           renderRobots();
           renderKpisAndQueue();
+          await syncTimeline();
         } catch {
           $("poll-badge").textContent = "OFFLINE";
           $("poll-badge").className = "badge badge-err mono";
@@ -722,6 +892,62 @@
       });
 
       $("heatmap-toggle").addEventListener("change", renderDynamicMap);
+      $("export-csv-btn").addEventListener("click", () => downloadExport("csv"));
+      $("export-json-btn").addEventListener("click", () => downloadExport("json"));
+      $("replay-load-btn").addEventListener("click", syncTimeline);
+
+      $("replay-slider").addEventListener("input", (ev) => {
+        stopReplayTimer();
+        applyReplayFrame(parseInt(ev.target.value, 10));
+      });
+      $("replay-prev-btn").addEventListener("click", () => {
+        stopReplayTimer();
+        const cur = state.replayMode ? state.replayIndex : state.replayFrames.length - 1;
+        applyReplayFrame(cur - 1);
+      });
+      $("replay-next-btn").addEventListener("click", () => {
+        stopReplayTimer();
+        const cur = state.replayMode ? state.replayIndex : 0;
+        applyReplayFrame(cur + 1);
+      });
+      $("replay-play-btn").addEventListener("click", () => {
+        if (state.replayTimer) {
+          stopReplayTimer();
+          renderReplayUi();
+          return;
+        }
+        if (!state.replayFrames.length) return;
+        let idx = state.replayMode ? state.replayIndex : 0;
+        if (idx >= state.replayFrames.length - 1) idx = 0;
+        applyReplayFrame(idx);
+        state.replayTimer = setInterval(() => {
+          if (state.replayIndex >= state.replayFrames.length - 1) {
+            stopReplayTimer();
+            renderReplayUi();
+            return;
+          }
+          applyReplayFrame(state.replayIndex + 1);
+        }, 450);
+        renderReplayUi();
+      });
+      $("replay-live-btn").addEventListener("click", async () => {
+        stopReplayTimer();
+        state.replayMode = false;
+        await poll();
+      });
+      $("replay-events-list").addEventListener("click", (ev) => {
+        const pill = ev.target.closest("[data-ev-t]");
+        if (!pill || !state.replayFrames.length) return;
+        stopReplayTimer();
+        const targetT = parseFloat(pill.dataset.evT);
+        let bestIdx = 0;
+        let bestDiff = Infinity;
+        state.replayFrames.forEach((f, idx) => {
+          const d = Math.abs(f.t - targetT);
+          if (d < bestDiff) { bestDiff = d; bestIdx = idx; }
+        });
+        applyReplayFrame(bestIdx);
+      });
 
       poll();
       setInterval(poll, 1000);

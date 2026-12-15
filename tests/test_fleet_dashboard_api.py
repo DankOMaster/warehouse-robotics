@@ -58,6 +58,7 @@ class DashboardApiTests(unittest.TestCase):
         self.sim.stop()
         self.server.shutdown()
         self.server.server_close()
+        self.service.recorder.close()
         self.thread.join(timeout=5)
         self.tmp.cleanup()
 
@@ -315,6 +316,172 @@ class DashboardApiTests(unittest.TestCase):
         self.assertGreaterEqual(len(disp["started"]), 2)
         live_sim.step_many(200)
         self.assertEqual(coord.analytics()["orders"]["completed"], 3)
+
+    def test_shift_history_frames_filtering_and_exports(self) -> None:
+        # Initial snapshot recorded at startup / first dispatch
+        status, body = self.request(
+            "POST",
+            "/orders",
+            {
+                "order_id": "hist-ord-1",
+                "task_type": "move_pallet",
+                "required_capabilities": list(MOVE_CAPABILITIES),
+                "pickup_node": "pick_1",
+                "dropoff_node": "drop_1",
+                "priority": 4,
+            },
+            token=WMS_CRED.token,
+            headers={"Idempotency-Key": "hist:1"},
+        )
+        self.assertEqual(status, 201, body)
+        status, _ = self.request("POST", "/dispatch", {}, token=WMS_CRED.token)
+        self.assertEqual(status, 200)
+        self.sim.step_many(100)
+
+        # Verify auth enforcement on history routes
+        unauth_status, _ = self.request("GET", "/history/frames?limit=10")
+        self.assertEqual(unauth_status, 401)
+        unauth_exp_status, _ = self.request("GET", "/history/export?format=json")
+        self.assertEqual(unauth_exp_status, 401)
+
+        # Verify frames + event markers populated in SQLite recorder (operator & wms read scopes)
+        status, hist = self.request("GET", "/history/frames?limit=500", token=OP_CRED.token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(hist["count"], 5)
+        self.assertLessEqual(hist["t_min"], hist["t_max"])
+        self.assertEqual(len(hist["frames"]), hist["count"])
+        categories = {ev["category"] for ev in hist["events"]}
+        self.assertIn("pose", categories)
+        self.assertIn("order_completion", categories)
+
+        # Verify from_t / to_t window filtering & limit clamping
+        mid_t = hist["frames"][len(hist["frames"]) // 2]["t"]
+        status, sliced = self.request(
+            "GET",
+            f"/history/frames?limit=3&from_t={mid_t}&to_t={hist['t_max']}",
+            token=WMS_CRED.token,
+        )
+        self.assertEqual(status, 200)
+        self.assertLessEqual(sliced["count"], 3)
+        for frame in sliced["frames"]:
+            self.assertGreaterEqual(frame["t"], mid_t)
+
+        # Bad query parameters return 400
+        status, err = self.request("GET", "/history/frames?limit=abc", token=WMS_CRED.token)
+        self.assertEqual(status, 400)
+        self.assertEqual(err["error"]["code"], "INVALID_REQUEST")
+        status, _ = self.request("GET", "/history/frames?from_t=nan_text", token=WMS_CRED.token)
+        self.assertEqual(status, 400)
+
+        # Verify JSON export headers and schema
+        req_json = urllib.request.Request(
+            f"{self.base}/history/export?format=json",
+            headers={"Authorization": f"Bearer {WMS_CRED.token}"},
+        )
+        with urllib.request.urlopen(req_json, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(
+                'filename="valtoryn-shift-report.json"',
+                resp.headers.get("Content-Disposition", ""),
+            )
+            report = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("facility", report)
+        self.assertIn("summary", report)
+        self.assertIn("orders", report)
+        self.assertIn("events", report)
+        self.assertIn("frames", report)
+        self.assertGreaterEqual(report["frames_count"], 5)
+        self.assertGreaterEqual(report["events_count"], 1)
+
+        # Verify CSV export headers and row categories
+        req_csv = urllib.request.Request(
+            f"{self.base}/history/export?format=csv",
+            headers={"Authorization": f"Bearer {OP_CRED.token}"},
+        )
+        with urllib.request.urlopen(req_csv, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+            self.assertIn(
+                'filename="valtoryn-shift-report.csv"',
+                resp.headers.get("Content-Disposition", ""),
+            )
+            csv_text = resp.read().decode("utf-8")
+        lines = [ln for ln in csv_text.splitlines() if ln.strip()]
+        self.assertTrue(lines[0].startswith("record_type,timestamp_s,wall_time,id"))
+        row_types = {ln.split(",", 1)[0] for ln in lines[1:]}
+        self.assertIn("SUMMARY", row_types)
+        self.assertIn("ORDER", row_types)
+        self.assertIn("BOTTLENECK_NODE", row_types)
+        self.assertIn("EVENT", row_types)
+
+        # Unsupported export format returns 400
+        status, err = self.request("GET", "/history/export?format=xml", token=WMS_CRED.token)
+        self.assertEqual(status, 400)
+        self.assertEqual(err["error"]["code"], "INVALID_REQUEST")
+
+    def test_sqlite_history_db_persists_across_reload_and_classifies_events(self) -> None:
+        from valtoryn_facility.telemetry_store import ShiftRecorder, classify_event
+
+        self.assertEqual(
+            classify_event("t=12.0s amr_01 yielding to siding east_siding for amr_02"),
+            "deadlock_yield",
+        )
+        self.assertEqual(
+            classify_event("t=14.0s ord-1 waiting at node aisle_c_mid"),
+            "reservation_wait",
+        )
+        self.assertEqual(
+            classify_event("t=20.0s ord-1 completed on amr_01"),
+            "order_completion",
+        )
+        self.assertEqual(
+            classify_event("t=21.0s amr_02 held at pick_2"),
+            "fault",
+        )
+        self.assertEqual(classify_event("t=1.0s amr_01 heartbeat"), "pose")
+
+        db_file = Path(self.tmp.name) / "persisted_shift.db"
+        svc1 = OrderService(
+            self.facility,
+            FleetCoordinator(self.facility, build_fleet()),
+            history_db=db_file,
+        )
+        try:
+            svc1.submit_order(
+                {
+                    "order_id": "db-ord-1",
+                    "task_type": "move_pallet",
+                    "required_capabilities": list(MOVE_CAPABILITIES),
+                    "pickup_node": "pick_1",
+                    "dropoff_node": "drop_1",
+                },
+                "db:1",
+            )
+            svc1.dispatch({})
+            svc1.record_shift_frame(force=True)
+        finally:
+            svc1.recorder.close()
+
+        reloaded = ShiftRecorder(db_file)
+        try:
+            hist = reloaded.get_history(limit=50)
+            self.assertGreaterEqual(hist["count"], 1)
+            self.assertTrue(db_file.exists())
+        finally:
+            reloaded.close()
+
+    def test_wms_html_contains_shift_replay_and_export_controls(self) -> None:
+        status_wms, wms_html = self.request("GET", self.origin + "/wms", full_url=True)
+        self.assertEqual(status_wms, 200)
+        for marker in (
+            'id="replay-slider"',
+            'id="replay-live-btn"',
+            'id="export-csv-btn"',
+            'id="export-json-btn"',
+            "/history/frames",
+            "/history/export",
+        ):
+            self.assertIn(marker, wms_html)
 
 
 if __name__ == "__main__":

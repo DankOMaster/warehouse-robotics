@@ -97,6 +97,7 @@ from .coordinator import FleetCoordinator, IdempotencyConflict, Order, OrderStat
 from .dispatch import OrderRequest, RobotState
 from .facility_model import FacilityMap
 from .state_io import coordinator_from_dict, coordinator_to_dict, save_state
+from .telemetry_store import ShiftRecorder
 
 API_PREFIX = "/api/v1"
 API_VERSION = "v1"
@@ -312,13 +313,14 @@ class OrderService:
         allow_client_time: bool = True,
         max_terminal_orders: int | None = None,
         sim_controller: Any = None,
+        history_db: str | Path | None = None,
     ) -> None:
         # Retention: keep at most this many finished orders in memory and in
         # the state file (None keeps everything).
         self.max_terminal_orders = max_terminal_orders
         # ``allow_client_time`` keeps the simulator/test contract where callers
         # supply ``time``. Deployments that face untrusted clients should pass
-        # False so every timestamp comes from the service clock.
+        # False so every timestamp comes from the server clock.
         self.allow_client_time = allow_client_time
         self.facility = facility
         self.coordinator = coordinator
@@ -326,6 +328,7 @@ class OrderService:
         self._order_prefix = order_prefix
         self._state_path = state_path
         self._sim_controller = sim_controller
+        self.recorder = ShiftRecorder(history_db)
         self._lock = threading.RLock()
         self._order_seq = 0
         # Rebuild the key index from the coordinator so a service restored
@@ -346,6 +349,7 @@ class OrderService:
                 save_state(self.coordinator, self._state_path)
             except OSError as exc:
                 raise PersistenceFailed(str(exc)) from exc
+        self.record_shift_frame()
 
     # ---- helpers ------------------------------------------------------
     def now(self) -> float:
@@ -513,6 +517,68 @@ class OrderService:
         """Return live fleet KPIs and lane/node bottleneck metrics."""
         with self._lock:
             return self.coordinator.analytics(self.now())
+
+    def record_shift_frame(self, force: bool = False) -> bool:
+        """Sample current coordinator telemetry into the SQLite shift log."""
+        with self._lock:
+            dash = self.dashboard_state()
+            return self.recorder.record_snapshot(
+                t=float(dash["coordinator_time"]),
+                robots=dash["robots"],
+                reservations=dash["reservations"],
+                orders=dash["orders"],
+                analytics=dash["analytics"],
+                holds=dash["holds"],
+                coordinator_events=list(self.coordinator.events),
+                force=force,
+            )
+
+    def history_frames(
+        self,
+        *,
+        limit: int = 400,
+        from_t: float | None = None,
+        to_t: float | None = None,
+    ) -> dict[str, Any]:
+        """Return recorded shift replay frames and discrete event markers."""
+        with self._lock:
+            if self.recorder.get_history(limit=1)["count"] == 0:
+                self.record_shift_frame(force=True)
+            return self.recorder.get_history(limit=limit, from_t=from_t, to_t=to_t)
+
+    def history_export(self, fmt: str = "json") -> tuple[bytes, str, str]:
+        """Export full shift KPIs, orders, bottlenecks, and events as JSON or CSV."""
+        with self._lock:
+            if self.recorder.get_history(limit=1)["count"] == 0:
+                self.record_shift_frame(force=True)
+            now = self.now()
+            analytics = self.coordinator.analytics(now)
+            orders = []
+            for o in self.coordinator.orders:
+                snap = self.coordinator.order_snapshot(o, now)
+                snap["priority"] = o.request.priority
+                orders.append(snap)
+            if fmt == "csv":
+                csv_text = self.recorder.export_csv(
+                    facility_name=self.facility.name,
+                    analytics=analytics,
+                    orders=orders,
+                )
+                return (
+                    csv_text.encode("utf-8"),
+                    "text/csv; charset=utf-8",
+                    "valtoryn-shift-report.csv",
+                )
+            doc = self.recorder.export_report(
+                facility_name=self.facility.name,
+                analytics=analytics,
+                orders=orders,
+            )
+            return (
+                (json.dumps(doc, indent=2, default=str) + "\n").encode("utf-8"),
+                "application/json; charset=utf-8",
+                "valtoryn-shift-report.json",
+            )
 
     def sim_control(self, body: dict[str, Any]) -> dict[str, Any]:
         """Control an attached background FleetSimulator runner."""
@@ -1017,6 +1083,8 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("GET", rf"{_PREFIX}/facility/map$", "get_facility_map"),
         ("GET", rf"{_PREFIX}/dashboard/state$", "get_dashboard_state"),
         ("GET", rf"{_PREFIX}/analytics$", "get_analytics"),
+        ("GET", rf"{_PREFIX}/history/frames$", "get_history_frames"),
+        ("GET", rf"{_PREFIX}/history/export$", "get_history_export"),
         ("GET", rf"{_PREFIX}/audit$", "get_audit"),
         ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
         ("GET", rf"{_PREFIX}/orders$", "get_orders"),
@@ -1172,6 +1240,34 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         has_length = length not in ("", "0")
         return has_length or self.headers.get("Transfer-Encoding") is not None
 
+    def _send_raw(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        hdrs = dict(headers or {})
+        request_id = getattr(self, "_request_id", "")
+        if request_id:
+            hdrs["X-Request-Id"] = request_id
+        if self._request_body_unread():
+            self.close_connection = True
+            hdrs["Connection"] = "close"
+        self._audit(status)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in hdrs.items():
+                self.send_header(name, value)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def _send(
         self,
         status: int,
@@ -1179,30 +1275,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         headers: dict[str, str] | None = None,
     ) -> None:
         body = json.dumps(payload, indent=2, default=str).encode("utf-8") + b"\n"
-        headers = dict(headers or {})
-        request_id = getattr(self, "_request_id", "")
-        if request_id:
-            headers["X-Request-Id"] = request_id
-        if self._request_body_unread():
-            # An unread body would be parsed as the next request on a
-            # keep-alive connection (request desync): close instead.
-            self.close_connection = True
-            headers["Connection"] = "close"
-        # Record the outcome before replying so the log is complete by the
-        # time the client sees the response.
-        self._audit(status)
-        try:
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        self._send_raw(status, body, "application/json; charset=utf-8", headers)
 
     def _read_json(self) -> dict[str, Any]:
         if self.headers.get("Transfer-Encoding") is not None:
@@ -1373,6 +1446,8 @@ class FleetApiHandler(BaseHTTPRequestHandler):
                     },
                 )
                 return
+            if result is None:
+                return
             if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], int):
                 status, payload = result
             else:
@@ -1452,6 +1527,41 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.analytics()
+
+    def get_history_frames(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        raw_limit = query.get("limit", ["400"])[0]
+        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 2000:
+            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 2000")
+        from_t = None
+        to_t = None
+        if "from_t" in query:
+            try:
+                from_t = float(query["from_t"][0])
+            except ValueError as exc:
+                raise ApiError(400, "INVALID_REQUEST", "'from_t' must be numeric") from exc
+        if "to_t" in query:
+            try:
+                to_t = float(query["to_t"][0])
+            except ValueError as exc:
+                raise ApiError(400, "INVALID_REQUEST", "'to_t' must be numeric") from exc
+        return self.service.history_frames(limit=int(raw_limit), from_t=from_t, to_t=to_t)
+
+    def get_history_export(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> None:
+        fmt = query.get("format", ["json"])[0].lower()
+        if fmt not in ("json", "csv"):
+            raise ApiError(400, "INVALID_REQUEST", "'format' must be 'json' or 'csv'")
+        data, ctype, fname = self.service.history_export(fmt=fmt)
+        self._send_raw(
+            200,
+            data,
+            ctype,
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+        return None
 
     def get_audit(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
