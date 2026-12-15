@@ -58,5 +58,35 @@ class RetryTests(unittest.TestCase):
         sleep.assert_not_called()
 
 
+class WaitReadyAndGoalTests(unittest.TestCase):
+    def test_wait_ready_requires_active_bt_navigators(self):
+        responses = iter([
+            subprocess.CompletedProcess("x", 0, "/navigate_to_pose\n/amr02/navigate_to_pose\n", ""),
+            subprocess.CompletedProcess("x", 0, "unconfigured [1]", ""),
+            subprocess.CompletedProcess("x", 0, "inactive [2]", ""),
+            subprocess.CompletedProcess("x", 0, "/navigate_to_pose\n/amr02/navigate_to_pose\n", ""),
+            subprocess.CompletedProcess("x", 0, "active [3]", ""),
+            subprocess.CompletedProcess("x", 0, "active [3]", ""),
+        ])
+        with (
+            mock.patch.object(check, "bash", side_effect=lambda *a, **k: next(responses)),
+            mock.patch.object(check.time, "sleep"),
+        ):
+            ok, _msg = check.wait_ready(Path("setup"), timeout=30.0)
+        self.assertTrue(ok)
+
+    def test_send_goal_retries_once_after_transient_failure(self):
+        responses = iter([
+            subprocess.CompletedProcess("x", 124, "", "[timed out after 120 s]"),
+            subprocess.CompletedProcess("x", 0, "Goal accepted\nResult: Succeeded", ""),
+        ])
+        with (
+            mock.patch.object(check, "bash", side_effect=lambda *a, **k: next(responses)),
+            mock.patch.object(check.time, "sleep"),
+        ):
+            ok, _detail = check.send_goal(Path("setup"), "/navigate_to_pose", 1.0, 2.0)
+        self.assertTrue(ok)
+
+
 if __name__ == "__main__":
     unittest.main()

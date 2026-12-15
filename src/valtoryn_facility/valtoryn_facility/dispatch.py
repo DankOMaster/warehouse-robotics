@@ -111,6 +111,7 @@ def select_robot(
     low_battery_retryable: bool = False,
     recovering: Iterable[str] = (),
     offline: Iterable[str] = (),
+    occupied_nodes: dict[str, str] | None = None,
 ) -> Assignment | Rejection:
     """Pick the closest eligible robot, or explain why dispatch must deny.
 
@@ -197,10 +198,17 @@ def select_robot(
             reasons.append(f"{robot_id}: {NO_ROUTE} (unknown position {robot.at_node!r})")
             continue
 
+        robot_blocked_nodes = set(blocked_nodes)
+        if occupied_nodes:
+            robot_blocked_nodes.update(
+                node_id
+                for node_id, occ_rid in occupied_nodes.items()
+                if occ_rid != robot_id
+            )
         to_pickup = facility.shortest_path(
             robot.at_node,
             order.pickup_node,
-            blocked_nodes=blocked_nodes,
+            blocked_nodes=robot_blocked_nodes,
             blocked_edges=blocked_edges,
         )
         if to_pickup is None:
@@ -219,7 +227,7 @@ def select_robot(
         to_dropoff = facility.shortest_path(
             order.pickup_node,
             order.dropoff_node,
-            blocked_nodes=blocked_nodes,
+            blocked_nodes=robot_blocked_nodes,
             blocked_edges=blocked_edges,
         )
         if to_dropoff is None:

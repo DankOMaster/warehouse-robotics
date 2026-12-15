@@ -144,6 +144,7 @@ class FleetBridge(Node):
                 )
                 for rid, at_node, _ns in robots
             },
+            avoid_occupied_nodes=True,
         )
         # robot_id -> execution state for the goal currently in flight
         self._robots = {
@@ -381,7 +382,7 @@ class FleetBridge(Node):
         self._last_tick = now
         t = self._now()
         self.coordinator.tick(dt, t=t)
-        self.coordinator.assign_pending(t=t)
+        self.coordinator.resolve_deadlocks(t=t)
         for event in self._stalls.check(self.coordinator, t):
             self.coordinator.record_event(t, f"{event.kind} {event.robot_id}: {event.detail}")
             self.get_logger().warn(f"{event.kind} {event.robot_id}: {event.detail}")
@@ -389,10 +390,16 @@ class FleetBridge(Node):
             if self.coordinator.active_order(robot_id) is None:
                 self.coordinator.maybe_send_to_charge(robot_id, t=t)
         for robot_id, state in self._robots.items():
-            if robot_id in self.coordinator.offline:
+            if robot_id in self.coordinator.offline or robot_id in self.coordinator.paused:
+                if robot_id in self.coordinator.paused and state["tracker"].busy:
+                    self._cancel_goal(robot_id, "robot paused")
                 continue
             order = self.coordinator.active_order(robot_id)
-            if order is not None or robot_id in self.coordinator.charge_tasks:
+            if (
+                order is not None
+                or robot_id in self.coordinator.charge_tasks
+                or robot_id in self.coordinator.yield_tasks
+            ):
                 self._drive_route(robot_id, state)
             elif state["tracker"].busy:
                 # The order/charge task ended or was aborted elsewhere while a

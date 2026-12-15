@@ -273,6 +273,10 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
         },
         "route_index": dict(sorted(coordinator.route_index.items())),
         "offline": sorted(coordinator.offline),
+        "paused": sorted(coordinator.paused),
+        "dynamic_blocked_nodes": dict(sorted(coordinator.dynamic_blocked_nodes.items())),
+        "dynamic_blocked_edges": dict(sorted(coordinator.dynamic_blocked_edges.items())),
+        "yield_tasks": dict(sorted(coordinator.yield_tasks.items())),
         "offline_completions": dict(sorted(coordinator._offline_completions.items())),
         "charge_tasks": {
             robot_id: _charge_task_to_dict(task)
@@ -359,6 +363,10 @@ def coordinator_from_dict(
         for robot_id, index in data.get("route_index", {}).items()
     }
     coordinator.offline = set(data.get("offline", []))
+    coordinator.paused = set(data.get("paused", []))
+    coordinator.dynamic_blocked_nodes = dict(data.get("dynamic_blocked_nodes", {}))
+    coordinator.dynamic_blocked_edges = dict(data.get("dynamic_blocked_edges", {}))
+    coordinator.yield_tasks = dict(data.get("yield_tasks", {}))
     coordinator._offline_completions = {
         robot_id: float(t)
         for robot_id, t in data.get("offline_completions", {}).items()

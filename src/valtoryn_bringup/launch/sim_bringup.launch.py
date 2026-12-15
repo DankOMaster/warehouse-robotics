@@ -118,7 +118,7 @@ def launch_setup(context, *args, **kwargs):
         output="screen",
     )
 
-    # 4. ROS-Gazebo Parameter Bridge (/clock, /scan, dynamic obstacle cmd_vel)
+    # 4. ROS-Gazebo Parameter Bridge (/clock, /scan, dynamic obstacles cmd_vel)
     gz_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
@@ -126,6 +126,7 @@ def launch_setup(context, *args, **kwargs):
             "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
             "/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
             "/model/moving_obstacle/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist",
+            "/model/dynamic_obstacle_bypass/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist",
         ],
         parameters=[{"use_sim_time": True}],
         output="screen",
@@ -199,109 +200,115 @@ def launch_setup(context, *args, **kwargs):
         )
     )
 
-    # Optional second robot (multi-robot fleet simulation). Its URDF is
-    # generated with --namespace so all frames/topics are prefixed; its
-    # gz_ros2_control plugin joins the amr02 namespace.
-    second_robot = LaunchConfiguration("second_robot").perform(context)
-    if second_robot.lower() == "true":
-        robot2_urdf_path = LaunchConfiguration("robot2_urdf_path").perform(context)
-        if not robot2_urdf_path or not os.path.exists(robot2_urdf_path):
-            robot2_urdf_path = find_generated("ref-amr02_gazebo.urdf")
-        with open(robot2_urdf_path, "r", encoding="utf-8") as f:
-            robot2_description = f.read()
-
-        x2 = LaunchConfiguration("robot2_x_pose").perform(context)
-        y2 = LaunchConfiguration("robot2_y_pose").perform(context)
-        z2 = LaunchConfiguration("robot2_z_pose").perform(context)
-        yaw2 = LaunchConfiguration("robot2_yaw").perform(context)
-
-        spawn_robot2 = Node(
-            package="ros_gz_sim",
-            executable="create",
-            arguments=[
-                "-name", "valtoryn_ref_amr_02",
-                "-string", robot2_description,
-                "-x", x2, "-y", y2, "-z", z2, "-Y", yaw2,
-            ],
-            output="screen",
-        )
-        rsp2 = Node(
-            package="robot_state_publisher",
-            executable="robot_state_publisher",
-            parameters=[{
-                "robot_description": robot2_description,
-                "use_sim_time": True,
-            }],
-            remappings=[
-                ("joint_states", "/amr02/joint_states"),
-                # gz_ros2_control's namespaced controller_manager subscribes
-                # /amr02/robot_description; without this remap both RSPs would
-                # publish competing descriptions on /robot_description.
-                ("robot_description", "/amr02/robot_description"),
-                # Keep amr02's TF tree on the namespaced topics its Nav2 stack
-                # subscribes to; otherwise it pollutes the global /tf tree.
-                ("tf", "/amr02/tf"),
-                ("tf_static", "/amr02/tf_static"),
-            ],
-            output="screen",
-        )
-        bridge2 = Node(
-            package="ros_gz_bridge",
-            executable="parameter_bridge",
-            arguments=[
-                "/amr02/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
-            ],
-            parameters=[{"use_sim_time": True}],
-            output="screen",
-        )
-        spawner2_jsb = Node(
-            package="controller_manager",
-            executable="spawner",
-            arguments=[
-                "joint_state_broadcaster",
-                "--controller-manager", "/amr02/controller_manager",
-                "--controller-manager-timeout", "30",
-            ],
-            parameters=[{"use_sim_time": True}],
-            output="screen",
-        )
-        spawner2_ddc = Node(
-            package="controller_manager",
-            executable="spawner",
-            arguments=[
-                "diff_drive_controller",
-                "--controller-manager", "/amr02/controller_manager",
-                "--controller-manager-timeout", "30",
-            ],
-            parameters=[{"use_sim_time": True}],
-            output="screen",
-        )
-        delayed_ddc2 = RegisterEventHandler(
-            OnProcessExit(
-                target_action=spawner2_jsb,
-                on_exit=[spawner2_ddc],
+    # Optional second and third namespaced robots (multi-robot fleet simulation).
+    extra_robots = [
+        ("second_robot", "robot2", "amr02", "valtoryn_ref_amr_02", "ref-amr02_gazebo.urdf"),
+        ("third_robot", "robot3", "amr03", "valtoryn_ref_amr_03", "ref-amr03_gazebo.urdf"),
+    ]
+    for flag_arg, prefix, ns, model_name, default_urdf in extra_robots:
+        if LaunchConfiguration(flag_arg).perform(context).lower() == "true":
+            actions += _build_extra_robot_actions(
+                context, prefix, ns, model_name, default_urdf
             )
-        )
-        # diff_drive_controller hardcodes its odom->base_link TF broadcast to
-        # the absolute /tf topic, so the namespaced Nav2 stack never sees it.
-        # Relay the global /tf stream onto /amr02/tf; the amr02_* frame names
-        # are disjoint from robot1's, so forwarding the whole stream is safe.
-        tf_relay = Node(
-            package="topic_tools",
-            executable="relay",
-            arguments=[
-                "/tf", "/amr02/tf",
-                "--qos-reliability", "reliable",
-                "--qos-durability", "volatile",
-                "--qos-history", "keep_last",
-                "--qos-depth", "100",
-            ],
-            parameters=[{"use_sim_time": True}],
-            output="screen",
-        )
-        actions += [spawn_robot2, rsp2, bridge2, spawner2_jsb, delayed_ddc2, tf_relay]
 
     return actions
+
+
+def _build_extra_robot_actions(
+    context,
+    prefix: str,
+    ns: str,
+    model_name: str,
+    default_urdf_name: str,
+) -> list:
+    """Build Gazebo spawn, RSP, scan bridge, controllers and TF relay for a namespaced AMR."""
+    urdf_path = LaunchConfiguration(f"{prefix}_urdf_path").perform(context)
+    if not urdf_path or not os.path.exists(urdf_path):
+        urdf_path = find_generated(default_urdf_name)
+    with open(urdf_path, "r", encoding="utf-8") as f:
+        robot_description = f.read()
+
+    x = LaunchConfiguration(f"{prefix}_x_pose").perform(context)
+    y = LaunchConfiguration(f"{prefix}_y_pose").perform(context)
+    z = LaunchConfiguration(f"{prefix}_z_pose").perform(context)
+    yaw = LaunchConfiguration(f"{prefix}_yaw").perform(context)
+
+    spawn = Node(
+        package="ros_gz_sim",
+        executable="create",
+        arguments=[
+            "-name", model_name,
+            "-string", robot_description,
+            "-x", x, "-y", y, "-z", z, "-Y", yaw,
+        ],
+        output="screen",
+    )
+    rsp = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        parameters=[{
+            "robot_description": robot_description,
+            "use_sim_time": True,
+        }],
+        remappings=[
+            ("joint_states", f"/{ns}/joint_states"),
+            ("robot_description", f"/{ns}/robot_description"),
+            ("tf", f"/{ns}/tf"),
+            ("tf_static", f"/{ns}/tf_static"),
+        ],
+        output="screen",
+    )
+    bridge = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        arguments=[
+            f"/{ns}/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
+        ],
+        parameters=[{"use_sim_time": True}],
+        output="screen",
+    )
+    spawner_jsb = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "joint_state_broadcaster",
+            "--controller-manager", f"/{ns}/controller_manager",
+            "--controller-manager-timeout", "30",
+        ],
+        parameters=[{"use_sim_time": True}],
+        output="screen",
+    )
+    spawner_ddc = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "diff_drive_controller",
+            "--controller-manager", f"/{ns}/controller_manager",
+            "--controller-manager-timeout", "30",
+        ],
+        parameters=[{"use_sim_time": True}],
+        output="screen",
+    )
+    delayed_ddc = RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawner_jsb,
+            on_exit=[spawner_ddc],
+        )
+    )
+    tf_relay = Node(
+        package="topic_tools",
+        executable="relay",
+        arguments=[
+            "/tf", f"/{ns}/tf",
+            "--qos-reliability", "reliable",
+            "--qos-durability", "volatile",
+            "--qos-history", "keep_last",
+            "--qos-depth", "100",
+        ],
+        parameters=[{"use_sim_time": True}],
+        output="screen",
+    )
+    return [spawn, rsp, bridge, spawner_jsb, delayed_ddc, tf_relay]
 
 
 def generate_launch_description() -> LaunchDescription:
@@ -328,6 +335,12 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("robot2_y_pose", default_value="-4.0", description="Robot 2 spawn Y"),
         DeclareLaunchArgument("robot2_z_pose", default_value="0.10", description="Robot 2 spawn Z"),
         DeclareLaunchArgument("robot2_yaw", default_value="1.570796", description="Robot 2 spawn yaw"),
+        DeclareLaunchArgument("third_robot", default_value="False", description="Spawn a third namespaced AMR (amr03)"),
+        DeclareLaunchArgument("robot3_urdf_path", default_value="", description="Path to namespaced URDF for robot 3"),
+        DeclareLaunchArgument("robot3_x_pose", default_value="0.0", description="Robot 3 spawn X"),
+        DeclareLaunchArgument("robot3_y_pose", default_value="-2.9", description="Robot 3 spawn Y"),
+        DeclareLaunchArgument("robot3_z_pose", default_value="0.10", description="Robot 3 spawn Z"),
+        DeclareLaunchArgument("robot3_yaw", default_value="0.0", description="Robot 3 spawn yaw"),
         OpaqueFunction(function=launch_setup),
     ])
 

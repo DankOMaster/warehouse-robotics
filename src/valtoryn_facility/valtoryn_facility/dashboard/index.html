@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valtoryn Fleet Control Room</title>
+  <link rel="stylesheet" href="/dashboard/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">V</span>
+          <div>
+            <div class="brand-title">VALTORYN <span class="brand-sep">//</span> FLEET CONTROL</div>
+            <div class="brand-subtitle" id="facility-meta">Connecting to facility API…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-kpis" aria-label="Fleet summary metrics">
+        <div class="kpi-chip">
+          <span class="kpi-label">FLEET READY</span>
+          <span class="kpi-value mono" id="kpi-fleet">—</span>
+        </div>
+        <div class="kpi-chip">
+          <span class="kpi-label">ACTIVE ORDERS</span>
+          <span class="kpi-value mono" id="kpi-orders">—</span>
+        </div>
+        <div class="kpi-chip">
+          <span class="kpi-label">RESERVATIONS</span>
+          <span class="kpi-value mono" id="kpi-reservations">—</span>
+        </div>
+        <div class="kpi-chip" id="kpi-faults-chip">
+          <span class="kpi-label">FAULTS / ALERTS</span>
+          <span class="kpi-value mono" id="kpi-faults">0</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="sim-controls" id="sim-controls" hidden>
+          <span class="sim-clock mono" id="sim-clock">t=0.0s</span>
+          <button type="button" class="btn btn-sm btn-ghost" id="sim-toggle-btn" title="Pause or resume simulation">Pause</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="sim-step-btn" title="Advance one simulation step">+1 Step</button>
+          <select id="sim-speed-select" class="select-sm mono" aria-label="Simulation speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="2">2.0x</option>
+            <option value="4">4.0x</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-accent" id="sim-seed-btn" title="Submit sample demo orders">Seed Demo</button>
+        </div>
+        <span class="mode-pill" id="gateway-mode-pill" title="Run tools/serve_fleet_api.py --sim for built-in execution">API / Gateway Mode</span>
+
+        <div class="poll-controls">
+          <span class="status-dot" id="conn-dot"></span>
+          <span class="conn-label mono" id="conn-label">CONNECTING</span>
+          <select id="poll-interval-select" class="select-sm mono" aria-label="Polling interval">
+            <option value="250">250ms</option>
+            <option value="500">500ms</option>
+            <option value="1000" selected>1s</option>
+            <option value="2000">2s</option>
+            <option value="0">Paused</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-ghost" id="refresh-now-btn" title="Poll now">↻</button>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-auth" id="open-auth-btn">
+          <span id="auth-btn-label">Auth: Open</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Stage: 2D Facility Map + Live Robot Strip -->
+      <section class="stage-column">
+        <div class="panel map-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Facility Graph &amp; Live Reservations</h2>
+              <span class="badge badge-muted mono" id="map-version-badge">map v—</span>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-xs btn-secondary" id="map-pick-mode-btn" title="Click facility nodes on the map to build single or multi-stop orders">Pick Stops on Map</button>
+              <label class="toggle-inline">
+                <input type="checkbox" id="show-heatmap-toggle" />
+                <span>Bottleneck Heatmap</span>
+              </label>
+              <label class="toggle-inline">
+                <input type="checkbox" id="show-labels-toggle" checked />
+                <span>Node Labels</span>
+              </label>
+              <label class="toggle-inline">
+                <input type="checkbox" id="show-zones-toggle" checked />
+                <span>Zones</span>
+              </label>
+              <button type="button" class="btn btn-xs btn-ghost" id="reset-view-btn">Reset View</button>
+            </div>
+          </div>
+
+          <div class="map-viewport" id="map-viewport">
+            <svg id="facility-svg" viewBox="-10 -7.5 20 15" preserveAspectRatio="xMidYMid meet" role="img" aria-label="2D Warehouse Facility Graph">
+              <defs>
+                <pattern id="grid-minor" width="1" height="1" patternUnits="userSpaceOnUse">
+                  <path d="M 1 0 L 0 0 0 1" fill="none" stroke="rgba(148, 163, 184, 0.08)" stroke-width="0.03" />
+                </pattern>
+                <pattern id="grid-major" width="5" height="5" patternUnits="userSpaceOnUse">
+                  <rect width="5" height="5" fill="url(#grid-minor)" />
+                  <path d="M 5 0 L 0 0 0 5" fill="none" stroke="rgba(148, 163, 184, 0.16)" stroke-width="0.05" />
+                </pattern>
+                <pattern id="hatch-keepout" width="0.5" height="0.5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                  <line x1="0" y1="0" x2="0" y2="0.5" stroke="rgba(239, 68, 68, 0.45)" stroke-width="0.1" />
+                </pattern>
+                <pattern id="hatch-slow" width="0.6" height="0.6" patternTransform="rotate(-45)" patternUnits="userSpaceOnUse">
+                  <line x1="0" y1="0" x2="0" y2="0.6" stroke="rgba(245, 158, 11, 0.25)" stroke-width="0.08" />
+                </pattern>
+                <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="0.14" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="glow-red" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="0.18" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <g id="map-world">
+                <rect id="map-grid-bg" x="-50" y="-50" width="100" height="100" fill="url(#grid-major)" />
+                <g id="layer-zones"></g>
+                <g id="layer-heatmap"></g>
+                <g id="layer-edges"></g>
+                <g id="layer-reservations"></g>
+                <g id="layer-preview"></g>
+                <g id="layer-nodes"></g>
+                <g id="layer-labels"></g>
+                <g id="layer-robots"></g>
+              </g>
+            </svg>
+
+            <!-- Node Inspector Overlay -->
+            <div class="map-popover" id="node-popover" hidden>
+              <div class="popover-header">
+                <strong class="mono" id="popover-node-id">—</strong>
+                <button type="button" class="btn-icon" id="popover-close-btn" aria-label="Close inspector">×</button>
+              </div>
+              <div class="popover-body mono" id="popover-node-details"></div>
+              <div class="popover-actions">
+                <button type="button" class="btn btn-xs btn-ghost" id="popover-set-pickup">Set Pickup</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="popover-set-dropoff">Set Dropoff</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="popover-add-stop">+ Add Stop</button>
+              </div>
+            </div>
+
+            <!-- Auth Locked Overlay -->
+            <div class="map-auth-banner" id="map-auth-banner" hidden>
+              <div class="auth-banner-card">
+                <h3>Bearer Token Required</h3>
+                <p>This fleet API enforces authentication. Enter a valid <code>wms</code>, <code>operator</code>, or <code>admin</code> bearer token to view live telemetry.</p>
+                <button type="button" class="btn btn-primary" id="banner-auth-btn">Configure Token</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="map-legend">
+            <span class="legend-item"><i class="swatch swatch-station"></i>Pick / Drop Station</span>
+            <span class="legend-item"><i class="swatch swatch-charger"></i>Charging Bay</span>
+            <span class="legend-item"><i class="swatch swatch-reserved"></i>Reserved Route / Node</span>
+            <span class="legend-item"><i class="swatch swatch-hold"></i>Held Corridor (Fault)</span>
+            <span class="legend-item"><i class="swatch swatch-slow"></i>Speed Limit Zone</span>
+            <span class="legend-item"><i class="swatch swatch-keepout"></i>Keep-Out Zone</span>
+            <span class="legend-item"><i class="swatch swatch-heatmap"></i>Congestion Hotspot</span>
+            <span class="legend-item"><i class="swatch swatch-stop"></i>Planned Stop Chain</span>
+          </div>
+        </div>
+
+        <!-- Live Fleet Cards -->
+        <div class="panel fleet-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Fleet Telemetry &amp; Robot States</h2>
+              <span class="badge badge-muted mono" id="robot-count-badge">0 robots</span>
+            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="show-gateway-controls" />
+              <span>Gateway / Fault Test Controls</span>
+            </label>
+          </div>
+          <div class="robot-grid" id="robot-grid"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Tabbed Operations Console -->
+      <aside class="console-column">
+        <div class="panel console-panel">
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="wms" role="tab" aria-selected="true">
+              WMS Dispatch &amp; Orders
+            </button>
+            <button type="button" class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
+              KPIs &amp; Bottlenecks
+            </button>
+            <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
+              Operator Override
+              <span class="tab-badge" id="operator-fault-badge" hidden>0</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: WMS Dispatch & Orders -->
+          <div class="tab-pane active" id="tab-wms" role="tabpanel">
+            <form class="wms-form" id="wms-order-form">
+              <div class="form-header">
+                <h3>New Transport Order</h3>
+                <span class="hint-text">POST /api/v1/orders</span>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="order-id-input">Order ID <span class="muted">(optional)</span></label>
+                  <input type="text" id="order-id-input" class="mono" placeholder="auto (ord-xxxx)" pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,63}" />
+                </div>
+                <div class="field">
+                  <label for="task-type-input">Task Type</label>
+                  <input type="text" id="task-type-input" class="mono" value="move_pallet" list="task-type-options" required />
+                  <datalist id="task-type-options">
+                    <option value="move_pallet"></option>
+                    <option value="replenish_shelf"></option>
+                    <option value="stock_transfer"></option>
+                  </datalist>
+                </div>
+
+                <div class="field field-pair">
+                  <div>
+                    <label for="pickup-select">Pickup Node</label>
+                    <select id="pickup-select" class="mono" required></select>
+                  </div>
+                  <button type="button" class="btn btn-xs btn-ghost swap-btn" id="swap-nodes-btn" title="Swap pickup and dropoff">⇄</button>
+                  <div>
+                    <label for="dropoff-select">Dropoff Node</label>
+                    <select id="dropoff-select" class="mono" required></select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="priority-input">Priority</label>
+                  <input type="number" id="priority-input" class="mono" value="0" step="1" />
+                </div>
+                <div class="field">
+                  <label for="robot-target-select">Target Robot</label>
+                  <select id="robot-target-select" class="mono">
+                    <option value="">Any eligible robot</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="stop-builder-box" id="stop-builder-box">
+                <div class="stop-builder-head">
+                  <div class="stop-builder-title">
+                    <span>Multi-Stop Graph Builder</span>
+                    <span class="badge badge-muted mono" id="stop-count-badge">single leg</span>
+                  </div>
+                  <div class="stop-builder-btns">
+                    <button type="button" class="btn btn-xs btn-ghost" id="add-pair-stop-btn" title="Use Pickup and Dropoff selects to seed stops">+ Seed A→B</button>
+                    <button type="button" class="btn btn-xs btn-ghost" id="clear-stops-btn">Clear</button>
+                  </div>
+                </div>
+                <div class="stop-sequence-list mono" id="stop-sequence-list">
+                  <span class="muted">Click <strong>Pick Stops on Map</strong> then select nodes on the facility graph to chain multi-stop legs.</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Required Capabilities</label>
+                <div class="cap-checks">
+                  <label class="check-pill"><input type="checkbox" name="cap" value="navigation.autonomous" checked /> <code>navigation.autonomous</code></label>
+                  <label class="check-pill"><input type="checkbox" name="cap" value="traffic.route_following" checked /> <code>traffic.route_following</code></label>
+                  <label class="check-pill"><input type="checkbox" name="cap" value="payload.pick_place" /> <code>payload.pick_place</code></label>
+                </div>
+                <div class="cap-extra-row">
+                  <input type="text" id="custom-caps-input" class="mono" placeholder="Extra capabilities (comma-separated)" />
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="require-verified-check" checked />
+                    <span>Require Verified</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="idempotency-input">Idempotency-Key</label>
+                <div class="idem-row">
+                  <input type="text" id="idempotency-input" class="mono" required />
+                  <button type="button" class="btn btn-xs btn-ghost" id="regen-idem-btn" title="Generate a fresh idempotency key">New Key</button>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" data-mode="dispatch">Submit &amp; Dispatch</button>
+                <button type="button" class="btn btn-secondary" id="submit-only-btn">Queue Only</button>
+                <button type="button" class="btn btn-ghost" id="dispatch-all-btn">Dispatch Pending</button>
+              </div>
+
+              <div class="feedback-banner" id="wms-feedback" hidden></div>
+            </form>
+
+            <div class="orders-section">
+              <div class="section-bar">
+                <h3>Queue Manager &amp; Order Lifecycle</h3>
+                <div class="filter-pills" id="order-state-filters">
+                  <button type="button" class="pill active" data-state="ALL">All</button>
+                  <button type="button" class="pill" data-state="PENDING">Pending</button>
+                  <button type="button" class="pill" data-state="IN_PROGRESS">Active</button>
+                  <button type="button" class="pill" data-state="NEEDS_VERIFICATION">Verify</button>
+                  <button type="button" class="pill" data-state="COMPLETED">Done</button>
+                  <button type="button" class="pill" data-state="FAILED">Failed</button>
+                  <button type="button" class="pill" data-state="REJECTED">Rejected</button>
+                  <button type="button" class="pill" data-state="CANCELLED">Cancelled</button>
+                </div>
+              </div>
+              <div class="queue-manager-bar mono" id="queue-manager-bar"></div>
+              <div class="order-list" id="order-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: Live Fleet KPI & Bottleneck Analytics -->
+          <div class="tab-pane" id="tab-analytics" role="tabpanel">
+            <div class="kpi-grid" id="analytics-kpi-grid"></div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Utilization &amp; Charge Cycles</h3>
+                <span class="hint-text mono" id="analytics-window-label">window —</span>
+              </div>
+              <div id="chart-utilization" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Order Cycle Time &amp; Queue Wait</h3>
+                <span class="hint-text">Completed legs (s)</span>
+              </div>
+              <div id="chart-cycle-trend" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Bottleneck Lanes &amp; Nodes</h3>
+                <div class="bottleneck-controls">
+                  <button type="button" class="pill active" data-bn-kind="edges">Lanes</button>
+                  <button type="button" class="pill" data-bn-kind="nodes">Nodes</button>
+                </div>
+              </div>
+              <div id="chart-bottlenecks" class="chart-box"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: Operator Override & Audit -->
+          <div class="tab-pane" id="tab-operator" role="tabpanel">
+            <div class="operator-summary" id="operator-summary"></div>
+            <div class="feedback-banner" id="operator-feedback" hidden></div>
+
+            <div class="override-block">
+              <div class="section-bar">
+                <h3>Fault States, Holds &amp; Verifications</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="fault-inspector-list" class="fault-list"></div>
+            </div>
+
+            <div class="override-block logs-block">
+              <div class="subtab-bar">
+                <button type="button" class="subtab-btn active" data-subtab="audit">HTTP Audit Log</button>
+                <button type="button" class="subtab-btn" data-subtab="events">Coordinator Events</button>
+              </div>
+
+              <div class="subtab-pane active" id="subtab-audit">
+                <div class="audit-toolbar">
+                  <select id="audit-status-filter" class="select-sm mono" aria-label="Audit status filter">
+                    <option value="">All Status</option>
+                    <option value="2xx">2xx OK</option>
+                    <option value="4xx">4xx Client/Auth</option>
+                    <option value="5xx">5xx Server</option>
+                    <option value="401">401 Unauthorized</option>
+                    <option value="403">403 Forbidden</option>
+                  </select>
+                  <select id="audit-method-filter" class="select-sm mono" aria-label="Audit method filter">
+                    <option value="">All Methods</option>
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                  </select>
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="hide-audit-polls" checked />
+                    <span>Hide /audit polls</span>
+                  </label>
+                  <button type="button" class="btn btn-xs btn-ghost" id="refresh-audit-btn">Refresh</button>
+                </div>
+                <div id="audit-rbac-notice" class="rbac-notice" hidden></div>
+                <div class="audit-table-wrap">
+                  <table class="audit-table mono">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Method &amp; Path</th>
+                        <th>Auth / Cred</th>
+                        <th>Req ID</th>
+                      </tr>
+                    </thead>
+                    <tbody id="audit-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="subtab-pane" id="subtab-events">
+                <div class="audit-toolbar">
+                  <input type="text" id="events-search-input" class="mono input-sm" placeholder="Filter coordinator events…" />
+                </div>
+                <div class="events-log mono" id="events-log"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Bearer Token / Scope Modal -->
+  <div class="modal-backdrop" id="auth-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">API Bearer Token &amp; Role</h3>
+        <button type="button" class="btn-icon" id="close-auth-btn" aria-label="Close modal">×</button>
+      </div>
+      <form id="auth-form" class="modal-body">
+        <p class="hint-text">
+          Enter a bearer token configured via <code>--token</code>, <code>VALTORYN_API_TOKEN</code>, or <code>--credentials-file</code> (<code>wms</code>, <code>operator</code>, <code>admin</code>). Stored in this browser tab's <code>sessionStorage</code> only.
+        </p>
+        <div class="field">
+          <label for="token-input">Bearer Token</label>
+          <input type="password" id="token-input" class="mono" placeholder="Leave blank for unauthenticated dev mode" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="preset-slot-label">Optional Quick-Switch Slot Label</label>
+          <div class="preset-save-row">
+            <input type="text" id="preset-slot-label" class="mono" placeholder="e.g. wms, operator, admin" />
+            <button type="button" class="btn btn-sm btn-ghost" id="save-preset-btn">Save Slot</button>
+          </div>
+          <div class="preset-chips" id="preset-chips"></div>
+        </div>
+        <div class="feedback-banner" id="auth-feedback" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="clear-token-btn">Clear Token</button>
+          <button type="submit" class="btn btn-primary">Apply &amp; Verify</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/dashboard/app.js"></script>
+</body>
+</html>

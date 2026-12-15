@@ -43,6 +43,16 @@ def generate_launch_description() -> LaunchDescription:
     yaw = LaunchConfiguration("yaw")
     fleet = LaunchConfiguration("fleet")
     robot2_urdf_path = LaunchConfiguration("robot2_urdf_path")
+    robot2_x_pose = LaunchConfiguration("robot2_x_pose")
+    robot2_y_pose = LaunchConfiguration("robot2_y_pose")
+    robot2_z_pose = LaunchConfiguration("robot2_z_pose")
+    robot2_yaw = LaunchConfiguration("robot2_yaw")
+    third_robot = LaunchConfiguration("third_robot")
+    robot3_urdf_path = LaunchConfiguration("robot3_urdf_path")
+    robot3_x_pose = LaunchConfiguration("robot3_x_pose")
+    robot3_y_pose = LaunchConfiguration("robot3_y_pose")
+    robot3_z_pose = LaunchConfiguration("robot3_z_pose")
+    robot3_yaw = LaunchConfiguration("robot3_yaw")
     safety_gate = LaunchConfiguration("safety_gate")
 
     default_world = find_file("worlds/warehouse.sdf")
@@ -63,6 +73,22 @@ def generate_launch_description() -> LaunchDescription:
         "robot2_urdf_path", default_value="",
         description="Path to the namespaced amr02 URDF (fleet mode)"
     )
+    declare_robot2_x = DeclareLaunchArgument("robot2_x_pose", default_value="-7.0", description="Robot 2 spawn X")
+    declare_robot2_y = DeclareLaunchArgument("robot2_y_pose", default_value="-4.0", description="Robot 2 spawn Y")
+    declare_robot2_z = DeclareLaunchArgument("robot2_z_pose", default_value="0.10", description="Robot 2 spawn Z")
+    declare_robot2_yaw = DeclareLaunchArgument("robot2_yaw", default_value="1.570796", description="Robot 2 spawn yaw")
+    declare_third_robot = DeclareLaunchArgument(
+        "third_robot", default_value="False",
+        description="Three-robot mode: spawn amr03 and run a third Nav2 stack"
+    )
+    declare_robot3_urdf = DeclareLaunchArgument(
+        "robot3_urdf_path", default_value="",
+        description="Path to the namespaced amr03 URDF (third_robot mode)"
+    )
+    declare_robot3_x = DeclareLaunchArgument("robot3_x_pose", default_value="0.0", description="Robot 3 spawn X")
+    declare_robot3_y = DeclareLaunchArgument("robot3_y_pose", default_value="-2.9", description="Robot 3 spawn Y")
+    declare_robot3_z = DeclareLaunchArgument("robot3_z_pose", default_value="0.10", description="Robot 3 spawn Z")
+    declare_robot3_yaw = DeclareLaunchArgument("robot3_yaw", default_value="0.0", description="Robot 3 spawn yaw")
     declare_safety_gate = DeclareLaunchArgument(
         "safety_gate", default_value="False",
         description=(
@@ -93,6 +119,16 @@ def generate_launch_description() -> LaunchDescription:
             "yaw": yaw,
             "second_robot": fleet,
             "robot2_urdf_path": robot2_urdf_path,
+            "robot2_x_pose": robot2_x_pose,
+            "robot2_y_pose": robot2_y_pose,
+            "robot2_z_pose": robot2_z_pose,
+            "robot2_yaw": robot2_yaw,
+            "third_robot": third_robot,
+            "robot3_urdf_path": robot3_urdf_path,
+            "robot3_x_pose": robot3_x_pose,
+            "robot3_y_pose": robot3_y_pose,
+            "robot3_z_pose": robot3_z_pose,
+            "robot3_yaw": robot3_yaw,
             "safety_gate": safety_gate,
         }.items(),
     )
@@ -123,6 +159,19 @@ def generate_launch_description() -> LaunchDescription:
         ),
     )
 
+    # Third Nav2 stack for the amr03 robot (third_robot mode only)
+    nav2_robot3 = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(nav2_launch_path),
+        launch_arguments={
+            "namespace": "amr03",
+            "use_namespace": "True",
+            "params_file": find_file("config/nav2_params_amr03.yaml"),
+        }.items(),
+        condition=IfCondition(
+            PythonExpression(["'", third_robot, "' == 'True' and '", slam, "' != 'True'"])
+        ),
+    )
+
     slam_nav = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(slam_launch_path),
         condition=IfCondition(slam),
@@ -139,10 +188,21 @@ def generate_launch_description() -> LaunchDescription:
         declare_yaw,
         declare_fleet,
         declare_robot2_urdf,
+        declare_robot2_x,
+        declare_robot2_y,
+        declare_robot2_z,
+        declare_robot2_yaw,
+        declare_third_robot,
+        declare_robot3_urdf,
+        declare_robot3_x,
+        declare_robot3_y,
+        declare_robot3_z,
+        declare_robot3_yaw,
         declare_safety_gate,
         sim_bringup,
         nav2,
         nav2_robot2,
+        nav2_robot3,
         slam_nav,
     ])
 

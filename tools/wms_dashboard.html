@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valtoryn WMS Dispatcher &amp; Live KPI Dashboard</title>
+  <style>
+    :root {
+      --bg: #070d17;
+      --surface: #0f172a;
+      --surface-2: #162238;
+      --surface-3: #1e2d4a;
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #ef4444;
+      --violet: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #11223d 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: rgba(15, 23, 42, 0.94);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 28px; height: 28px; border-radius: 6px;
+      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      display: grid; place-items: center; font-weight: 800; color: #fff;
+    }
+    .auth-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    input, select {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 6px 9px;
+      font-size: 12px;
+    }
+    input:focus, select:focus { outline: 1px solid var(--cyan); }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .btn:hover { background: #26395c; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #0891b2, #0284c7); border-color: var(--cyan); color: #fff; }
+    .btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.55); color: #fde68a; }
+    .btn-success { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; }
+    .btn-danger { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+    .btn-xs { padding: 3px 8px; font-size: 11px; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .badge-ok { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); }
+    .badge-warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
+    .badge-err { color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.14); }
+    main.grid {
+      display: grid;
+      grid-template-columns: minmax(460px, 1.35fr) minmax(380px, 1fr);
+      gap: 14px;
+      padding: 14px 16px;
+      max-width: 1620px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1080px) { main.grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 14px; letter-spacing: 0.02em; }
+    .svg-wrap {
+      background: #08101e;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      height: 410px;
+    }
+    svg#facility-svg { width: 100%; height: 100%; display: block; }
+    .robot-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .robot-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .instant-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .kpi-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px;
+    }
+    .kpi-title { font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+    .kpi-num { font-size: 16px; font-weight: 700; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .ratio-track {
+      height: 12px; border-radius: 999px; overflow: hidden;
+      background: var(--surface-3); display: flex; margin: 6px 0;
+    }
+    .bar-row {
+      display: grid; grid-template-columns: 110px 1fr 78px;
+      align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px;
+    }
+    .bar-track { height: 9px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+    .bar-hot { height: 100%; background: linear-gradient(90deg, #f59e0b, #ef4444); }
+    .banner {
+      padding: 8px 10px; border-radius: 6px; font-size: 12px; margin-top: 8px;
+      border: 1px solid var(--border); background: var(--surface-2);
+    }
+    .banner.ok { border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; }
+    .banner.err { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+    .order-item {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 9px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      margin-bottom: 6px; font-size: 11px;
+    }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot">W</div>
+      <div>
+        <strong>Valtoryn WMS Order Dispatcher &amp; Live KPI Control</strong>
+        <div class="muted mono" id="facility-subtitle" style="font-size:11px;">Connecting to API…</div>
+      </div>
+    </div>
+    <div class="auth-controls">
+      <label class="muted" style="font-size:11px;">API URL</label>
+      <input id="api-base-input" class="mono" style="width:170px;" />
+      <label class="muted" style="font-size:11px;">Bearer Token</label>
+      <input id="bearer-token-input" type="password" class="mono" placeholder="wms / operator / admin token" style="width:190px;" />
+      <button type="button" class="btn btn-primary" id="apply-token-btn">Apply Token</button>
+      <span class="badge mono" id="scope-badge">role: checking</span>
+      <span class="badge badge-ok mono" id="poll-badge">1000ms LIVE</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Column: Live 2D Congestion Map & Robot VDA 5050 Instant Actions -->
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>2D Facility Graph &amp; Node Congestion Heatmap</h2>
+          <div style="display:flex;align-items:center;gap:10px;font-size:11px;">
+            <label><input type="checkbox" id="heatmap-toggle" checked /> Heatmap</label>
+            <span class="muted">Click node to assign Pickup → Dropoff</span>
+          </div>
+        </div>
+        <div class="svg-wrap">
+          <svg id="facility-svg" viewBox="-10 -7.5 20 15" preserveAspectRatio="xMidYMid meet">
+            <g id="layer-zones"></g>
+            <g id="layer-heatmap"></g>
+            <g id="layer-edges"></g>
+            <g id="layer-reservations"></g>
+            <g id="layer-nodes"></g>
+            <g id="layer-robots"></g>
+          </svg>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Fleet Roster &amp; VDA 5050 Instant Actions <span class="muted" style="font-weight:400;">(operator / admin)</span></h2>
+          <span class="badge mono" id="robot-count-badge">0 robots</span>
+        </div>
+        <div class="robot-cards" id="robot-cards"></div>
+        <div id="ia-feedback" class="banner mono" hidden></div>
+      </section>
+    </div>
+
+    <!-- Right Column: Interactive WMS Order Builder + Real-Time KPIs -->
+    <div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Interactive WMS Order Builder <span class="muted" style="font-weight:400;">(wms scope)</span></h2>
+          <span class="badge mono">POST /api/v1/orders</span>
+        </div>
+        <form id="order-form">
+          <div class="form-grid">
+            <div class="field">
+              <label for="pickup-select">Pickup Node</label>
+              <select id="pickup-select" class="mono" required></select>
+            </div>
+            <div class="field">
+              <label for="dropoff-select">Drop-off Node</label>
+              <select id="dropoff-select" class="mono" required></select>
+            </div>
+            <div class="field">
+              <label for="priority-select">Priority Level</label>
+              <select id="priority-select" class="mono">
+                <option value="0">0 — Standard</option>
+                <option value="2">2 — Normal High</option>
+                <option value="5" selected>5 — Expedite</option>
+                <option value="10">10 — Critical</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="target-robot-select">Target Robot</label>
+              <select id="target-robot-select" class="mono">
+                <option value="">Any eligible robot</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-top:9px;">
+            <label>Auto-Generated Idempotency-Key (<code class="mono">crypto.randomUUID()</code>)</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="idem-key-input" class="mono" style="flex:1;" readonly />
+              <label style="font-size:11px;white-space:nowrap;"><input type="checkbox" id="hold-idem-check" /> Test Replay</label>
+              <button type="button" class="btn btn-xs" id="regen-key-btn">Regenerate</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary">Submit &amp; Dispatch Order</button>
+            <button type="button" class="btn" id="dispatch-pending-btn">Dispatch Pending</button>
+          </div>
+          <div id="wms-feedback" class="banner mono" hidden></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Real-Time Fleet Utilization &amp; Bottleneck KPIs <span class="muted" style="font-weight:400;">(1000ms poll)</span></h2>
+          <span class="badge mono" id="sim-time-badge">t=0.0s</span>
+        </div>
+        <div class="kpi-grid" id="kpi-grid"></div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Active vs. Idle vs. Charging Ratio</div>
+        <div class="ratio-track" id="ratio-track"></div>
+        <div id="ratio-legend" class="mono" style="font-size:11px;color:var(--muted);margin-bottom:10px;"></div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Top Contested Nodes (Reservation Wait Count &amp; Wait Time)</div>
+        <div id="congestion-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Order Queue &amp; Lifecycle</h2>
+          <span class="badge mono" id="order-count-badge">0 orders</span>
+        </div>
+        <div id="orders-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+      const PALETTE = ["#22d3ee", "#a78bfa", "#34d399", "#f472b6", "#38bdf8"];
+      const $ = (id) => document.getElementById(id);
+
+      const defaultBase =
+        window.location.protocol.startsWith("http") && window.location.host
+          ? window.location.origin
+          : "http://127.0.0.1:8080";
+
+      const state = {
+        apiBase: localStorage.getItem("valtoryn_wms_api_base") || defaultBase,
+        token: sessionStorage.getItem("valtoryn_wms_token") || "",
+        facilityMap: null,
+        live: null,
+        clickTarget: "pickup",
+        nodeById: {},
+        edgeById: {},
+      };
+
+      $("api-base-input").value = state.apiBase;
+      $("bearer-token-input").value = state.token;
+
+      function nextUuidKey() {
+        if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+          return crypto.randomUUID();
+        }
+        return `wms-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+      }
+      $("idem-key-input").value = nextUuidKey();
+
+      function esc(v) {
+        return String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+        return el;
+      }
+
+      function showBanner(id, ok, text) {
+        const el = $(id);
+        el.hidden = false;
+        el.className = `banner mono ${ok ? "ok" : "err"}`;
+        el.textContent = text;
+      }
+
+      async function api(path, opts = {}) {
+        const headers = { ...(opts.headers || {}) };
+        if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+        if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+        const url = state.apiBase.replace(/\/+$/, "") + "/api/v1" + path;
+        const resp = await fetch(url, {
+          method: opts.method || "GET",
+          headers,
+          body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        });
+        let data = {};
+        try { data = await resp.json(); } catch {}
+        return { ok: resp.ok, status: resp.status, data };
+      }
+
+      async function loadFacilityAndWhoami() {
+        const w = await api("/auth/whoami");
+        if (w.ok) {
+          const scopes = (w.data.scopes || []).join(", ") || "none";
+          $("scope-badge").textContent = w.data.auth_enabled
+            ? `${w.data.credential || "anon"} (${scopes})`
+            : "auth: open (dev)";
+          $("scope-badge").className = "badge badge-ok mono";
+        } else {
+          $("scope-badge").textContent = `auth error (${w.status})`;
+          $("scope-badge").className = "badge badge-err mono";
+        }
+
+        const m = await api("/facility/map");
+        if (!m.ok) return;
+        state.facilityMap = m.data;
+        state.nodeById = Object.fromEntries(m.data.nodes.map((n) => [n.id, n]));
+        state.edgeById = Object.fromEntries(m.data.edges.map((e) => [e.id, e]));
+        $("facility-subtitle").textContent =
+          `${m.data.name} v${m.data.facility_map_version} · ${m.data.nodes.length} nodes / ${m.data.edges.length} lanes`;
+
+        const sorted = [...m.data.nodes].sort((a, b) => a.id.localeCompare(b.id));
+        const optsHtml = sorted
+          .map((n) => `<option value="${esc(n.id)}">${esc(n.id)} (${esc(n.node_type)})</option>`)
+          .join("");
+        $("pickup-select").innerHTML = optsHtml;
+        $("dropoff-select").innerHTML = optsHtml;
+        if (state.nodeById.pick_1) $("pickup-select").value = "pick_1";
+        if (state.nodeById.drop_1) $("dropoff-select").value = "drop_1";
+        renderStaticLayers();
+      }
+
+      function toSvg(x, y) { return { x, y: -y }; }
+
+      function renderStaticLayers() {
+        const map = state.facilityMap;
+        if (!map) return;
+        const zLayer = $("layer-zones");
+        const eLayer = $("layer-edges");
+        zLayer.innerHTML = "";
+        eLayer.innerHTML = "";
+        for (const z of map.zones || []) {
+          if (!z.active) continue;
+          const pts = z.polygon.map(([px, py]) => {
+            const s = toSvg(px, py);
+            return `${s.x},${s.y}`;
+          }).join(" ");
+          zLayer.appendChild(svgEl("polygon", {
+            points: pts,
+            fill: z.zone_type === "keep_out" ? "rgba(239,68,68,0.18)" : "rgba(245,158,11,0.12)",
+            stroke: z.zone_type === "keep_out" ? "#ef4444" : "#f59e0b",
+            "stroke-width": 0.05,
+            "stroke-dasharray": "0.18 0.12",
+          }));
+        }
+        for (const e of map.edges) {
+          const a = state.nodeById[e.start_node];
+          const b = state.nodeById[e.end_node];
+          if (!a || !b) continue;
+          const p1 = toSvg(a.pose.x, a.pose.y);
+          const p2 = toSvg(b.pose.x, b.pose.y);
+          eLayer.appendChild(svgEl("line", {
+            x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+            stroke: "#334155", "stroke-width": 0.12, "stroke-linecap": "round",
+          }));
+        }
+      }
+
+      function renderDynamicMap() {
+        const map = state.facilityMap;
+        const live = state.live;
+        if (!map || !live) return;
+
+        const hmLayer = $("layer-heatmap");
+        const resLayer = $("layer-reservations");
+        const nLayer = $("layer-nodes");
+        const rLayer = $("layer-robots");
+        hmLayer.innerHTML = "";
+        resLayer.innerHTML = "";
+        nLayer.innerHTML = "";
+        rLayer.innerHTML = "";
+
+        const nodeStats = Object.fromEntries(
+          (live.analytics?.bottlenecks?.nodes || []).map((n) => [n.node_id, n])
+        );
+        if ($("heatmap-toggle").checked) {
+          const maxScore = Math.max(
+            1,
+            ...Object.values(nodeStats).map((n) => (n.wait_events || 0) * 3 + (n.wait_time_s || 0) + (n.reserved_count || 0) * 0.4)
+          );
+          for (const [nid, info] of Object.entries(nodeStats)) {
+            const node = state.nodeById[nid];
+            const score = (info.wait_events || 0) * 3 + (info.wait_time_s || 0) + (info.reserved_count || 0) * 0.4;
+            if (!node || score <= 0) continue;
+            const p = toSvg(node.pose.x, node.pose.y);
+            const ratio = Math.min(1, score / maxScore);
+            hmLayer.appendChild(svgEl("circle", {
+              cx: p.x, cy: p.y, r: 0.42 + ratio * 0.48,
+              fill: ratio > 0.55 ? "rgba(239,68,68,0.34)" : "rgba(245,158,11,0.28)",
+            }));
+          }
+        }
+
+        const robotIdx = Object.fromEntries((live.robots || []).map((r, i) => [r.robot_id, i]));
+        for (const [eid, owner] of Object.entries(live.reservations?.edges || {})) {
+          const e = state.edgeById[eid];
+          if (!e) continue;
+          const a = state.nodeById[e.start_node];
+          const b = state.nodeById[e.end_node];
+          if (!a || !b) continue;
+          const p1 = toSvg(a.pose.x, a.pose.y);
+          const p2 = toSvg(b.pose.x, b.pose.y);
+          resLayer.appendChild(svgEl("line", {
+            x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+            stroke: PALETTE[(robotIdx[owner] || 0) % PALETTE.length],
+            "stroke-width": 0.24, "stroke-opacity": 0.55, "stroke-linecap": "round",
+          }));
+        }
+
+        for (const node of map.nodes) {
+          const p = toSvg(node.pose.x, node.pose.y);
+          const isCharger = node.node_type === "charging";
+          const isStation = node.node_type === "station";
+          const g = svgEl("g", { transform: `translate(${p.x}, ${p.y})`, style: "cursor:pointer" });
+          g.addEventListener("click", () => {
+            if (state.clickTarget === "pickup") {
+              $("pickup-select").value = node.id;
+              state.clickTarget = "dropoff";
+            } else {
+              $("dropoff-select").value = node.id;
+              state.clickTarget = "pickup";
+            }
+          });
+          g.appendChild(svgEl("circle", {
+            cx: 0, cy: 0, r: isStation || isCharger ? 0.24 : 0.14,
+            fill: isCharger ? "#f59e0b" : isStation ? "#22d3ee" : "#64748b",
+            stroke: "#0f172a", "stroke-width": 0.05,
+          }));
+          const lbl = svgEl("text", {
+            x: 0, y: 0.48, "text-anchor": "middle", "font-size": 0.34, fill: "#cbd5e1",
+          });
+          lbl.textContent = node.id;
+          g.appendChild(lbl);
+          nLayer.appendChild(g);
+        }
+
+        (live.robots || []).forEach((r, idx) => {
+          const p = toSvg(r.pose?.x ?? 0, r.pose?.y ?? 0);
+          const col = PALETTE[idx % PALETTE.length];
+          const g = svgEl("g", { transform: `translate(${p.x}, ${p.y})` });
+          g.appendChild(svgEl("circle", {
+            cx: 0, cy: 0, r: 0.38, fill: "#0b1220", stroke: col, "stroke-width": 0.1,
+          }));
+          const txt = svgEl("text", {
+            x: 0, y: -0.5, "text-anchor": "middle", "font-size": 0.36, "font-weight": "700", fill: col,
+          });
+          txt.textContent = `${r.robot_id} ${Math.round((r.battery || 0) * 100)}%`;
+          g.appendChild(txt);
+          rLayer.appendChild(g);
+        });
+      }
+
+      function renderRobots() {
+        const robots = state.live?.robots || [];
+        $("robot-count-badge").textContent = `${robots.length} robots`;
+        const targetSel = $("target-robot-select");
+        const prevT = targetSel.value;
+        targetSel.innerHTML = `<option value="">Any eligible robot</option>` +
+          robots.map((r) => `<option value="${esc(r.robot_id)}">${esc(r.robot_id)}</option>`).join("");
+        if (robots.some((r) => r.robot_id === prevT)) targetSel.value = prevT;
+
+        $("robot-cards").innerHTML = robots.map((r) => {
+          const st = r.hold ? "HELD" : r.paused ? "PAUSED" : r.charging ? "CHARGING" : r.available ? "IDLE" : "EXECUTING";
+          const cls = r.hold ? "badge-err" : (r.paused || r.charging) ? "badge-warn" : "badge-ok";
+          return `
+            <div class="robot-card mono">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${esc(r.robot_id)}</strong>
+                <span class="badge ${cls}">${st}</span>
+              </div>
+              <div class="muted" style="font-size:11px;">
+                node: ${esc(r.at_node)} · bat: ${Math.round((r.battery || 0) * 100)}% · order: ${esc(r.active_order_id || "—")}
+              </div>
+              <div class="instant-bar">
+                <button type="button" class="btn btn-xs btn-warn" data-ia="startPause" data-robot="${esc(r.robot_id)}" ${r.paused ? "disabled" : ""}>startPause</button>
+                <button type="button" class="btn btn-xs btn-success" data-ia="stopPause" data-robot="${esc(r.robot_id)}" ${!r.paused ? "disabled" : ""}>stopPause</button>
+                <button type="button" class="btn btn-xs btn-danger" data-ia="cancelOrder" data-order="${esc(r.active_order_id || "")}" ${r.active_order_id ? "" : "disabled"}>cancelOrder</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function renderKpisAndQueue() {
+        const live = state.live;
+        if (!live) return;
+        $("sim-time-badge").textContent = `t=${Number(live.coordinator_time || 0).toFixed(1)}s`;
+
+        const robots = live.robots || [];
+        const totalR = robots.length || 1;
+        const executingR = robots.filter((r) => !r.available && !r.charging && !r.hold && !r.offline).length;
+        const chargingR = robots.filter((r) => r.charging).length;
+        const idleR = Math.max(0, robots.length - executingR - chargingR);
+        const execPct = (executingR / totalR) * 100;
+        const idlePct = (idleR / totalR) * 100;
+        const chargePct = (chargingR / totalR) * 100;
+
+        // Compute end-to-end average order cycle time (created_at -> completed_at) cleanly
+        const orders = live.orders || [];
+        const doneWithTimes = orders.filter((o) => o.state === "COMPLETED" && o.created_at !== null && o.completed_at !== null);
+        const avgEndToEnd = doneWithTimes.length
+          ? doneWithTimes.reduce((acc, o) => acc + Math.max(0, o.completed_at - o.created_at), 0) / doneWithTimes.length
+          : 0;
+        const avgExec = live.analytics?.orders?.avg_cycle_time_s || 0;
+        const throughput = live.analytics?.orders?.completed_per_hour || 0;
+
+        $("kpi-grid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-title">Executing Fleet %</div>
+            <div class="kpi-num mono">${execPct.toFixed(0)}%</div>
+            <div class="kpi-sub">${executingR}/${robots.length} executing</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-title">Avg Cycle Time</div>
+            <div class="kpi-num mono">${avgEndToEnd.toFixed(2)}s</div>
+            <div class="kpi-sub">exec ${Number(avgExec).toFixed(2)}s · ${throughput}/hr</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-title">Contention Waits</div>
+            <div class="kpi-num mono">${live.analytics?.fleet?.total_contention_events || 0}</div>
+            <div class="kpi-sub">${Number(live.analytics?.fleet?.total_wait_s || 0).toFixed(1)}s blocked</div>
+          </div>
+        `;
+
+        $("ratio-track").innerHTML = `
+          <div style="width:${execPct.toFixed(1)}%;background:#22d3ee;" title="Active ${execPct.toFixed(1)}%"></div>
+          <div style="width:${idlePct.toFixed(1)}%;background:#10b981;" title="Idle ${idlePct.toFixed(1)}%"></div>
+          <div style="width:${chargePct.toFixed(1)}%;background:#f59e0b;" title="Charging ${chargePct.toFixed(1)}%"></div>
+        `;
+        $("ratio-legend").textContent =
+          `Active: ${executingR} (${execPct.toFixed(0)}%) · Idle: ${idleR} (${idlePct.toFixed(0)}%) · Charging: ${chargingR} (${chargePct.toFixed(0)}%)`;
+
+        const nodes = (live.analytics?.bottlenecks?.nodes || []).slice(0, 6);
+        const maxCnt = Math.max(1, ...nodes.map((n) => (n.wait_events || 0) * 5 + (n.wait_time_s || 0)));
+        $("congestion-list").innerHTML = nodes.map((n) => {
+          const score = (n.wait_events || 0) * 5 + (n.wait_time_s || 0);
+          return `
+            <div class="bar-row mono">
+              <span>${esc(n.node_id)}</span>
+              <div class="bar-track"><div class="bar-hot" style="width:${Math.min(100, (score / maxCnt) * 100).toFixed(1)}%"></div></div>
+              <span>${n.wait_events}w · ${Number(n.wait_time_s || 0).toFixed(1)}s</span>
+            </div>
+          `;
+        }).join("");
+
+        $("order-count-badge").textContent = `${orders.length} orders`;
+        $("orders-list").innerHTML = [...orders].reverse().slice(0, 8).map((o) => `
+          <div class="order-item mono">
+            <div><strong>${esc(o.order_id)}</strong> · ${esc(o.pickup_node)} → ${esc(o.dropoff_node)} (P${o.priority ?? 0})</div>
+            <span class="badge">${esc(o.state)}${o.robot_id ? " · " + esc(o.robot_id) : ""}</span>
+          </div>
+        `).join("") || `<div class="muted">No orders yet. Dispatch one above.</div>`;
+      }
+
+      async function poll() {
+        try {
+          if (!state.facilityMap) await loadFacilityAndWhoami();
+          const res = await api("/dashboard/state");
+          if (!res.ok) {
+            $("poll-badge").textContent = `HTTP ${res.status}`;
+            $("poll-badge").className = "badge badge-err mono";
+            return;
+          }
+          $("poll-badge").textContent = "1000ms LIVE";
+          $("poll-badge").className = "badge badge-ok mono";
+          state.live = res.data;
+          renderDynamicMap();
+          renderRobots();
+          renderKpisAndQueue();
+        } catch {
+          $("poll-badge").textContent = "OFFLINE";
+          $("poll-badge").className = "badge badge-err mono";
+        }
+      }
+
+      $("apply-token-btn").addEventListener("click", async () => {
+        state.apiBase = $("api-base-input").value.trim() || defaultBase;
+        state.token = $("bearer-token-input").value.trim();
+        localStorage.setItem("valtoryn_wms_api_base", state.apiBase);
+        sessionStorage.setItem("valtoryn_wms_token", state.token);
+        state.facilityMap = null;
+        await poll();
+      });
+
+      $("regen-key-btn").addEventListener("click", () => {
+        $("idem-key-input").value = nextUuidKey();
+      });
+
+      $("order-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const key = $("idem-key-input").value.trim() || nextUuidKey();
+        const body = {
+          task_type: "move_pallet",
+          required_capabilities: ["navigation.autonomous", "traffic.route_following"],
+          pickup_node: $("pickup-select").value,
+          dropoff_node: $("dropoff-select").value,
+          priority: parseInt($("priority-select").value, 10),
+          require_verified: true,
+        };
+        const tr = $("target-robot-select").value;
+        if (tr) body.robot_id = tr;
+        const r = await api("/orders", { method: "POST", headers: { "Idempotency-Key": key }, body });
+        if (!r.ok) {
+          showBanner("wms-feedback", false, `${r.status} ${r.data?.error?.code || ""}: ${r.data?.error?.detail || "failed"}`);
+          return;
+        }
+        const d = await api("/dispatch", { method: "POST", body: {} });
+        const mode = r.data.idempotent_replay ? "Idempotent Replay (200)" : "Created (201)";
+        showBanner(
+          "wms-feedback",
+          d.ok,
+          d.ok
+            ? `${mode} ${r.data.order.order_id} · dispatch: ${(d.data.started || []).length} started, ${d.data.pending} pending`
+            : `${mode} ${r.data.order.order_id} · dispatch ${d.status}: ${d.data?.error?.detail || ""}`
+        );
+        if (!$("hold-idem-check").checked) $("idem-key-input").value = nextUuidKey();
+        await poll();
+      });
+
+      $("dispatch-pending-btn").addEventListener("click", async () => {
+        const d = await api("/dispatch", { method: "POST", body: {} });
+        showBanner(
+          "wms-feedback",
+          d.ok,
+          d.ok
+            ? `Dispatch pass: ${(d.data.started || []).length} started, ${d.data.pending} pending`
+            : `${d.status} ${d.data?.error?.detail || "dispatch denied"}`
+        );
+        await poll();
+      });
+
+      document.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-ia]");
+        if (!btn) return;
+        const action = btn.dataset.ia;
+        let res;
+        if (action === "startPause") {
+          res = await api(`/robots/${encodeURIComponent(btn.dataset.robot)}/pause`, { method: "POST", body: {} });
+        } else if (action === "stopPause") {
+          res = await api(`/robots/${encodeURIComponent(btn.dataset.robot)}/resume`, { method: "POST", body: {} });
+        } else if (action === "cancelOrder" && btn.dataset.order) {
+          res = await api(`/orders/${encodeURIComponent(btn.dataset.order)}/cancel`, { method: "POST", body: {} });
+        }
+        if (res) {
+          showBanner(
+            "ia-feedback",
+            res.ok,
+            res.ok
+              ? `InstantAction ${action} succeeded (${res.status})`
+              : `InstantAction ${action} rejected (${res.status}): ${res.data?.error?.detail || ""}`
+          );
+          await poll();
+        }
+      });
+
+      $("heatmap-toggle").addEventListener("change", renderDynamicMap);
+
+      poll();
+      setInterval(poll, 1000);
+    })();
+  </script>
+</body>
+</html>
