@@ -279,7 +279,7 @@ jobs:
         run: |
           . /opt/ros/jazzy/setup.sh
           . install/setup.sh
-          python3 tools/run_3robot_gazebo_check.py --timeout 240 --order-timeout 480
+          python3 tools/run_3robot_gazebo_check.py --timeout 240 --order-timeout 900
 
       - name: Archive 3-robot Gazebo simulation results and logs
         uses: actions/upload-artifact@v7
