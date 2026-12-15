@@ -12,10 +12,13 @@ speed-limit handling, comms-loss store-and-forward and order lifecycle.
 """
 from __future__ import annotations
 
+import math
+import threading
 from dataclasses import dataclass
 from typing import Any
 
 from .coordinator import FleetCoordinator
+from .dispatch import OrderRequest
 from .facility_model import FacilityMap
 
 
@@ -83,6 +86,8 @@ class FleetSimulator:
 
     def _step_mover(self, mover: Mover) -> None:
         if mover.finished:
+            return
+        if mover.robot_id in self.coordinator.paused:
             return
         if mover.index >= len(mover.node_ids) - 1:
             self._finish(mover)
@@ -173,3 +178,222 @@ class FleetSimulator:
             "reservations": snapshot["reservations"],
             "events": snapshot["events"],
         }
+
+
+class LiveSimController:
+    """Thread-safe background runner for ``FleetSimulator`` behind ``OrderService``.
+
+    Intended for interactive dashboard demonstrations (``serve_fleet_api.py --sim``)
+    so submitted WMS orders execute along the facility graph in real time without
+    requiring ROS/Gazebo. Not a physics simulator.
+    """
+
+    def __init__(
+        self,
+        coordinator: FleetCoordinator,
+        dt: float = 0.25,
+        speed: float = 1.0,
+    ) -> None:
+        if not 0.25 <= speed <= 10.0:
+            raise ValueError("speed must be between 0.25 and 10.0")
+        self.coordinator = coordinator
+        self.simulator = FleetSimulator(coordinator, dt=dt)
+        self.simulator.time = float(coordinator.last_t)
+        self.running = True
+        self.speed = float(speed)
+        self.service: Any = None
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._last_progress_index: dict[str, tuple[tuple[str, ...], int]] = {}
+        self._demo_seq = 0
+
+    def attach_service(self, service: Any) -> None:
+        self.service = service
+
+    def clock(self) -> float:
+        return round(self.simulator.time, 3)
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+
+    def set_running(self, running: bool) -> None:
+        if self.service is not None:
+            with self.service._lock:
+                self.running = bool(running)
+        else:
+            self.running = bool(running)
+
+    def set_speed(self, speed: float) -> None:
+        if not 0.25 <= speed <= 10.0:
+            raise ValueError("speed must be between 0.25 and 10.0")
+        if self.service is not None:
+            with self.service._lock:
+                self.speed = float(speed)
+        else:
+            self.speed = float(speed)
+
+    def _discrete_signature(self) -> tuple[Any, ...]:
+        return (
+            tuple((o.order_id, o.state.value, o.robot_id) for o in self.coordinator.orders),
+            tuple(sorted((rid, r.at_node, r.available) for rid, r in self.coordinator.robots.items())),
+            tuple(sorted(self.coordinator.node_owner.items())),
+            tuple(sorted(self.coordinator.edge_owner.items())),
+            tuple(sorted(self.coordinator.holds)),
+            tuple(sorted((rid, ct.docked) for rid, ct in self.coordinator.charge_tasks.items())),
+        )
+
+    def _remaining_eta(self, mover: Mover) -> float:
+        if mover.finished or mover.index >= len(mover.edge_ids):
+            return 0.0
+        total = 0.0
+        for idx in range(mover.index, len(mover.edge_ids)):
+            edge = self.simulator.facility.edges[mover.edge_ids[idx]]
+            length = self.simulator.facility.edge_length(edge)
+            speed = max(1e-6, self.simulator.facility.effective_speed(edge))
+            if idx == mover.index:
+                rem = max(0.0, length - mover.travelled_on_edge)
+            else:
+                rem = length
+            total += rem / speed
+        return total
+
+    def step_once(self) -> None:
+        lock = self.service._lock if self.service is not None else threading.RLock()
+        with lock:
+            # Drop movers whose route was cleared externally (e.g. mid-route hold).
+            for rid in [
+                rid for rid in self.simulator.movers if rid not in self.coordinator.routes
+            ]:
+                del self.simulator.movers[rid]
+                self._last_progress_index.pop(rid, None)
+
+            before = self._discrete_signature()
+            self.simulator.step()
+
+            for rid, mover in self.simulator.movers.items():
+                if rid not in self.coordinator.routes or mover.finished:
+                    self._last_progress_index.pop(rid, None)
+                    continue
+                marker = (mover.node_ids, mover.index)
+                if self._last_progress_index.get(rid) != marker:
+                    self._last_progress_index[rid] = marker
+                    self.coordinator.report_progress(
+                        rid,
+                        eta_seconds=round(self._remaining_eta(mover), 2),
+                        t=self.simulator.time,
+                    )
+
+            after = self._discrete_signature()
+            if self.service is not None and after != before:
+                self.service._persist()
+
+    def step_many(self, steps: int = 1) -> None:
+        for _ in range(steps):
+            self.step_once()
+
+    def seed_demo_orders(self) -> list[dict[str, Any]]:
+        if self.service is None:
+            return []
+        with self.service._lock:
+            self._demo_seq += 1
+            seq = self._demo_seq
+            specs = [
+                (
+                    f"demo-move-{seq}a",
+                    f"demo:{seq}:a",
+                    "move_pallet",
+                    ("navigation.autonomous", "traffic.route_following"),
+                    "pick_1",
+                    "drop_1",
+                    1,
+                ),
+                (
+                    f"demo-move-{seq}b",
+                    f"demo:{seq}:b",
+                    "move_pallet",
+                    ("navigation.autonomous", "traffic.route_following"),
+                    "pick_2",
+                    "drop_2",
+                    1,
+                ),
+                (
+                    f"demo-cap-{seq}c",
+                    f"demo:{seq}:c",
+                    "replenish_shelf",
+                    ("payload.pick_place",),
+                    "pick_1",
+                    "drop_2",
+                    0,
+                ),
+            ]
+            created: list[dict[str, Any]] = []
+            for oid, key, task, caps, pnode, dnode, prio in specs:
+                req = OrderRequest(
+                    order_id=oid,
+                    idempotency_key=key,
+                    task_type=task,
+                    required_capabilities=caps,
+                    pickup_node=pnode,
+                    dropoff_node=dnode,
+                    priority=prio,
+                )
+                order = self.coordinator.submit(req, self.clock())
+                self.service._keys[key] = order.order_id
+                created.append(self.coordinator.order_snapshot(order))
+            self.coordinator.assign_pending(self.clock())
+            self.service._persist()
+            return created
+
+    def robot_pose(self, robot_id: str) -> tuple[dict[str, float], float] | None:
+        mover = self.simulator.movers.get(robot_id)
+        if (
+            mover is None
+            or mover.finished
+            or mover.index >= len(mover.edge_ids)
+            or robot_id not in self.coordinator.routes
+        ):
+            return None
+        edge = self.simulator.facility.edges[mover.edge_ids[mover.index]]
+        u = mover.node_ids[mover.index]
+        v = mover.node_ids[mover.index + 1]
+        p1 = self.simulator.facility.nodes[u].pose
+        p2 = self.simulator.facility.nodes[v].pose
+        length = max(1e-6, self.simulator.facility.edge_length(edge))
+        frac = min(1.0, max(0.0, mover.travelled_on_edge / length))
+        x = p1.x + (p2.x - p1.x) * frac
+        y = p1.y + (p2.y - p1.y) * frac
+        theta = math.atan2(p2.y - p1.y, p2.x - p1.x)
+        return (
+            {"x": round(x, 4), "y": round(y, 4), "theta": round(theta, 4)},
+            frac,
+        )
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "enabled": True,
+            "running": self.running,
+            "sim_time": round(self.simulator.time, 3),
+            "speed": self.speed,
+            "dt": self.simulator.dt,
+        }
+
+    def _loop(self) -> None:
+        while not self._stop_event.is_set():
+            if self.running:
+                try:
+                    self.step_once()
+                except Exception:
+                    pass
+                delay = max(0.025, self.simulator.dt / max(0.25, self.speed))
+            else:
+                delay = 0.1
+            self._stop_event.wait(delay)

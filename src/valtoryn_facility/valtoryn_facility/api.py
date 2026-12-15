@@ -19,6 +19,10 @@ Contract (all under ``/api/v1``):
 ============================  =================================================
 ``GET  /health``              Liveness and facility map version.
 ``GET  /facility``            Facility summary (version, frame, counts).
+``GET  /facility/map``        Full facility graph (nodes, edges, zones, assets).
+``GET  /dashboard/state``     Combined live dashboard view (poses, routes, holds).
+``GET  /audit``               Recent HTTP request audit entries (operator/admin).
+``POST /sim/control``         Control optional ``--sim`` runner (operator/admin).
 ``POST /orders``              Submit an order; requires ``Idempotency-Key``.
 ``GET  /orders``              List orders, optional ``?state=`` filter and
                               ``?limit=`` (1-1000) / ``?offset=`` paging.
@@ -81,6 +85,7 @@ import sys
 import threading
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -95,6 +100,14 @@ from .state_io import coordinator_from_dict, coordinator_to_dict, save_state
 API_PREFIX = "/api/v1"
 API_VERSION = "v1"
 MAX_BODY_BYTES = 1 << 20
+DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
+DASHBOARD_ASSETS: dict[str, tuple[str, str]] = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/dashboard": ("index.html", "text/html; charset=utf-8"),
+    "/dashboard/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/dashboard/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/dashboard/app.js": ("app.js", "application/javascript; charset=utf-8"),
+}
 # Client-chosen order ids appear in URL paths, logs and state files, so they are
 # restricted to a conservative, URL-safe alphabet.
 ORDER_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
@@ -196,7 +209,10 @@ ROUTE_SCOPES = {
     "post_dispatch": (WMS_SCOPE,),
     "post_outcome": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_verification": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_cancel_order": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_clear_hold": (OPERATOR_SCOPE,),
+    "get_audit": (OPERATOR_SCOPE,),
+    "post_sim_control": (OPERATOR_SCOPE,),
 }
 ROBOT_GATEWAY_ROUTES = {
     "post_position",
@@ -212,7 +228,7 @@ def required_scopes(route: str, robot_id: str | None) -> tuple[str, ...]:
     gateway = f"{GATEWAY_SCOPE_PREFIX}{robot_id}" if robot_id else GATEWAY_SCOPE_PREFIX
     if route in ROBOT_GATEWAY_ROUTES:
         return (gateway,)
-    if route == "post_clear_hold":
+    if route in ("post_clear_hold", "post_pause_robot", "post_resume_robot"):
         return (OPERATOR_SCOPE, gateway)
     return ROUTE_SCOPES.get(route, ())
 ORDER_NOT_FOUND = "ORDER_NOT_FOUND"
@@ -293,6 +309,7 @@ class OrderService:
         state_path: str | None = None,
         allow_client_time: bool = True,
         max_terminal_orders: int | None = None,
+        sim_controller: Any = None,
     ) -> None:
         # Retention: keep at most this many finished orders in memory and in
         # the state file (None keeps everything).
@@ -306,6 +323,7 @@ class OrderService:
         self._clock = clock or time.monotonic
         self._order_prefix = order_prefix
         self._state_path = state_path
+        self._sim_controller = sim_controller
         self._lock = threading.RLock()
         self._order_seq = 0
         # Rebuild the key index from the coordinator so a service restored
@@ -402,6 +420,124 @@ class OrderService:
             "nodes": sorted(self.facility.nodes),
         }
 
+    def facility_map(self) -> dict[str, Any]:
+        """Full facility topology, zones and assets for visualization."""
+        return self.facility.to_dict()
+
+    def _robot_pose_view(self, robot: RobotState) -> tuple[dict[str, float], float]:
+        """Return (pose_dict, edge_progress) using simulator interpolation when active."""
+        if self._sim_controller is not None:
+            pose_info = self._sim_controller.robot_pose(robot.robot_id)
+            if pose_info is not None:
+                return pose_info
+        node = self.facility.nodes[robot.at_node]
+        return (
+            {
+                "x": round(node.pose.x, 4),
+                "y": round(node.pose.y, 4),
+                "theta": round(node.pose.theta, 4),
+            },
+            0.0,
+        )
+
+    def dashboard_state(self) -> dict[str, Any]:
+        """Combined runtime snapshot tailored for the fleet dashboard."""
+        with self._lock:
+            now = self.now()
+            robots = []
+            for robot_id in sorted(self.coordinator.robots):
+                robot = self.coordinator.robots[robot_id]
+                view = self._robot_view(robot)
+                pose, edge_progress = self._robot_pose_view(robot)
+                active = self.coordinator.active_order(robot_id)
+                charge = self.coordinator.charge_tasks.get(robot_id)
+                view["pose"] = pose
+                view["edge_progress"] = round(edge_progress, 4)
+                view["route_nodes"] = list(self.coordinator.routes.get(robot_id, ()))
+                view["route_edges"] = list(self.coordinator.route_edges.get(robot_id, ()))
+                view["route_index"] = self.coordinator.route_index.get(robot_id)
+                view["active_order_id"] = None if active is None else active.order_id
+                view["charge_task"] = (
+                    None
+                    if charge is None
+                    else {
+                        "charge_node": charge.charge_node,
+                        "docked": charge.docked,
+                        "started_at": round(charge.started_at, 3),
+                        "docked_at": (
+                            None if charge.docked_at is None else round(charge.docked_at, 3)
+                        ),
+                    }
+                )
+                robots.append(view)
+
+            orders = []
+            for order in self.coordinator.orders:
+                snap = self.coordinator.order_snapshot(order, now)
+                snap["history"] = list(order.history[-12:])
+                orders.append(snap)
+
+            holds = {
+                robot_id: self._hold_view(robot_id)
+                for robot_id in sorted(self.coordinator.holds)
+            }
+            sim_status = (
+                self._sim_controller.status()
+                if self._sim_controller is not None
+                else {"enabled": False, "running": False, "sim_time": None, "speed": 1.0}
+            )
+            return {
+                "facility": {
+                    "name": self.facility.name,
+                    "frame": self.facility.frame,
+                    "facility_map_version": self.facility.facility_map_version,
+                },
+                "coordinator_time": round(float(now), 3),
+                "server_time": round(time.time(), 3),
+                "sim": sim_status,
+                "robots": robots,
+                "orders": orders,
+                "reservations": {
+                    "nodes": dict(sorted(self.coordinator.node_owner.items())),
+                    "edges": dict(sorted(self.coordinator.edge_owner.items())),
+                },
+                "holds": holds,
+                "events": list(self.coordinator.events[-200:]),
+            }
+
+    def sim_control(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Control an attached background FleetSimulator runner."""
+        if self._sim_controller is None:
+            raise ApiError(
+                409,
+                "SIM_NOT_ENABLED",
+                "simulation runner is not active; start server with --sim",
+            )
+        action = self._string(body, "action")
+        if action == "pause":
+            self._sim_controller.set_running(False)
+        elif action == "resume":
+            self._sim_controller.set_running(True)
+        elif action == "step":
+            steps = body.get("steps", 1)
+            if not isinstance(steps, int) or isinstance(steps, bool) or not 1 <= steps <= 100:
+                raise ApiError(400, "INVALID_REQUEST", "'steps' must be an integer between 1 and 100")
+            self._sim_controller.step_many(steps)
+        elif action == "set_speed":
+            speed = body.get("speed")
+            if not _is_number(speed) or not math.isfinite(speed) or not 0.25 <= float(speed) <= 10.0:
+                raise ApiError(400, "INVALID_REQUEST", "'speed' must be between 0.25 and 10.0")
+            self._sim_controller.set_speed(float(speed))
+        elif action == "seed_demo":
+            self._sim_controller.seed_demo_orders()
+        else:
+            raise ApiError(
+                400,
+                "INVALID_REQUEST",
+                f"unknown sim action {action!r}; expected pause, resume, step, set_speed, or seed_demo",
+            )
+        return self._sim_controller.status()
+
     def _robot_view(self, robot: RobotState) -> dict[str, Any]:
         return {
             "robot_id": robot.robot_id,
@@ -409,6 +545,7 @@ class OrderService:
             "available": robot.available,
             "battery": round(robot.battery, 4),
             "offline": robot.robot_id in self.coordinator.offline,
+            "paused": robot.robot_id in self.coordinator.paused,
             "charging": robot.robot_id in self.coordinator.charge_tasks,
             "charge_docked": (
                 self.coordinator.charge_tasks[robot.robot_id].docked
@@ -439,6 +576,7 @@ class OrderService:
             "since": round(hold.since, 3),
             "order_id": hold.order_id,
             "held_nodes": list(hold.node_ids),
+            "held_edges": list(hold.edge_ids),
         }
 
     def robots(self) -> list[dict[str, Any]]:
@@ -662,6 +800,41 @@ class OrderService:
             self._persist()
             return self.coordinator.order_snapshot(resolved)
 
+    @_mutating
+    def cancel_order(self, order_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Cancel a non-terminal order (WMS, operator, or VDA cancelOrder)."""
+        with self._lock:
+            self._order(order_id)
+            reason = self._string(body, "reason", required=False) or "cancelled via API"
+            try:
+                order = self.coordinator.cancel_order(
+                    order_id, self._time(body), reason=reason
+                )
+            except ValueError as exc:
+                raise ApiError(409, "INVALID_ORDER_STATE", str(exc)) from exc
+            self._persist()
+            return self.coordinator.order_snapshot(order)
+
+    @_mutating
+    def pause_robot(self, robot_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Pause a robot in place while keeping its route reservations."""
+        with self._lock:
+            robot = self._robot(robot_id)
+            reason = self._string(body, "reason", required=False) or "paused via API"
+            self.coordinator.pause_robot(robot_id, self._time(body), reason=reason)
+            self._persist()
+            return self._robot_view(robot)
+
+    @_mutating
+    def resume_robot(self, robot_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Resume a paused robot."""
+        with self._lock:
+            robot = self._robot(robot_id)
+            reason = self._string(body, "reason", required=False) or "resumed via API"
+            self.coordinator.resume_robot(robot_id, self._time(body), reason=reason)
+            self._persist()
+            return self._robot_view(robot)
+
     # ---- robot execution callbacks -------------------------------------
     @_mutating
     def robot_position(self, robot_id: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -830,7 +1003,12 @@ class FleetApiHandler(BaseHTTPRequestHandler):
 
     ROUTES: tuple[tuple[str, str, str], ...] = (
         ("GET", rf"{_PREFIX}/health$", "get_health"),
+        ("GET", rf"{_PREFIX}/auth/whoami$", "get_whoami"),
         ("GET", rf"{_PREFIX}/facility$", "get_facility"),
+        ("GET", rf"{_PREFIX}/facility/map$", "get_facility_map"),
+        ("GET", rf"{_PREFIX}/dashboard/state$", "get_dashboard_state"),
+        ("GET", rf"{_PREFIX}/audit$", "get_audit"),
+        ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
         ("GET", rf"{_PREFIX}/orders$", "get_orders"),
         ("POST", rf"{_PREFIX}/orders$", "post_order"),
         ("GET", rf"{_PREFIX}/orders/(?P<order_id>[^/]+)$", "get_order"),
@@ -843,6 +1021,11 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             "POST",
             rf"{_PREFIX}/orders/(?P<order_id>[^/]+)/verification$",
             "post_verification",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/orders/(?P<order_id>[^/]+)/cancel$",
+            "post_cancel_order",
         ),
         ("POST", rf"{_PREFIX}/dispatch$", "post_dispatch"),
         ("GET", rf"{_PREFIX}/robots$", "get_robots"),
@@ -877,6 +1060,16 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/hold/clear$",
             "post_clear_hold",
         ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/pause$",
+            "post_pause_robot",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/resume$",
+            "post_resume_robot",
+        ),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 
@@ -904,15 +1097,12 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             return limited
 
     def _audit(self, status: int) -> None:
-        """Append one JSON line per request to the audit log, if configured.
+        """Record each request in memory and append to the audit log file, if configured.
 
         Every outcome is recorded (2xx, 4xx, 401, 403, 429, 5xx) with the
         authentication result, the credential name and a request id, so failed
         authentication, refused scopes and rate limiting leave a trace. The
         query string and the token itself are never logged."""
-        path = getattr(self.server, "audit_log_path", None)
-        if path is None:
-            return
         entry = {
             "ts": round(time.time(), 3),
             "request_id": getattr(self, "_request_id", ""),
@@ -923,10 +1113,13 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             "auth": getattr(self, "_auth_state", "unknown"),
             "credential": getattr(getattr(self, "_credential", None), "name", ""),
         }
+        path = getattr(self.server, "audit_log_path", None)
         try:
             with self.server._audit_lock:  # type: ignore[attr-defined]
-                with open(path, "a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(entry) + "\n")
+                self.server._audit_entries.append(entry)  # type: ignore[attr-defined]
+                if path is not None:
+                    with open(path, "a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(entry) + "\n")
         except OSError:
             pass
 
@@ -1038,6 +1231,27 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             )
         return document
 
+    def _send_static(self, asset_name: str, content_type: str) -> bool:
+        asset_path = (DASHBOARD_DIR / asset_name).resolve()
+        try:
+            asset_path.relative_to(DASHBOARD_DIR.resolve())
+        except ValueError:
+            return False
+        if not asset_path.is_file():
+            return False
+        data = asset_path.read_bytes()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
+
     def _route(self, method: str) -> None:
         self._body_read = False  # per-request (handler is reused on keep-alive)
         self._request_id = uuid.uuid4().hex[:16]
@@ -1055,6 +1269,11 @@ class FleetApiHandler(BaseHTTPRequestHandler):
                 headers={"Retry-After": "1"},
             )
             return
+        raw_path = urlparse(self.path).path
+        if method == "GET" and raw_path in DASHBOARD_ASSETS:
+            asset_name, content_type = DASHBOARD_ASSETS[raw_path]
+            if self._send_static(asset_name, content_type):
+                return
         if not self._authenticated():
             self._send(
                 401,
@@ -1173,10 +1392,80 @@ class FleetApiHandler(BaseHTTPRequestHandler):
     ) -> dict[str, Any]:
         return self.service.health()
 
+    def get_whoami(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        credentials = getattr(self.server, "credentials", ())  # type: ignore[attr-defined]
+        credential = getattr(self, "_credential", None)
+        if not credentials or credential is None:
+            return {
+                "auth_enabled": bool(credentials),
+                "credential": None,
+                "scopes": [ADMIN_SCOPE] if not credentials else [],
+            }
+        return {
+            "auth_enabled": True,
+            "credential": credential.name,
+            "scopes": sorted(credential.scopes),
+        }
+
     def get_facility(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.facility_summary()
+
+    def get_facility_map(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.facility_map()
+
+    def get_dashboard_state(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.dashboard_state()
+
+    def get_audit(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        raw_limit = query.get("limit", ["100"])[0]
+        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500:
+            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 500")
+        limit = int(raw_limit)
+        status_filter = query.get("status", [None])[0]
+        method_filter = query.get("method", [None])[0]
+        credential_filter = query.get("credential", [None])[0]
+
+        with self.server._audit_lock:  # type: ignore[attr-defined]
+            entries = list(self.server._audit_entries)  # type: ignore[attr-defined]
+        total = len(entries)
+        entries.reverse()  # newest first
+        if status_filter:
+            if status_filter.endswith("xx") and len(status_filter) == 3 and status_filter[0].isdigit():
+                prefix = int(status_filter[0])
+                entries = [e for e in entries if int(e.get("status", 0)) // 100 == prefix]
+            elif status_filter.isdigit():
+                code = int(status_filter)
+                entries = [e for e in entries if int(e.get("status", 0)) == code]
+            else:
+                raise ApiError(400, "INVALID_REQUEST", "'status' must be an HTTP code or 2xx/4xx/5xx")
+        if method_filter:
+            target_method = method_filter.upper()
+            entries = [e for e in entries if str(e.get("method", "")).upper() == target_method]
+        if credential_filter:
+            entries = [e for e in entries if str(e.get("credential", "")) == credential_filter]
+        entries = entries[:limit]
+        log_path = getattr(self.server, "audit_log_path", None)
+        return {
+            "entries": entries,
+            "count": len(entries),
+            "total": total,
+            "audit_log_file": None if log_path is None else str(log_path),
+        }
+
+    def post_sim_control(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.sim_control(body)
 
     def get_orders(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
@@ -1225,6 +1514,11 @@ class FleetApiHandler(BaseHTTPRequestHandler):
     ) -> dict[str, Any]:
         return self.service.resolve_verification(self._param(match, "order_id"), body)
 
+    def post_cancel_order(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.cancel_order(self._param(match, "order_id"), body)
+
     def post_dispatch(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
@@ -1270,6 +1564,16 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.robot_clear_hold(self._param(match, "robot_id"), body)
+
+    def post_pause_robot(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.pause_robot(self._param(match, "robot_id"), body)
+
+    def post_resume_robot(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.resume_robot(self._param(match, "robot_id"), body)
 
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
@@ -1331,6 +1635,7 @@ class FleetApiServer(ThreadingHTTPServer):
         self._bucket_evict_at = 0.0
         self.audit_log_path = None
         self._audit_lock = threading.Lock()
+        self._audit_entries: deque[dict[str, Any]] = deque(maxlen=500)
         self.ssl_context: ssl.SSLContext | None = None
         super().__init__(server_address, FleetApiHandler)
 
@@ -1474,6 +1779,20 @@ def make_server(
     if audit_log_path is not None:
         server.audit_log_path = Path(audit_log_path)
         server.audit_log_path.parent.mkdir(parents=True, exist_ok=True)
+        if server.audit_log_path.is_file():
+            try:
+                lines = server.audit_log_path.read_text(encoding="utf-8").splitlines()[-500:]
+                for line in lines:
+                    if not line.strip():
+                        continue
+                    try:
+                        parsed = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(parsed, dict):
+                        server._audit_entries.append(parsed)
+            except OSError:
+                pass
     if certfile is not None or keyfile is not None:
         if not certfile or not keyfile:
             server.server_close()

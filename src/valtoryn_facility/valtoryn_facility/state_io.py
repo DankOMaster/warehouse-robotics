@@ -273,6 +273,7 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
         },
         "route_index": dict(sorted(coordinator.route_index.items())),
         "offline": sorted(coordinator.offline),
+        "paused": sorted(coordinator.paused),
         "offline_completions": dict(sorted(coordinator._offline_completions.items())),
         "charge_tasks": {
             robot_id: _charge_task_to_dict(task)
@@ -359,6 +360,7 @@ def coordinator_from_dict(
         for robot_id, index in data.get("route_index", {}).items()
     }
     coordinator.offline = set(data.get("offline", []))
+    coordinator.paused = set(data.get("paused", []))
     coordinator._offline_completions = {
         robot_id: float(t)
         for robot_id, t in data.get("offline_completions", {}).items()

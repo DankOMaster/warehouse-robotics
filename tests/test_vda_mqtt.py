@@ -307,7 +307,7 @@ class OutboundStateTest(unittest.TestCase):
         )
         self.assertEqual(len(parsed["nodeStates"]), 2)
 
-    def test_inbound_instant_actions_are_reported_not_silently_dropped(self):
+    def test_unsupported_instant_actions_are_reported_not_silently_dropped(self):
         gateway, client, service = make_gateway()
         errors = []
         gateway._on_error = errors.append
@@ -320,11 +320,18 @@ class OutboundStateTest(unittest.TestCase):
                 "version": "3.0.0",
                 "manufacturer": "valtoryn",
                 "serialNumber": "AMR-002",
-                "instantActions": [{"actionType": "cancelOrder", "actionId": "a1"}],
+                "instantActions": [{"actionType": "unknownAction", "actionId": "a1"}],
             },
         )
-        self.assertTrue(any("cancelOrder" in e and "not supported" in e for e in errors), errors)
+        self.assertTrue(any("unknownAction" in e and "not supported" in e for e in errors), errors)
         self.assertEqual(service.orders(), [])
+        state_msgs = [
+            json.loads(p)
+            for t, p in client.published
+            if t == state_topic("valtoryn", "AMR-002")
+        ]
+        self.assertTrue(state_msgs)
+        self.assertEqual(state_msgs[-1]["instantActionStates"][0]["actionStatus"], "FAILED")
 
     def test_instant_actions_without_a_list_or_for_unknown_vehicle_are_reported(self):
         gateway, client, _ = make_gateway()

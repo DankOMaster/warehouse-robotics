@@ -51,6 +51,7 @@ from valtoryn_facility.api import (  # noqa: E402
 )
 from valtoryn_facility.coordinator import FleetCoordinator  # noqa: E402
 from valtoryn_facility.facility_model import load_facility  # noqa: E402
+from valtoryn_facility.sim import LiveSimController  # noqa: E402
 from valtoryn_facility.state_io import load_state  # noqa: E402
 
 from valtoryn_tooling.run_fleet_sim import build_fleet  # noqa: E402
@@ -130,6 +131,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="serve briefly, request /health over loopback, then exit",
     )
+    parser.add_argument(
+        "--sim",
+        action="store_true",
+        help="run a background FleetSimulator loop so dispatched orders execute in real time",
+    )
+    parser.add_argument(
+        "--sim-speed",
+        type=float,
+        default=1.0,
+        help="simulation speed multiplier when --sim is enabled (0.25..10.0, default 1.0)",
+    )
     args = parser.parse_args(argv)
 
     token = args.token
@@ -173,13 +185,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"restored coordinator state from {args.state_file}")
     else:
         coordinator = FleetCoordinator(facility, build_fleet())
+    sim_controller = None
+    if args.sim:
+        if not 0.25 <= args.sim_speed <= 10.0:
+            print("ERROR: --sim-speed must be between 0.25 and 10.0", file=sys.stderr)
+            return 1
+        sim_controller = LiveSimController(coordinator, speed=args.sim_speed)
     service = OrderService(
         facility,
         coordinator,
+        clock=sim_controller.clock if sim_controller else None,
         state_path=str(args.state_file) if args.state_file else None,
         allow_client_time=not args.server_clock_only,
         max_terminal_orders=args.max_terminal_orders,
+        sim_controller=sim_controller,
     )
+    if sim_controller is not None:
+        sim_controller.attach_service(service)
 
     try:
         server = make_server(
@@ -207,6 +229,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"robots   : {', '.join(sorted(coordinator.robots))}")
     scheme = "https" if args.cert else "http"
     print(f"listening: {scheme}://{host}:{port}{API_PREFIX}")
+    print(f"dashboard: {scheme}://{host}:{port}/")
+    if sim_controller is not None:
+        print(f"sim      : enabled (speed={args.sim_speed}x, dt={sim_controller.simulator.dt}s)")
     if credentials:
         described = ", ".join(
             f"{c.name} ({' '.join(sorted(c.scopes))})" for c in credentials
@@ -216,16 +241,22 @@ def main(argv: list[str] | None = None) -> int:
         print("auth     : bearer token required (except /health)")
     if args.cert:
         print(f"tls      : {args.cert} / {args.key}")
-    print("endpoints: /health /facility /orders /orders/{id} /orders/{id}/outcome")
+    print("endpoints: /health /facility /facility/map /dashboard/state /audit")
+    print("           /orders /orders/{id} /orders/{id}/outcome")
     print("           /orders/{id}/verification /dispatch /robots /robots/{id}")
     print("           /robots/{id}/position /robots/{id}/completed")
-    print("           /robots/{id}/connectivity /snapshot")
+    print("           /robots/{id}/connectivity /robots/{id}/telemetry")
+    print("           /robots/{id}/hold/clear /snapshot /sim/control")
     print("state is in-memory only; this is a development surface, not a service contract")
+    if sim_controller is not None:
+        sim_controller.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nshutting down")
     finally:
+        if sim_controller is not None:
+            sim_controller.stop()
         server.server_close()
     return 0
 

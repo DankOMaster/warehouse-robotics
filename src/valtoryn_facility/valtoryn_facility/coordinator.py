@@ -51,12 +51,14 @@ class OrderState(str, Enum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
 
 
 TERMINAL_STATES = {
     OrderState.COMPLETED,
     OrderState.FAILED,
     OrderState.REJECTED,
+    OrderState.CANCELLED,
 }
 
 # A delay reason is free text from a robot gateway, so it is bounded before it
@@ -246,6 +248,7 @@ class FleetCoordinator:
         self.route_edges: dict[str, tuple[str, ...]] = {}
         self.route_index: dict[str, int] = {}
         self.offline: set[str] = set()
+        self.paused: set[str] = set()
         # Indexes that keep lookups independent of backlog size: the order-id
         # index, the PENDING worklist and each robot's active order. Without them
         # every submit/lookup/complete scanned ``self.orders`` and per-order cost
@@ -317,7 +320,7 @@ class FleetCoordinator:
                 blocked_nodes=self.node_owner,
                 blocked_edges=self.edge_owner,
                 low_battery_retryable=self._has_chargers(),
-                recovering=set(self.charge_tasks) | set(self.holds),
+                recovering=set(self.charge_tasks) | set(self.holds) | set(self.paused),
                 offline=self.offline,
             )
             if isinstance(assignment, Rejection):
@@ -465,6 +468,7 @@ class FleetCoordinator:
         if (
             not robot.available
             or robot_id in self.offline
+            or robot_id in self.paused
             or robot_id in self._active
             or robot_id in self.charge_tasks
         ):
@@ -906,6 +910,58 @@ class FleetCoordinator:
             return completed
         return order
 
+    def pause_robot(
+        self, robot_id: str, t: float = 0.0, reason: str = "instantAction startPause"
+    ) -> bool:
+        """Pause a robot in place while preserving any held route reservations."""
+        if robot_id not in self.robots:
+            raise KeyError(f"unknown robot {robot_id!r}")
+        already = robot_id in self.paused
+        self.paused.add(robot_id)
+        order = self.active_order(robot_id)
+        if not already:
+            if order is not None:
+                order.history.append(f"t={t:.2f} {robot_id} paused ({reason})")
+            self._log(t, f"{robot_id} paused ({reason})")
+        return not already
+
+    def resume_robot(
+        self, robot_id: str, t: float = 0.0, reason: str = "instantAction stopPause"
+    ) -> bool:
+        """Resume a previously paused robot."""
+        if robot_id not in self.robots:
+            raise KeyError(f"unknown robot {robot_id!r}")
+        was_paused = robot_id in self.paused
+        self.paused.discard(robot_id)
+        order = self.active_order(robot_id)
+        if was_paused:
+            if order is not None:
+                order.history.append(f"t={t:.2f} {robot_id} resumed ({reason})")
+            self._log(t, f"{robot_id} resumed ({reason})")
+        return was_paused
+
+    def cancel_order(
+        self, order_id: str, t: float = 0.0, reason: str = "instantAction cancelOrder"
+    ) -> Order:
+        """Cancel a PENDING, IN_PROGRESS or NEEDS_VERIFICATION order and free its route."""
+        order = self._order(order_id)
+        if order.state in TERMINAL_STATES:
+            raise ValueError(
+                f"order {order_id!r} is already terminal ({order.state.value})"
+            )
+        if order.state is OrderState.PENDING:
+            self._pending = [o for o in self._pending if o.order_id != order_id]
+        elif order.state is OrderState.IN_PROGRESS:
+            self._detach_robot(order)
+        order.state = OrderState.CANCELLED
+        order.completed_at = t
+        order.queue_detail = ""
+        order.rejection_reason = "CANCELLED"
+        order.rejection_detail = reason
+        order.history.append(f"t={t:.2f} cancelled ({reason})")
+        self._log(t, f"{order.order_id} cancelled ({reason})")
+        return order
+
     # ---- reporting ----------------------------------------------------
     def _order(self, order_id: str) -> Order:
         order = self._by_id.get(order_id)
@@ -977,6 +1033,7 @@ class FleetCoordinator:
                     "available": robot.available,
                     "battery": round(robot.battery, 4),
                     "offline": robot_id in self.offline,
+                    "paused": robot_id in self.paused,
                     "charging": robot_id in self.charge_tasks,
                     "charge_docked": (
                         self.charge_tasks[robot_id].docked

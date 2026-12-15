@@ -351,6 +351,9 @@ def vehicle_state(
     battery: float = 1.0,
     driving: bool = False,
     charging: bool = False,
+    paused: bool = False,
+    instant_action_states: Sequence[dict[str, Any]] = (),
+    operating_mode: str = "AUTOMATIC",
     *,
     header_id: int = 0,
     timestamp: str = VDA5050_TIMESTAMP,
@@ -380,15 +383,15 @@ def vehicle_state(
                 for eid, seq, rel in edge_states
             ],
             "driving": bool(driving),
-            "paused": False,
+            "paused": bool(paused),
             "newBaseRequest": False,
             "actionStates": [],
-            "instantActionStates": [],
+            "instantActionStates": [dict(a) for a in instant_action_states],
             "powerSupply": {
                 "stateOfCharge": round(min(1.0, max(0.0, battery)) * 100.0, 2),
                 "charging": bool(charging),
             },
-            "operatingMode": "AUTOMATIC",
+            "operatingMode": operating_mode,
             "errors": [],
             "safetyState": {
                 "activeEmergencyStop": "NONE",
