@@ -161,6 +161,10 @@ class FleetBridge(Node):
         self._min_separation_threshold = float(min_separation_threshold)
         self.facility = load_facility(facility_path)
         caps = _capabilities()
+        norm_robots: list[tuple[str, str, str, float | None]] = [
+            (r[0], r[1], r[2], float(r[3]) if len(r) > 3 and r[3] is not None else None)
+            for r in robots
+        ]
         self.coordinator = FleetCoordinator(
             self.facility,
             {
@@ -170,7 +174,7 @@ class FleetBridge(Node):
                     at_node=at_node,
                     battery=0.95,
                 )
-                for rid, at_node, _ns in robots
+                for rid, at_node, _ns, _yaw in norm_robots
             },
             avoid_occupied_nodes=True,
         )
@@ -181,7 +185,7 @@ class FleetBridge(Node):
                 # goal lifecycle (generation-tagged events, timeout, retries)
                 "tracker": GoalTracker(timeout=GOAL_TIMEOUT),
             }
-            for rid, _at, ns in robots
+            for rid, _at, ns, _yaw in norm_robots
         }
         # NOTE: must not be named ``_clients`` — that attribute is rclpy's
         # internal list of service Client objects on Node.
@@ -189,7 +193,7 @@ class FleetBridge(Node):
             rid: ActionClient(
                 self, NavigateToPose, f"{ns.rstrip('/')}/navigate_to_pose"
             )
-            for rid, _at, ns in robots
+            for rid, _at, ns, _yaw in norm_robots
         }
         self._t0 = time.monotonic()
         self._last_tick = self._t0
@@ -201,11 +205,12 @@ class FleetBridge(Node):
         self._deadlock_actions: list[dict] = []
         self._spawn_pose: dict[str, tuple[float, float, float]] = {}
         self._map_pose: dict[str, tuple[float, float, float]] = {}
-        for rid, at_node, _ns in robots:
+        for rid, at_node, _ns, yaw_override in norm_robots:
             if at_node in self.facility.nodes:
                 np = self.facility.nodes[at_node].pose
-                self._spawn_pose[rid] = (np.x, np.y, np.theta)
-                self._map_pose[rid] = (np.x, np.y, np.theta)
+                syaw = np.theta if yaw_override is None else float(yaw_override)
+                self._spawn_pose[rid] = (np.x, np.y, syaw)
+                self._map_pose[rid] = (np.x, np.y, syaw)
         self._amcl_pose: dict[str, tuple[float, float, float]] = {}
         self._min_separation_m: float | None = None
         self._min_separation_pair: tuple[str, str] | None = None
@@ -234,11 +239,11 @@ class FleetBridge(Node):
         # Telemetry: odom -> battery drain; amcl/odom -> map pose separation;
         # vehicleState JSON -> /fleet/<id>/state
         self._odom_prev: dict[str, tuple[float, float] | None] = {
-            rid: None for rid, _at, _ns in robots
+            rid: None for rid, _at, _ns, _yaw in norm_robots
         }
         self._odom_pose: dict[str, tuple[float, float, float]] = {}
         self._state_pubs = {}
-        for rid, _at, ns in robots:
+        for rid, _at, ns, _yaw in norm_robots:
             prefix = ns.rstrip("/")
             odom_topic = f"{prefix}/diff_drive_controller/odom"
             # BEST_EFFORT subscriber is compatible with both reliable and
@@ -309,12 +314,13 @@ class FleetBridge(Node):
         return time.monotonic()
 
     def _now(self) -> float:
-        if (
-            getattr(self, "_use_sim_time", False)
-            and getattr(self, "_sim_clock_s", None) is not None
-            and getattr(self, "_sim_t0", None) is not None
-        ):
-            return max(0.0, float(self._sim_clock_s) - float(self._sim_t0))
+        if getattr(self, "_use_sim_time", False):
+            if (
+                getattr(self, "_sim_clock_s", None) is not None
+                and getattr(self, "_sim_t0", None) is not None
+            ):
+                return max(0.0, float(self._sim_clock_s) - float(self._sim_t0))
+            return 0.0
         return time.monotonic() - self._t0
 
     def _check_auth(self, request) -> bool:
@@ -716,6 +722,14 @@ class FleetBridge(Node):
             # is (corridor stays reserved) instead of retrying forever.
             self.coordinator.abort_charge(robot_id, t=self._now(), reason=resolution.reason)
             return
+        if resolution.kind == GIVE_UP and order is None and robot_id in self.coordinator.yield_tasks:
+            # Do not retry a stuck siding yield forever; release the yield so
+            # the coordinator can re-evaluate and unblock waiters.
+            self.get_logger().error(
+                f"{robot_id}: siding yield gave up ({resolution.reason}); releasing yield"
+            )
+            self.coordinator._finish_yield(robot_id, t=self._now())
+            return
         if resolution.kind == GIVE_UP and order is not None and goal.order_id == order_id:
             try:
                 self.coordinator.report_outcome(order.order_id, False, t=self._now())
@@ -723,13 +737,15 @@ class FleetBridge(Node):
                 self.get_logger().error(f"outcome report failed: {exc}")
 
 
-def parse_robot(spec: str) -> tuple[str, str, str]:
+def parse_robot(spec: str) -> tuple[str, str, str, float | None]:
     parts = spec.split(":")
-    if len(parts) != 3:
+    if len(parts) not in (3, 4):
         raise argparse.ArgumentTypeError(
-            "robot spec must be id:at_node:action_namespace, e.g. amr_02:pick_2:/amr02"
+            "robot spec must be id:at_node:action_namespace[:spawn_yaw], "
+            "e.g. amr_02:pick_2:/amr02:1.570796"
         )
-    return parts[0], parts[1], parts[2]
+    yaw = float(parts[3]) if len(parts) == 4 and parts[3] != "" else None
+    return parts[0], parts[1], parts[2], yaw
 
 
 def main() -> int:
@@ -810,11 +826,9 @@ def main() -> int:
     node._auth_token = auth_token
 
     def _handle_sigterm(_signum, _frame) -> None:
-        if rclpy.ok():
-            try:
-                rclpy.shutdown()
-            except Exception:
-                pass
+        # Raising KeyboardInterrupt lets rclpy.spin unwind without calling
+        # rclpy.shutdown() from inside a C/Python signal handler.
+        raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
@@ -826,6 +840,10 @@ def main() -> int:
         # benign here; the process is exiting anyway.
         print(f"fleet_bridge exiting: {exc}", file=sys.stderr)
     finally:
+        try:
+            node._publish_states_inner()
+        except Exception:
+            pass
         node.destroy_node()
         if rclpy.ok():
             try:

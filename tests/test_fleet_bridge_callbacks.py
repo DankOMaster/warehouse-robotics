@@ -325,6 +325,12 @@ class BridgeSimClockAndSafetyTests(unittest.TestCase):
         self.assertEqual(b2._robots["amr_01"]["tracker"].retry_after, 0.0)
         self.assertTrue(b2._robots["amr_01"]["tracker"].can_send(12.0))
 
+        self.assertEqual(bridge.parse_robot("amr_01:pick_1:/"), ("amr_01", "pick_1", "/", None))
+        self.assertEqual(
+            bridge.parse_robot("amr_02:pick_2:/amr02:1.570796"),
+            ("amr_02", "pick_2", "/amr02", 1.570796),
+        )
+
         b._update_separation()
         self.assertAlmostEqual(b._min_separation_m, 8.0)
         self.assertFalse(b._collision_detected)
@@ -357,6 +363,30 @@ class BridgeSimClockAndSafetyTests(unittest.TestCase):
         self.assertEqual(metrics["clock_msgs"], 2)
         self.assertTrue(metrics["collision_detected"])
         self.assertEqual(metrics["yield_count"], 1)
+
+    def test_yield_give_up_releases_yield_task_cleanly(self):
+        b = make_bridge()
+        b._use_sim_time = False
+        b._sim_clock_s = None
+        b._sim_t0 = None
+        rid = "amr_01"
+        siding = b.coordinator.yield_to_siding(rid, avoid_nodes=set(), t=1.0)
+        self.assertIsNotNone(siding)
+        self.assertIn(rid, b.coordinator.yield_tasks)
+        tracker = b._robots[rid]["tracker"]
+        for i in range(tracker.max_failures):
+            now = 100.0 + 1000.0 * i
+            with mock.patch.object(bridge.time, "monotonic", return_value=now):
+                b._drive_route(rid, b._robots[rid])
+            client = b._goal_clients[rid]
+            handle = FakeHandle()
+            client.sent[-1].__dict__["_value"] = handle
+            with mock.patch.object(bridge.time, "monotonic", return_value=now + 1):
+                client.sent[-1].complete()
+                handle.result_future.__dict__["_value"] = types.SimpleNamespace(status=ABORTED)
+                handle.result_future.complete()
+        self.assertNotIn(rid, b.coordinator.yield_tasks)
+        self.assertTrue(b.coordinator.robots[rid].available)
 
 
 if __name__ == "__main__":

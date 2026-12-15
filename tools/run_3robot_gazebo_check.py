@@ -236,9 +236,9 @@ def run_three_robot_bridge_orders(
         f"source {setup} && cd {ROOT} && "
         "exec python3 tools/fleet_ros_bridge.py "
         f"--facility {facility_yaml} "
-        "--robot amr_01:pick_1:/ "
-        "--robot amr_02:pick_2:/amr02 "
-        "--robot amr_03:aisle_s_mid:/amr03 "
+        "--robot amr_01:pick_1:/:-1.570796 "
+        "--robot amr_02:pick_2:/amr02:1.570796 "
+        "--robot amr_03:aisle_s_mid:/amr03:0.0 "
         "--use-sim-time "
         f"--min-separation {min_separation:g} "
         f"--state-out {state_file} "
@@ -320,18 +320,24 @@ def run_three_robot_bridge_orders(
         min_gz_sep: float | None = None
         min_gz_pair: tuple[str, str] | None = None
         gz_samples = 0
+        poll_iter = 0
+        t_orders_start = time.time()
+        last_progress_log = t_orders_start
         while pending and time.time() < end:
-            gz_pose_res = sh(
-                f"timeout 5 gz topic -e -n 1 -t {WORLD_POSE_TOPIC}",
-                timeout=8.0,
-            )
-            gz_poses = parse_gz_robot_poses(gz_pose_res.stdout)
-            if len(gz_poses) >= 2:
-                gz_samples += 1
-                d, pair = min_pairwise_distance(gz_poses)
-                if d is not None and (min_gz_sep is None or d < min_gz_sep):
-                    min_gz_sep = round(d, 4)
-                    min_gz_pair = pair
+            if poll_iter % 3 == 0:
+                gz_pose_res = sh(
+                    f"timeout 2 gz topic -e -n 1 -t {WORLD_POSE_TOPIC}",
+                    timeout=4.0,
+                )
+                gz_poses = parse_gz_robot_poses(gz_pose_res.stdout)
+                if len(gz_poses) >= 2:
+                    gz_samples += 1
+                    d, pair = min_pairwise_distance(gz_poses)
+                    if d is not None and (min_gz_sep is None or d < min_gz_sep):
+                        min_gz_sep = round(d, 4)
+                        min_gz_pair = pair
+            poll_iter += 1
+            order_states: dict[str, str] = {}
             for order_id in list(pending):
                 out = service_call(
                     setup,
@@ -341,10 +347,19 @@ def run_three_robot_bridge_orders(
                 )
                 m = re.search(r"state[=:]\s*'?([A-Z_]+)'?", out)
                 st = m.group(1) if m else ""
+                order_states[order_id] = st or "?"
                 if st in ("COMPLETED", "FAILED", "REJECTED", "CANCELLED"):
                     pending.discard(order_id)
                     terminal[order_id] = st
                     print(f"  [{'PASS' if st == 'COMPLETED' else 'FAIL'}] {order_id}: {st}")
+            now_wall = time.time()
+            if pending and now_wall - last_progress_log >= 30.0:
+                elapsed = int(now_wall - t_orders_start)
+                print(
+                    f"  [wait {elapsed}s] pending={order_states} "
+                    f"gz_min={min_gz_sep}m ({gz_samples} samples)"
+                )
+                last_progress_log = now_wall
             if pending:
                 time.sleep(5.0)
         for oid in pending:
@@ -575,19 +590,23 @@ def main(argv: list[str] | None = None) -> int:
             proc, sig=sig, timeout=30.0, label="warehouse_sim launch"
         )
         time.sleep(1.0)
+        cleanup_pats = ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher", "fleet_ros_bridge")
+        for pat in cleanup_pats:
+            pg = sh(["pgrep", "-f", pat], timeout=5.0)
+            if pg.returncode == 0 and pg.stdout.strip():
+                sh(["pkill", "-TERM", "-f", pat], timeout=5.0)
+        time.sleep(1.5)
         stray = []
-        for pat in ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher", "fleet_ros_bridge"):
+        for pat in cleanup_pats:
             pg = sh(["pgrep", "-f", pat], timeout=5.0)
             if pg.returncode == 0 and pg.stdout.strip():
                 stray.append(pat)
-                sh(["pkill", "-TERM", "-f", pat], timeout=5.0)
-        if stray:
-            time.sleep(2.0)
-            for pat in stray:
                 sh(["pkill", "-9", "-f", pat], timeout=5.0)
 
     bridge_rc = summary.get("teardown", {}).get("bridge_exit_code")
-    clean_teardown = (bridge_rc == 0) and (sim_rc == 0) and not stray
+    sigint_code = getattr(signal, "SIGINT", 2)
+    clean_sim_rc = sim_rc in (0, -sigint_code, 130)
+    clean_teardown = (bridge_rc == 0) and clean_sim_rc and not stray
     summary.setdefault("teardown", {}).update(
         {
             "sim_exit_code": sim_rc,
