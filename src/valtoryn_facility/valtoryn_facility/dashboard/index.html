@@ -84,6 +84,11 @@
               <span class="badge badge-muted mono" id="map-version-badge">map v—</span>
             </div>
             <div class="panel-actions">
+              <button type="button" class="btn btn-xs btn-secondary" id="map-pick-mode-btn" title="Click facility nodes on the map to build single or multi-stop orders">Pick Stops on Map</button>
+              <label class="toggle-inline">
+                <input type="checkbox" id="show-heatmap-toggle" />
+                <span>Bottleneck Heatmap</span>
+              </label>
               <label class="toggle-inline">
                 <input type="checkbox" id="show-labels-toggle" checked />
                 <span>Node Labels</span>
@@ -131,8 +136,10 @@
               <g id="map-world">
                 <rect id="map-grid-bg" x="-50" y="-50" width="100" height="100" fill="url(#grid-major)" />
                 <g id="layer-zones"></g>
+                <g id="layer-heatmap"></g>
                 <g id="layer-edges"></g>
                 <g id="layer-reservations"></g>
+                <g id="layer-preview"></g>
                 <g id="layer-nodes"></g>
                 <g id="layer-labels"></g>
                 <g id="layer-robots"></g>
@@ -149,6 +156,7 @@
               <div class="popover-actions">
                 <button type="button" class="btn btn-xs btn-ghost" id="popover-set-pickup">Set Pickup</button>
                 <button type="button" class="btn btn-xs btn-ghost" id="popover-set-dropoff">Set Dropoff</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="popover-add-stop">+ Add Stop</button>
               </div>
             </div>
 
@@ -169,6 +177,8 @@
             <span class="legend-item"><i class="swatch swatch-hold"></i>Held Corridor (Fault)</span>
             <span class="legend-item"><i class="swatch swatch-slow"></i>Speed Limit Zone</span>
             <span class="legend-item"><i class="swatch swatch-keepout"></i>Keep-Out Zone</span>
+            <span class="legend-item"><i class="swatch swatch-heatmap"></i>Congestion Hotspot</span>
+            <span class="legend-item"><i class="swatch swatch-stop"></i>Planned Stop Chain</span>
           </div>
         </div>
 
@@ -194,6 +204,9 @@
           <div class="tab-bar" role="tablist">
             <button type="button" class="tab-btn active" data-tab="wms" role="tab" aria-selected="true">
               WMS Dispatch &amp; Orders
+            </button>
+            <button type="button" class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
+              KPIs &amp; Bottlenecks
             </button>
             <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
               Operator Override
@@ -248,6 +261,22 @@
                 </div>
               </div>
 
+              <div class="stop-builder-box" id="stop-builder-box">
+                <div class="stop-builder-head">
+                  <div class="stop-builder-title">
+                    <span>Multi-Stop Graph Builder</span>
+                    <span class="badge badge-muted mono" id="stop-count-badge">single leg</span>
+                  </div>
+                  <div class="stop-builder-btns">
+                    <button type="button" class="btn btn-xs btn-ghost" id="add-pair-stop-btn" title="Use Pickup and Dropoff selects to seed stops">+ Seed A→B</button>
+                    <button type="button" class="btn btn-xs btn-ghost" id="clear-stops-btn">Clear</button>
+                  </div>
+                </div>
+                <div class="stop-sequence-list mono" id="stop-sequence-list">
+                  <span class="muted">Click <strong>Pick Stops on Map</strong> then select nodes on the facility graph to chain multi-stop legs.</span>
+                </div>
+              </div>
+
               <div class="field">
                 <label>Required Capabilities</label>
                 <div class="cap-checks">
@@ -283,7 +312,7 @@
 
             <div class="orders-section">
               <div class="section-bar">
-                <h3>Order Lifecycle</h3>
+                <h3>Queue Manager &amp; Order Lifecycle</h3>
                 <div class="filter-pills" id="order-state-filters">
                   <button type="button" class="pill active" data-state="ALL">All</button>
                   <button type="button" class="pill" data-state="PENDING">Pending</button>
@@ -295,11 +324,44 @@
                   <button type="button" class="pill" data-state="CANCELLED">Cancelled</button>
                 </div>
               </div>
+              <div class="queue-manager-bar mono" id="queue-manager-bar"></div>
               <div class="order-list" id="order-list"></div>
             </div>
           </div>
 
-          <!-- TAB 2: Operator Override & Audit -->
+          <!-- TAB 2: Live Fleet KPI & Bottleneck Analytics -->
+          <div class="tab-pane" id="tab-analytics" role="tabpanel">
+            <div class="kpi-grid" id="analytics-kpi-grid"></div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Utilization &amp; Charge Cycles</h3>
+                <span class="hint-text mono" id="analytics-window-label">window —</span>
+              </div>
+              <div id="chart-utilization" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Order Cycle Time &amp; Queue Wait</h3>
+                <span class="hint-text">Completed legs (s)</span>
+              </div>
+              <div id="chart-cycle-trend" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Bottleneck Lanes &amp; Nodes</h3>
+                <div class="bottleneck-controls">
+                  <button type="button" class="pill active" data-bn-kind="edges">Lanes</button>
+                  <button type="button" class="pill" data-bn-kind="nodes">Nodes</button>
+                </div>
+              </div>
+              <div id="chart-bottlenecks" class="chart-box"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: Operator Override & Audit -->
           <div class="tab-pane" id="tab-operator" role="tabpanel">
             <div class="operator-summary" id="operator-summary"></div>
             <div class="feedback-banner" id="operator-feedback" hidden></div>

@@ -1,0 +1,142 @@
+# Controller configuration for the third (namespaced) AMR, amr03, in Gazebo
+# Harmonic. Mirrors controllers_amr02.yaml for the /amr03/controller_manager
+# namespace and amr03_* wheel/frame names.
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+/amr03/controller_manager:
+  ros__parameters:
+    update_rate: 50
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+amr03/controller_manager:
+  ros__parameters:
+    update_rate: 50
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+/*/controller_manager:
+  ros__parameters:
+    update_rate: 50
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+    tf_frame_prefix_enable: false
+    left_wheel_names: ["amr03_wheel_fl_joint", "amr03_wheel_rl_joint"]
+    right_wheel_names: ["amr03_wheel_fr_joint", "amr03_wheel_rr_joint"]
+    wheel_separation: 0.60
+    wheel_radius: 0.075
+    # [EST] 1.2 compensates wheel slip of the simulated 4-wheel skid-steer base
+    # (gen_urdf mu2=0.05). It is a simulation calibration, not a property of the
+    # reference robot: a 2-wheel differential or any real chassis must be
+    # calibrated on its own odometry (E3 protocol); issue #82.
+    wheel_separation_multiplier: 1.20
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+    publish_rate: 50.0
+    use_stamped_vel: true
+    cmd_vel_timeout: 0.5
+    base_frame_id: amr03_base_link
+    odom_frame_id: amr03_odom
+    enable_odom_tf: true
+    pose_covariance_diagonal: [0.001, 0.001, 0.01, 0.01, 0.01, 0.05]
+    twist_covariance_diagonal: [0.01, 0.01, 0.01, 0.01, 0.01, 0.05]
+
+/amr03/diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+    tf_frame_prefix_enable: false
+    left_wheel_names: ["amr03_wheel_fl_joint", "amr03_wheel_rl_joint"]
+    right_wheel_names: ["amr03_wheel_fr_joint", "amr03_wheel_rr_joint"]
+    wheel_separation: 0.60
+    wheel_radius: 0.075
+    # [EST] 1.2 compensates wheel slip of the simulated 4-wheel skid-steer base
+    # (gen_urdf mu2=0.05). It is a simulation calibration, not a property of the
+    # reference robot: a 2-wheel differential or any real chassis must be
+    # calibrated on its own odometry (E3 protocol); issue #82.
+    wheel_separation_multiplier: 1.20
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+    publish_rate: 50.0
+    use_stamped_vel: true
+    cmd_vel_timeout: 0.5
+    base_frame_id: amr03_base_link
+    odom_frame_id: amr03_odom
+    enable_odom_tf: true
+    pose_covariance_diagonal: [0.001, 0.001, 0.01, 0.01, 0.01, 0.05]
+    twist_covariance_diagonal: [0.01, 0.01, 0.01, 0.01, 0.01, 0.05]
+
+amr03/diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+    tf_frame_prefix_enable: false
+    left_wheel_names: ["amr03_wheel_fl_joint", "amr03_wheel_rl_joint"]
+    right_wheel_names: ["amr03_wheel_fr_joint", "amr03_wheel_rr_joint"]
+    wheel_separation: 0.60
+    wheel_radius: 0.075
+    # [EST] 1.2 compensates wheel slip of the simulated 4-wheel skid-steer base
+    # (gen_urdf mu2=0.05). It is a simulation calibration, not a property of the
+    # reference robot: a 2-wheel differential or any real chassis must be
+    # calibrated on its own odometry (E3 protocol); issue #82.
+    wheel_separation_multiplier: 1.20
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+    publish_rate: 50.0
+    use_stamped_vel: true
+    cmd_vel_timeout: 0.5
+    base_frame_id: amr03_base_link
+    odom_frame_id: amr03_odom
+    enable_odom_tf: true
+    pose_covariance_diagonal: [0.001, 0.001, 0.01, 0.01, 0.01, 0.05]
+    twist_covariance_diagonal: [0.01, 0.01, 0.01, 0.01, 0.01, 0.05]
+
+/*/diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+    tf_frame_prefix_enable: false
+    left_wheel_names: ["amr03_wheel_fl_joint", "amr03_wheel_rl_joint"]
+    right_wheel_names: ["amr03_wheel_fr_joint", "amr03_wheel_rr_joint"]
+    wheel_separation: 0.60
+    wheel_radius: 0.075
+    # [EST] 1.2 compensates wheel slip of the simulated 4-wheel skid-steer base
+    # (gen_urdf mu2=0.05). It is a simulation calibration, not a property of the
+    # reference robot: a 2-wheel differential or any real chassis must be
+    # calibrated on its own odometry (E3 protocol); issue #82.
+    wheel_separation_multiplier: 1.20
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+    publish_rate: 50.0
+    use_stamped_vel: true
+    cmd_vel_timeout: 0.5
+    base_frame_id: amr03_base_link
+    odom_frame_id: amr03_odom
+    enable_odom_tf: true
+    pose_covariance_diagonal: [0.001, 0.001, 0.01, 0.01, 0.01, 0.05]
+    twist_covariance_diagonal: [0.01, 0.01, 0.01, 0.01, 0.01, 0.05]

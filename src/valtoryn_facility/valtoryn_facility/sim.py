@@ -39,12 +39,14 @@ class FleetSimulator:
         coordinator: FleetCoordinator,
         facility: FacilityMap | None = None,
         dt: float = 0.25,
+        resolve_deadlocks: bool = False,
     ) -> None:
         if dt <= 0:
             raise ValueError("dt must be positive")
         self.coordinator = coordinator
         self.facility = facility or coordinator.facility
         self.dt = dt
+        self.resolve_deadlocks = resolve_deadlocks
         self.time = 0.0
         self.movers: dict[str, Mover] = {}
         self.violations: list[str] = []
@@ -121,7 +123,10 @@ class FleetSimulator:
         # Recharge docked robots first so a robot that resumes this tick can
         # be dispatched in the same step.
         self.coordinator.tick(self.dt, self.time)
-        self.coordinator.assign_pending(self.time)
+        if self.resolve_deadlocks:
+            self.coordinator.resolve_deadlocks(self.time)
+        else:
+            self.coordinator.assign_pending(self.time)
         # Idle robots below the charge threshold head for the nearest charger;
         # this is what keeps a long closed-loop run from draining the fleet.
         for robot_id in list(self.coordinator.robots):
@@ -193,11 +198,14 @@ class LiveSimController:
         coordinator: FleetCoordinator,
         dt: float = 0.25,
         speed: float = 1.0,
+        resolve_deadlocks: bool = False,
     ) -> None:
         if not 0.25 <= speed <= 10.0:
             raise ValueError("speed must be between 0.25 and 10.0")
         self.coordinator = coordinator
-        self.simulator = FleetSimulator(coordinator, dt=dt)
+        self.simulator = FleetSimulator(
+            coordinator, dt=dt, resolve_deadlocks=resolve_deadlocks
+        )
         self.simulator.time = float(coordinator.last_t)
         self.running = True
         self.speed = float(speed)

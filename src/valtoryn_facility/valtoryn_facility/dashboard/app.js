@@ -26,6 +26,10 @@
     robotAnim: {}, // robot_id -> { x, y, theta, targetX, targetY, targetTheta }
     showLabels: true,
     showZones: true,
+    showHeatmap: false,
+    pickMode: false,
+    stopSequence: [],
+    bottleneckKind: "edges",
     showGatewayControls: false,
     lastAuditFetchAt: 0,
   };
@@ -417,6 +421,118 @@
     const rLayer = $("layer-reservations");
     rLayer.innerHTML = "";
 
+    // Optional Bottleneck Heatmap Overlay
+    const hLayer = $("layer-heatmap");
+    if (hLayer) {
+      hLayer.innerHTML = "";
+      if (state.showHeatmap && live?.analytics?.bottlenecks) {
+        const bnEdges = live.analytics.bottlenecks.edges || [];
+        const bnNodes = live.analytics.bottlenecks.nodes || [];
+        const maxEdgeScore = Math.max(
+          1e-3,
+          ...bnEdges.map((e) => (e.wait_time_s || 0) + 0.15 * (e.reserved_time_s || 0))
+        );
+        for (const item of bnEdges) {
+          const score = (item.wait_time_s || 0) + 0.15 * (item.reserved_time_s || 0);
+          if (score <= 0) continue;
+          const edge = edgesById[item.edge_id];
+          if (!edge) continue;
+          const a = nodesById[edge.start_node];
+          const b = nodesById[edge.end_node];
+          if (!a || !b) continue;
+          const p1 = toSvg(a.pose.x, a.pose.y);
+          const p2 = toSvg(b.pose.x, b.pose.y);
+          const ratio = Math.min(1, score / maxEdgeScore);
+          const color = ratio > 0.6 ? "#ef4444" : "#f59e0b";
+          hLayer.appendChild(
+            svgEl("line", {
+              x1: p1.x,
+              y1: p1.y,
+              x2: p2.x,
+              y2: p2.y,
+              stroke: color,
+              "stroke-width": 0.42 + ratio * 0.48,
+              "stroke-opacity": 0.18 + ratio * 0.38,
+              "stroke-linecap": "round",
+            })
+          );
+        }
+        const maxNodeScore = Math.max(
+          1e-3,
+          ...bnNodes.map((n) => (n.wait_time_s || 0) + 0.15 * (n.reserved_time_s || 0))
+        );
+        for (const item of bnNodes) {
+          const score = (item.wait_time_s || 0) + 0.15 * (item.reserved_time_s || 0);
+          if (score <= 0) continue;
+          const node = nodesById[item.node_id];
+          if (!node) continue;
+          const p = toSvg(node.pose.x, node.pose.y);
+          const ratio = Math.min(1, score / maxNodeScore);
+          hLayer.appendChild(
+            svgEl("circle", {
+              cx: p.x,
+              cy: p.y,
+              r: 0.48 + ratio * 0.42,
+              fill: ratio > 0.6 ? "rgba(239, 68, 68, 0.28)" : "rgba(245, 158, 11, 0.24)",
+            })
+          );
+        }
+      }
+    }
+
+    // Planned Multi-Stop Graph Route Preview
+    const pLayer = $("layer-preview");
+    if (pLayer) {
+      pLayer.innerHTML = "";
+      if (state.stopSequence.length >= 2) {
+        const pts = state.stopSequence
+          .map((nid) => nodesById[nid])
+          .filter(Boolean)
+          .map((n) => {
+            const p = toSvg(n.pose.x, n.pose.y);
+            return `${p.x},${p.y}`;
+          });
+        if (pts.length >= 2) {
+          pLayer.appendChild(
+            svgEl("polyline", {
+              points: pts.join(" "),
+              fill: "none",
+              stroke: "#fbbf24",
+              "stroke-width": 0.16,
+              "stroke-dasharray": "0.3 0.2",
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+            })
+          );
+        }
+      }
+      state.stopSequence.forEach((nid, idx) => {
+        const node = nodesById[nid];
+        if (!node) return;
+        const p = toSvg(node.pose.x, node.pose.y);
+        pLayer.appendChild(
+          svgEl("circle", {
+            cx: p.x + 0.34,
+            cy: p.y - 0.34,
+            r: 0.22,
+            fill: "#f59e0b",
+            stroke: "#0b1220",
+            "stroke-width": 0.05,
+          })
+        );
+        const badgeTxt = svgEl("text", {
+          x: p.x + 0.34,
+          y: p.y - 0.25,
+          "text-anchor": "middle",
+          "font-size": 0.26,
+          "font-weight": "700",
+          fill: "#0b1220",
+        });
+        badgeTxt.textContent = String(idx + 1);
+        pLayer.appendChild(badgeTxt);
+      });
+    }
+
     for (const [edgeId, owner] of Object.entries(resEdges)) {
       const edge = edgesById[edgeId];
       if (!edge) continue;
@@ -495,6 +611,10 @@
       });
       g.addEventListener("click", (ev) => {
         ev.stopPropagation();
+        if (state.pickMode) {
+          addStopNode(node.id);
+          return;
+        }
         selectNode(node.id);
       });
 
@@ -797,7 +917,9 @@
     renderDynamicMapLayers();
     renderRobotsLayer();
     renderRobotCards();
+    renderStopBuilder();
     renderOrders();
+    renderAnalyticsPanel();
     renderOperatorPanel();
   }
 
@@ -969,8 +1091,36 @@
     }
   }
 
+  function renderQueueManagerBar(allOrders) {
+    const bar = $("queue-manager-bar");
+    if (!bar) return;
+    const pending = allOrders
+      .filter((o) => o.state === "PENDING")
+      .sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    const active = allOrders.filter((o) => o.state === "IN_PROGRESS");
+    const prios = pending.map((o) => o.priority ?? 0);
+    const maxP = prios.length ? Math.max(...prios) : null;
+    const head = pending
+      .slice(0, 3)
+      .map((o) => `${o.order_id}[P${o.priority ?? 0}]`)
+      .join(", ");
+    bar.innerHTML = `
+      <div class="queue-pills">
+        <span>Queue: <strong>${pending.length}</strong> pending</span>
+        <span>· Running: <strong>${active.length}</strong></span>
+        ${maxP !== null ? `<span>· Top prio: <strong>${maxP}</strong></span>` : ""}
+        ${head ? `<span class="muted">Next: ${escapeHtml(head)}${pending.length > 3 ? "…" : ""}</span>` : ""}
+      </div>
+      <button type="button" class="btn btn-xs btn-secondary" id="queue-dispatch-btn">Flush Queue</button>
+    `;
+    const btn = $("queue-dispatch-btn");
+    if (btn) btn.addEventListener("click", dispatchPending);
+  }
+
   function renderOrders() {
-    const orders = [...(state.live?.orders || [])].reverse();
+    const rawOrders = state.live?.orders || [];
+    renderQueueManagerBar(rawOrders);
+    const orders = [...rawOrders].reverse();
     const filtered =
       state.orderFilter === "ALL"
         ? orders
@@ -1040,6 +1190,7 @@
               <div class="order-route mono">
                 <strong>${escapeHtml(o.order_id)}</strong>
                 <span class="muted">${escapeHtml(o.pickup_node)} → ${escapeHtml(o.dropoff_node)}</span>
+                ${o.priority ? `<span class="badge badge-muted">P${escapeHtml(o.priority)}</span>` : ""}
                 ${o.comms_lost ? `<span class="badge badge-amber">COMMS LOST</span>` : ""}
               </div>
               ${stateBadge(o.state)}
@@ -1057,6 +1208,165 @@
         `;
       })
       .join("");
+  }
+
+  // ---- KPI & Bottleneck Analytics Panel -----------------------------
+  function renderAnalyticsPanel() {
+    const analytics = state.live?.analytics;
+    const kpiGrid = $("analytics-kpi-grid");
+    const utilBox = $("chart-utilization");
+    const cycleBox = $("chart-cycle-trend");
+    const bnBox = $("chart-bottlenecks");
+    if (!kpiGrid || !utilBox || !cycleBox || !bnBox) return;
+
+    if (!analytics) {
+      kpiGrid.innerHTML = `<div class="empty-state">Waiting for live telemetry…</div>`;
+      return;
+    }
+
+    const ord = analytics.orders || {};
+    const fleet = analytics.fleet || {};
+    const winEl = $("analytics-window-label");
+    if (winEl) winEl.textContent = `window ${Number(analytics.window_s || 0).toFixed(1)}s`;
+
+    kpiGrid.innerHTML = `
+      <div class="kpi-tile">
+        <span class="kpi-label">Avg Cycle Time</span>
+        <span class="kpi-value mono">${Number(ord.avg_cycle_time_s || 0).toFixed(2)}s</span>
+        <span class="kpi-sub">max ${Number(ord.max_cycle_time_s || 0).toFixed(1)}s · ${ord.completed || 0} done</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Avg Queue Wait</span>
+        <span class="kpi-value mono">${Number(ord.avg_queue_wait_s || 0).toFixed(2)}s</span>
+        <span class="kpi-sub">pending ${ord.pending || 0} (max ${Number(ord.max_active_queue_wait_s || 0).toFixed(1)}s)</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Fleet Utilization</span>
+        <span class="kpi-value mono">${Number(fleet.utilization_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${ord.active || 0} active orders</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Charge Cycles</span>
+        <span class="kpi-value mono">${fleet.total_charge_cycles || 0}</span>
+        <span class="kpi-sub">across ${Object.keys(analytics.robots || {}).length} robots</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Contention Wait</span>
+        <span class="kpi-value mono">${Number(fleet.total_wait_s || 0).toFixed(1)}s</span>
+        <span class="kpi-sub">${fleet.total_contention_events || 0} block events</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Deadlock Cycles</span>
+        <span class="kpi-value mono">${fleet.wait_for_cycles || 0}</span>
+        <span class="kpi-sub">${fleet.active_deadlocks || 0} active findings</span>
+      </div>
+    `;
+
+    // Robot Utilization & Charge Cycles chart
+    const robotEntries = Object.entries(analytics.robots || {});
+    utilBox.innerHTML = robotEntries.length
+      ? robotEntries
+          .map(([rid, r]) => {
+            const busyPct = Math.min(100, Math.max(0, Number(r.utilization_pct || 0)));
+            const chargePct =
+              analytics.window_s > 0
+                ? Math.min(100 - busyPct, (Number(r.charging_s || 0) / analytics.window_s) * 100)
+                : 0;
+            return `
+              <div class="bar-row mono">
+                <span>${escapeHtml(rid)}</span>
+                <div class="bar-track" title="Busy ${busyPct.toFixed(1)}% (${r.busy_s}s) · Charge ${r.charging_s}s · Cycles ${r.charge_cycles}">
+                  <div class="bar-fill-busy" style="width:${busyPct.toFixed(1)}%"></div>
+                  <div class="bar-fill-charge" style="width:${chargePct.toFixed(1)}%"></div>
+                </div>
+                <span>${busyPct.toFixed(0)}% · ⚡${r.charge_cycles}</span>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="empty-state">No robot metrics yet.</div>`;
+
+    // Order Cycle Time & Queue Wait SVG column chart
+    const samples = ord.cycle_time_samples || [];
+    if (samples.length === 0) {
+      cycleBox.innerHTML = `<div class="empty-state">Complete orders to chart cycle &amp; queue times.</div>`;
+    } else {
+      const w = 420;
+      const h = 128;
+      const padL = 28;
+      const padB = 22;
+      const plotW = w - padL - 10;
+      const plotH = h - padB - 12;
+      const maxVal = Math.max(
+        1,
+        ...samples.map((s) => (s.cycle_time_s || 0) + (s.queue_wait_s || 0))
+      );
+      const step = plotW / samples.length;
+      const barW = Math.max(6, Math.min(26, step * 0.68));
+      const avgY = 12 + plotH * (1 - Math.min(1, (ord.avg_cycle_time_s || 0) / maxVal));
+
+      const bars = samples
+        .map((s, idx) => {
+          const ctH = (Number(s.cycle_time_s || 0) / maxVal) * plotH;
+          const qwH = (Number(s.queue_wait_s || 0) / maxVal) * plotH;
+          const x = padL + idx * step + (step - barW) / 2;
+          const yCt = 12 + plotH - ctH;
+          const yQw = yCt - qwH;
+          const lbl = String(s.order_id).slice(-5);
+          return `
+            <g>
+              <rect x="${x.toFixed(1)}" y="${yCt.toFixed(1)}" width="${barW.toFixed(1)}" height="${ctH.toFixed(1)}" rx="2" fill="#22d3ee">
+                <title>${escapeHtml(s.order_id)} (${escapeHtml(s.robot_id || "")}): cycle ${s.cycle_time_s}s, wait ${s.queue_wait_s}s</title>
+              </rect>
+              ${qwH > 0.5 ? `<rect x="${x.toFixed(1)}" y="${yQw.toFixed(1)}" width="${barW.toFixed(1)}" height="${qwH.toFixed(1)}" rx="1" fill="#f59e0b" />` : ""}
+              <text x="${(x + barW / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="8" fill="#94a3b8">${escapeHtml(lbl)}</text>
+            </g>
+          `;
+        })
+        .join("");
+
+      cycleBox.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="cycle-svg mono" role="img" aria-label="Order cycle time trend">
+          <line x1="${padL}" y1="12" x2="${padL}" y2="${12 + plotH}" stroke="#334155" stroke-width="1" />
+          <line x1="${padL}" y1="${12 + plotH}" x2="${w - 8}" y2="${12 + plotH}" stroke="#334155" stroke-width="1" />
+          <line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${w - 8}" y2="${avgY.toFixed(1)}" stroke="#38bdf8" stroke-dasharray="4 3" stroke-width="1" />
+          <text x="${padL - 3}" y="16" text-anchor="end" font-size="8" fill="#94a3b8">${maxVal.toFixed(0)}s</text>
+          <text x="${padL - 3}" y="${12 + plotH}" text-anchor="end" font-size="8" fill="#94a3b8">0</text>
+          ${bars}
+        </svg>
+      `;
+    }
+
+    // Bottleneck Lanes & Nodes
+    const isNodes = state.bottleneckKind === "nodes";
+    const rows = (isNodes ? analytics.bottlenecks?.nodes : analytics.bottlenecks?.edges) || [];
+    const activeRows = rows.filter(
+      (r) => (r.wait_time_s || 0) > 0 || (r.wait_events || 0) > 0 || (r.reserved_time_s || 0) > 0
+    );
+    const topRows = (activeRows.length ? activeRows : rows).slice(0, 8);
+    const maxScore = Math.max(
+      1e-3,
+      ...topRows.map((r) => (r.wait_time_s || 0) + 0.15 * (r.reserved_time_s || 0))
+    );
+    bnBox.innerHTML = topRows.length
+      ? topRows
+          .map((r) => {
+            const id = isNodes ? r.node_id : r.edge_id;
+            const score = (r.wait_time_s || 0) + 0.15 * (r.reserved_time_s || 0);
+            const pct = Math.min(100, (score / maxScore) * 100);
+            const clickAttr = isNodes ? `data-bn-node="${escapeHtml(r.node_id)}"` : "";
+            return `
+              <div class="bar-row mono ${isNodes ? "bar-row-click" : ""}" ${clickAttr} title="Waits: ${r.wait_events} (${r.wait_time_s}s) · Reserved: ${r.reserved_count}x (${r.reserved_time_s}s)">
+                <span>${escapeHtml(id)}</span>
+                <div class="bar-track">
+                  <div class="bar-fill-hot" style="width:${pct.toFixed(1)}%"></div>
+                </div>
+                <span>${Number(r.wait_time_s || 0).toFixed(1)}s / ${Number(r.reserved_time_s || 0).toFixed(1)}s</span>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="empty-state">No reservation or contention data recorded yet.</div>`;
   }
 
   function renderOperatorPanel() {
@@ -1278,9 +1588,135 @@
     };
   }
 
+  // ---- Interactive Multi-Stop Graph Builder --------------------------
+  function addStopNode(nodeId) {
+    if (!nodeId) return;
+    if (state.stopSequence[state.stopSequence.length - 1] === nodeId) return;
+    state.stopSequence.push(nodeId);
+    if (state.stopSequence.length === 1) {
+      $("pickup-select").value = nodeId;
+    } else {
+      $("pickup-select").value = state.stopSequence[0];
+      $("dropoff-select").value = nodeId;
+    }
+    renderStopBuilder();
+    renderDynamicMapLayers();
+  }
+
+  function removeStopAt(index) {
+    state.stopSequence.splice(index, 1);
+    if (state.stopSequence.length >= 2) {
+      $("pickup-select").value = state.stopSequence[0];
+      $("dropoff-select").value = state.stopSequence[state.stopSequence.length - 1];
+    }
+    renderStopBuilder();
+    renderDynamicMapLayers();
+  }
+
+  function clearStops() {
+    state.stopSequence = [];
+    renderStopBuilder();
+    renderDynamicMapLayers();
+  }
+
+  function renderStopBuilder() {
+    const listEl = $("stop-sequence-list");
+    const badgeEl = $("stop-count-badge");
+    if (!listEl || !badgeEl) return;
+    const n = state.stopSequence.length;
+    if (n === 0) {
+      badgeEl.textContent = "single leg";
+      listEl.innerHTML = `<span class="muted">Click <strong>Pick Stops on Map</strong> then select nodes on the facility graph to chain multi-stop legs.</span>`;
+      return;
+    }
+    const legCount = Math.max(0, n - 1);
+    badgeEl.textContent = n === 1 ? "1 stop (pick next)" : `${n} stops → ${legCount} leg${legCount === 1 ? "" : "s"}`;
+    listEl.innerHTML = state.stopSequence
+      .map(
+        (nid, idx) =>
+          `${idx > 0 ? `<span class="stop-arrow">→</span>` : ""}` +
+          `<span class="stop-chip"><strong>#${idx + 1}</strong> ${escapeHtml(nid)}<button type="button" class="stop-chip-rm" data-stop-rm="${idx}" title="Remove stop">×</button></span>`
+      )
+      .join("");
+  }
+
   async function submitOrder(andDispatch) {
     hideBanner("wms-feedback");
     const { body, idempotencyKey } = readOrderForm();
+    const stops = state.stopSequence;
+
+    // Multi-stop chain (>= 3 stops) OR graph-picked >= 2 stops
+    if (stops.length >= 2) {
+      const legs = [];
+      for (let i = 0; i < stops.length - 1; i++) {
+        legs.push([stops[i], stops[i + 1]]);
+      }
+      const createdIds = [];
+      let allReplays = true;
+      for (let i = 0; i < legs.length; i++) {
+        const [fromNode, toNode] = legs[i];
+        const legBody = {
+          ...body,
+          pickup_node: fromNode,
+          dropoff_node: toNode,
+        };
+        if (body.order_id) {
+          legBody.order_id = legs.length > 1 ? `${body.order_id}-leg${i + 1}` : body.order_id;
+        }
+        const legKey = legs.length > 1 ? `${idempotencyKey}:leg${i + 1}` : idempotencyKey;
+        const res = await apiFetch("/orders", {
+          method: "POST",
+          headers: { "Idempotency-Key": legKey },
+          body: legBody,
+        });
+        if (!res.ok) {
+          const code = res.data?.error?.code || res.status;
+          const detail = res.data?.error?.detail || "request failed";
+          showBanner("wms-feedback", "err", `Leg ${i + 1} (${fromNode}→${toNode}) ${res.status} ${code}: ${detail}`);
+          return;
+        }
+        if (!res.data.idempotent_replay) allReplays = false;
+        createdIds.push(res.data.order.order_id);
+      }
+
+      if (!andDispatch) {
+        showBanner(
+          "wms-feedback",
+          "ok",
+          `Queued ${createdIds.length} leg(s): ${createdIds.join(", ")}`
+        );
+        if (!allReplays) {
+          $("idempotency-input").value = newIdempotencyKey();
+          $("order-id-input").value = "";
+        }
+        await pollOnce(true);
+        return;
+      }
+
+      const disp = await apiFetch("/dispatch", { method: "POST", body: {} });
+      if (!disp.ok) {
+        showBanner(
+          "wms-feedback",
+          "warn",
+          `Created ${createdIds.join(", ")}, but dispatch returned ${disp.status} ${disp.data?.error?.code || ""}: ${disp.data?.error?.detail || ""}`
+        );
+      } else {
+        const started = (disp.data.started || []).length;
+        showBanner(
+          "wms-feedback",
+          "ok",
+          `Submitted ${createdIds.length}-leg chain (${stops.join(" → ")}): ${started} active, ${disp.data.pending} queued.`
+        );
+      }
+      if (!allReplays) {
+        $("idempotency-input").value = newIdempotencyKey();
+        $("order-id-input").value = "";
+        clearStops();
+      }
+      await pollOnce(true);
+      return;
+    }
+
     const res = await apiFetch("/orders", {
       method: "POST",
       headers: { "Idempotency-Key": idempotencyKey },
@@ -1440,8 +1876,25 @@
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
         if (tab === "operator") fetchAuditLog();
+        if (tab === "analytics") renderAnalyticsPanel();
       });
     });
+
+    // Bottleneck chart kind toggle & click-to-highlight node
+    document.querySelectorAll("[data-bn-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.bottleneckKind = btn.dataset.bnKind;
+        document.querySelectorAll("[data-bn-kind]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderAnalyticsPanel();
+      });
+    });
+    const bnContainer = $("chart-bottlenecks");
+    if (bnContainer) {
+      bnContainer.addEventListener("click", (ev) => {
+        const row = ev.target.closest("[data-bn-node]");
+        if (row) selectNode(row.dataset.bnNode);
+      });
+    }
 
     document.querySelectorAll(".subtab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1589,7 +2042,38 @@
       await pollOnce(true);
     });
 
-    // Map Toggles & Popover
+    // Map Toggles, Multi-Stop Graph Builder & Popover
+    const pickBtn = $("map-pick-mode-btn");
+    if (pickBtn) {
+      pickBtn.addEventListener("click", () => {
+        state.pickMode = !state.pickMode;
+        pickBtn.classList.toggle("active", state.pickMode);
+        pickBtn.textContent = state.pickMode ? "Picking Stops (Done)" : "Pick Stops on Map";
+      });
+    }
+    const heatmapToggle = $("show-heatmap-toggle");
+    if (heatmapToggle) {
+      heatmapToggle.addEventListener("change", (ev) => {
+        state.showHeatmap = ev.target.checked;
+        renderDynamicMapLayers();
+      });
+    }
+    const clearStopsBtn = $("clear-stops-btn");
+    if (clearStopsBtn) clearStopsBtn.addEventListener("click", clearStops);
+    const seedStopsBtn = $("add-pair-stop-btn");
+    if (seedStopsBtn) {
+      seedStopsBtn.addEventListener("click", () => {
+        addStopNode($("pickup-select").value);
+        addStopNode($("dropoff-select").value);
+      });
+    }
+    const stopListEl = $("stop-sequence-list");
+    if (stopListEl) {
+      stopListEl.addEventListener("click", (ev) => {
+        const rm = ev.target.closest("[data-stop-rm]");
+        if (rm) removeStopAt(parseInt(rm.dataset.stopRm, 10));
+      });
+    }
     $("show-labels-toggle").addEventListener("change", (ev) => {
       state.showLabels = ev.target.checked;
       renderDynamicMapLayers();
@@ -1617,6 +2101,12 @@
     $("popover-set-dropoff").addEventListener("click", () => {
       if (state.selectedNodeId) $("dropoff-select").value = state.selectedNodeId;
     });
+    const popAddStop = $("popover-add-stop");
+    if (popAddStop) {
+      popAddStop.addEventListener("click", () => {
+        if (state.selectedNodeId) addStopNode(state.selectedNodeId);
+      });
+    }
 
     // Sim Controls
     $("sim-toggle-btn").addEventListener("click", () => {

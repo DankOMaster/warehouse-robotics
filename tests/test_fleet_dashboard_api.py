@@ -210,6 +210,99 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(order["state"], OrderState.COMPLETED.value)
 
+        # Live analytics endpoint & dashboard state include cycle time, utilization, bottlenecks
+        status, analytics = self.request("GET", "/analytics", token=WMS_CRED.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(analytics["orders"]["completed"], 1)
+        self.assertGreater(analytics["orders"]["avg_cycle_time_s"], 0.0)
+        self.assertGreater(analytics["fleet"]["utilization_pct"], 0.0)
+        self.assertTrue(analytics["bottlenecks"]["edges"])
+        self.assertTrue(analytics["bottlenecks"]["nodes"])
+
+        status, dash = self.request("GET", "/dashboard/state", token=WMS_CRED.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(dash["analytics"]["orders"]["completed"], 1)
+
+    def test_dashboard_html_contains_builder_and_analytics_tabs(self) -> None:
+        status, html = self.request("GET", self.origin + "/", full_url=True)
+        self.assertEqual(status, 200)
+        self.assertIn('id="map-pick-mode-btn"', html)
+        self.assertIn('id="stop-builder-box"', html)
+        self.assertIn('id="queue-manager-bar"', html)
+        self.assertIn('id="tab-analytics"', html)
+        self.assertIn('id="chart-bottlenecks"', html)
+        self.assertIn('id="show-heatmap-toggle"', html)
+
+    def test_multi_stop_wms_dispatch_and_contention_analytics(self) -> None:
+        # Submit 2 chained stops with different priorities using the wms bearer token
+        legs = [
+            ("chain-leg1", "chain:1", "pick_1", "aisle_c_mid", 2),
+            ("chain-leg2", "chain:2", "aisle_c_mid", "drop_1", 8),
+        ]
+        for oid, key, pickup, dropoff, prio in legs:
+            status, body = self.request(
+                "POST",
+                "/orders",
+                {
+                    "order_id": oid,
+                    "task_type": "move_pallet",
+                    "required_capabilities": list(MOVE_CAPABILITIES),
+                    "pickup_node": pickup,
+                    "dropoff_node": dropoff,
+                    "priority": prio,
+                },
+                token=WMS_CRED.token,
+                headers={"Idempotency-Key": key},
+            )
+            self.assertEqual(status, 201, body)
+
+        status, disp = self.request("POST", "/dispatch", {}, token=WMS_CRED.token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(disp["started"]), 1)
+
+        # Complete simulation & inspect bottleneck contention/reservation metrics
+        self.sim.step_many(160)
+        status, analytics = self.request("GET", "/analytics", token=WMS_CRED.token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(analytics["orders"]["completed"], 2)
+        self.assertTrue(
+            any(e["reserved_count"] > 0 for e in analytics["bottlenecks"]["edges"])
+        )
+
+    def test_three_robot_congestion_fleet_dispatches_via_live_sim(self) -> None:
+        from valtoryn_facility.dispatch import RobotState
+
+        root = Path(__file__).resolve().parent.parent
+        fac = load_facility(root / "facilities" / "warehouse_3robot_congestion.yaml")
+        fleet = build_fleet()
+        fleet["amr_03"] = RobotState(
+            robot_id="amr_03",
+            at_node="charge_east",
+            capabilities=dict(fleet["amr_02"].capabilities),
+            battery=0.92,
+        )
+        coord = FleetCoordinator(fac, fleet, avoid_occupied_nodes=True)
+        live_sim = LiveSimController(coord, dt=0.5, speed=1.0, resolve_deadlocks=True)
+        svc = OrderService(fac, coord, clock=live_sim.clock, sim_controller=live_sim)
+        live_sim.attach_service(svc)
+        for idx, (p, d) in enumerate(
+            [("pick_1", "drop_1"), ("pick_2", "drop_2"), ("charge_east", "pick_1")]
+        ):
+            svc.submit_order(
+                {
+                    "order_id": f"c3-{idx}",
+                    "task_type": "move_pallet",
+                    "required_capabilities": list(MOVE_CAPABILITIES),
+                    "pickup_node": p,
+                    "dropoff_node": d,
+                },
+                f"c3:k{idx}",
+            )
+        disp = svc.dispatch({})
+        self.assertGreaterEqual(len(disp["started"]), 2)
+        live_sim.step_many(200)
+        self.assertEqual(coord.analytics()["orders"]["completed"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

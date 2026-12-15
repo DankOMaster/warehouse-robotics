@@ -142,6 +142,18 @@ def main(argv: list[str] | None = None) -> int:
         default=1.0,
         help="simulation speed multiplier when --sim is enabled (0.25..10.0, default 1.0)",
     )
+    parser.add_argument(
+        "--robots",
+        type=int,
+        choices=(2, 3),
+        default=None,
+        help="number of robots in the initial fleet (default: 3 when facility has >1 charging stations, else 2)",
+    )
+    parser.add_argument(
+        "--avoid-occupied",
+        action="store_true",
+        help="treat idle robots' current nodes as blocked when routing (auto-enabled for 3-robot fleets)",
+    )
     args = parser.parse_args(argv)
 
     token = args.token
@@ -184,13 +196,38 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"restored coordinator state from {args.state_file}")
     else:
-        coordinator = FleetCoordinator(facility, build_fleet())
+        fleet = build_fleet()
+        num_robots = args.robots
+        if num_robots is None:
+            num_robots = (
+                3 if len(facility.assets_of_type("charging_station")) > 1 else 2
+            )
+        avoid_occupied = args.avoid_occupied or num_robots >= 3
+        if num_robots == 3:
+            from valtoryn_facility.coordinator import RobotState
+
+            start_node = (
+                "charge_east"
+                if "charge_east" in facility.nodes
+                else ("east_c" if "east_c" in facility.nodes else next(iter(facility.nodes)))
+            )
+            fleet["amr_03"] = RobotState(
+                robot_id="amr_03",
+                at_node=start_node,
+                capabilities=dict(fleet["amr_02"].capabilities),
+                battery=0.92,
+            )
+        coordinator = FleetCoordinator(
+            facility, fleet, avoid_occupied_nodes=avoid_occupied
+        )
     sim_controller = None
     if args.sim:
         if not 0.25 <= args.sim_speed <= 10.0:
             print("ERROR: --sim-speed must be between 0.25 and 10.0", file=sys.stderr)
             return 1
-        sim_controller = LiveSimController(coordinator, speed=args.sim_speed)
+        sim_controller = LiveSimController(
+            coordinator, speed=args.sim_speed, resolve_deadlocks=True
+        )
     service = OrderService(
         facility,
         coordinator,

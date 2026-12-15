@@ -34,7 +34,10 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE_SCHEMA = json.loads(
     (ROOT / "schemas" / "vda5050" / "state.schema.json").read_text(encoding="utf-8")
 )
-HAS_PAHO = importlib.util.find_spec("paho.mqtt.client") is not None
+try:
+    HAS_PAHO = importlib.util.find_spec("paho.mqtt.client") is not None
+except ModuleNotFoundError:
+    HAS_PAHO = False
 
 
 def _ia_doc(serial: str, actions: list[dict]) -> dict:

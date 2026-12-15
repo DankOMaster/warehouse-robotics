@@ -21,6 +21,7 @@ Contract (all under ``/api/v1``):
 ``GET  /facility``            Facility summary (version, frame, counts).
 ``GET  /facility/map``        Full facility graph (nodes, edges, zones, assets).
 ``GET  /dashboard/state``     Combined live dashboard view (poses, routes, holds).
+``GET  /analytics``           Live fleet KPI and lane/node bottleneck analytics.
 ``GET  /audit``               Recent HTTP request audit entries (operator/admin).
 ``POST /sim/control``         Control optional ``--sim`` runner (operator/admin).
 ``POST /orders``              Submit an order; requires ``Idempotency-Key``.
@@ -474,6 +475,7 @@ class OrderService:
             orders = []
             for order in self.coordinator.orders:
                 snap = self.coordinator.order_snapshot(order, now)
+                snap["priority"] = order.request.priority
                 snap["history"] = list(order.history[-12:])
                 orders.append(snap)
 
@@ -502,8 +504,14 @@ class OrderService:
                     "edges": dict(sorted(self.coordinator.edge_owner.items())),
                 },
                 "holds": holds,
+                "analytics": self.coordinator.analytics(now),
                 "events": list(self.coordinator.events[-200:]),
             }
+
+    def analytics(self) -> dict[str, Any]:
+        """Return live fleet KPIs and lane/node bottleneck metrics."""
+        with self._lock:
+            return self.coordinator.analytics(self.now())
 
     def sim_control(self, body: dict[str, Any]) -> dict[str, Any]:
         """Control an attached background FleetSimulator runner."""
@@ -1007,6 +1015,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("GET", rf"{_PREFIX}/facility$", "get_facility"),
         ("GET", rf"{_PREFIX}/facility/map$", "get_facility_map"),
         ("GET", rf"{_PREFIX}/dashboard/state$", "get_dashboard_state"),
+        ("GET", rf"{_PREFIX}/analytics$", "get_analytics"),
         ("GET", rf"{_PREFIX}/audit$", "get_audit"),
         ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
         ("GET", rf"{_PREFIX}/orders$", "get_orders"),
@@ -1423,6 +1432,11 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.dashboard_state()
+
+    def get_analytics(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.analytics()
 
     def get_audit(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
