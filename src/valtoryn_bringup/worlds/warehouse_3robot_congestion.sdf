@@ -287,8 +287,11 @@
     </model>
 
     <!-- Dynamic Obstacles -->
+    <!-- Parked on open floor east of the x=6.0 east lane. It must not sit on a
+         facility node: a robot sent to east_c wedged against it and the nearby
+         rack end, and every later order stalled behind that hold. -->
     <model name="moving_obstacle">
-      <pose>6.0 0.0 0.5 0 0 0</pose>
+      <pose>7.8 0.0 0.5 0 0 0</pose>
       <link name="box_link">
         <inertial>
           <mass>5.0</mass>

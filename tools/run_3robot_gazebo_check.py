@@ -117,7 +117,11 @@ def wait_three_ready(setup: Path, timeout: float = 240.0) -> tuple[bool, str]:
 
 
 def nudge_dynamic_obstacle(setup: Path) -> None:
-    """Nudge the Gazebo dynamic obstacle into the east-central mouth, then stop it."""
+    """Nudge the Gazebo dynamic obstacle sideways on the open east floor, then stop it.
+
+    It is parked beside, not on, the east lane (x=6.0), so Nav2 sees a live obstacle
+    near the route without the robot being driven into it.
+    """
     move_cmd = (
         "ros2 topic pub --times 4 /model/moving_obstacle/cmd_vel "
         "geometry_msgs/msg/Twist "
