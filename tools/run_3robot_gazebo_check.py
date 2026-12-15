@@ -289,7 +289,7 @@ def run_three_robot_bridge_orders(
         orders = [
             ("gz3-order-1", "wms:gz3:1", "pick_1", "drop_2", 5),
             ("gz3-order-2", "wms:gz3:2", "pick_2", "drop_1", 3),
-            ("gz3-order-3", "wms:gz3:3", "aisle_s_mid", "charge_east", 1),
+            ("gz3-order-3", "wms:gz3:3", "aisle_s_mid", "charge_west", 1),
         ]
         for idx, (order_id, key, pickup, dropoff, prio) in enumerate(orders):
             req = (
@@ -572,8 +572,9 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         sig = getattr(signal, "SIGINT", signal.SIGTERM)
         sim_rc = _stop_process_cleanly(
-            proc, sig=sig, timeout=25.0, label="warehouse_sim launch"
+            proc, sig=sig, timeout=30.0, label="warehouse_sim launch"
         )
+        time.sleep(1.0)
         stray = []
         for pat in ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher", "fleet_ros_bridge"):
             pg = sh(["pgrep", "-f", pat], timeout=5.0)

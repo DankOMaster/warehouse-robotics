@@ -314,6 +314,17 @@ class BridgeSimClockAndSafetyTests(unittest.TestCase):
         self.assertAlmostEqual(b._clock_now(), 102.5)
         self.assertAlmostEqual(b._now(), 2.5)
 
+        # Monotonic timestamps recorded before first /clock must be rebased cleanly
+        b2 = make_bridge()
+        b2._use_sim_time = True
+        b2._sim_clock_s = None
+        b2._sim_t0 = None
+        b2._clock_msgs = 0
+        b2._robots["amr_01"]["tracker"].retry_after = 50000.0
+        b2._clock_cb(types.SimpleNamespace(clock=types.SimpleNamespace(sec=12, nanosec=0)))
+        self.assertEqual(b2._robots["amr_01"]["tracker"].retry_after, 0.0)
+        self.assertTrue(b2._robots["amr_01"]["tracker"].can_send(12.0))
+
         b._update_separation()
         self.assertAlmostEqual(b._min_separation_m, 8.0)
         self.assertFalse(b._collision_detected)

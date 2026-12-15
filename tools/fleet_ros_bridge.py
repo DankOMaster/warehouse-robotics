@@ -72,7 +72,7 @@ import valtoryn_interfaces.msg as iface_msgs  # noqa: E402
 import valtoryn_interfaces.srv as iface_srvs  # noqa: E402
 
 MOVE_CAPABILITIES = ("navigation.autonomous", "traffic.route_following")
-GOAL_TIMEOUT = 120.0  # seconds; corridor legs are ~10-30 s in sim
+GOAL_TIMEOUT = 60.0  # sim/wall seconds; corridor legs are ~10-30 s in sim
 
 
 def _capabilities() -> dict[str, Capability]:
@@ -291,6 +291,15 @@ class FleetBridge(Node):
         sim_s = float(clk.sec) + float(clk.nanosec) * 1e-9
         if getattr(self, "_sim_t0", None) is None:
             self._sim_t0 = sim_s
+            # Never leave pre-/clock monotonic timestamps poisoning sim-time timers.
+            self._last_tick = sim_s
+            for st in getattr(self, "_robots", {}).values():
+                tr = st.get("tracker")
+                if tr is not None:
+                    if tr.retry_after > sim_s + 60.0:
+                        tr.retry_after = 0.0
+                    if tr.current is not None and tr.current.started_at > sim_s + 60.0:
+                        tr.current.started_at = sim_s
         self._sim_clock_s = sim_s
         self._clock_msgs = getattr(self, "_clock_msgs", 0) + 1
 
