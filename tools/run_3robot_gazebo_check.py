@@ -275,7 +275,13 @@ def run_three_robot_bridge_orders(
             return False, summary
 
         # Confirm bridge subscribes to /clock and runs with use_sim_time=True
-        bridge_sim_param = bash("ros2 param get /fleet_bridge use_sim_time", setup, 15).stdout
+        bridge_sim_param = bash_retry(
+            "ros2 param get /fleet_bridge use_sim_time",
+            setup,
+            15,
+            attempts=2,
+            ok=lambda r: "true" in r.stdout.lower(),
+        ).stdout
         print(f"  [clock] /fleet_bridge {bridge_sim_param.strip()}")
 
         nudge_dynamic_obstacle(setup)
@@ -505,9 +511,9 @@ def main(argv: list[str] | None = None) -> int:
         scan1 = bash_retry("timeout 10 ros2 topic echo --once /scan --field ranges", setup, 20)
         scan2 = bash_retry("timeout 10 ros2 topic echo --once /amr02/scan --field ranges", setup, 20)
         scan3 = bash_retry("timeout 10 ros2 topic echo --once /amr03/scan --field ranges", setup, 20)
-        cm1 = bash_retry("timeout 10 ros2 topic echo --once /local_costmap/costmap_raw --field info", setup, 20)
-        cm2 = bash_retry("timeout 10 ros2 topic echo --once /amr02/local_costmap/costmap_raw --field info", setup, 20)
-        cm3 = bash_retry("timeout 10 ros2 topic echo --once /amr03/local_costmap/costmap_raw --field info", setup, 20)
+        cm1 = bash_retry("timeout 10 ros2 topic echo --once /local_costmap/costmap_raw --field metadata", setup, 20)
+        cm2 = bash_retry("timeout 10 ros2 topic echo --once /amr02/local_costmap/costmap_raw --field metadata", setup, 20)
+        cm3 = bash_retry("timeout 10 ros2 topic echo --once /amr03/local_costmap/costmap_raw --field metadata", setup, 20)
         tf2 = bash_retry(
             "timeout 10 ros2 run tf2_ros tf2_echo amr02_odom amr02_base_link",
             setup,
@@ -532,7 +538,14 @@ def main(argv: list[str] | None = None) -> int:
             "/amr03/amcl",
         )
         sim_time_ok = all(
-            "true" in bash(f"ros2 param get {node} use_sim_time", setup, 10).stdout.lower()
+            "true"
+            in bash_retry(
+                f"ros2 param get {node} use_sim_time",
+                setup,
+                10,
+                attempts=2,
+                ok=lambda r: "true" in r.stdout.lower(),
+            ).stdout.lower()
             for node in sim_time_nodes
         )
         checks = {

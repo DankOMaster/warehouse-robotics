@@ -470,16 +470,66 @@ class DashboardApiTests(unittest.TestCase):
         finally:
             reloaded.close()
 
+    def test_telemetry_history_and_csv_export_endpoints(self) -> None:
+        status, body = self.request(
+            "POST",
+            "/orders",
+            {
+                "order_id": "tel-ord-1",
+                "task_type": "move_pallet",
+                "required_capabilities": list(MOVE_CAPABILITIES),
+                "pickup_node": "pick_1",
+                "dropoff_node": "drop_1",
+                "priority": 3,
+            },
+            token=WMS_CRED.token,
+            headers={"Idempotency-Key": "tel:1"},
+        )
+        self.assertEqual(status, 201, body)
+        self.request("POST", "/dispatch", {}, token=WMS_CRED.token)
+        self.sim.step_many(100)
+
+        status, hist = self.request(
+            "GET", "/telemetry/history?limit=500", token=OP_CRED.token
+        )
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(hist["count"], 5)
+        self.assertIn("deadlock_events", hist)
+        sample_robot = hist["frames"][0]["robots"][0]
+        self.assertIn("x", sample_robot["pose"])
+        self.assertIn("y", sample_robot["pose"])
+        self.assertIn("yaw", sample_robot["pose"])
+        self.assertIn("battery", sample_robot)
+        self.assertIn(sample_robot["status"], {"ACTIVE", "IDLE", "CHARGING", "YIELDING"})
+
+        req_csv = urllib.request.Request(
+            f"{self.base}/telemetry/export?format=csv",
+            headers={"Authorization": f"Bearer {WMS_CRED.token}"},
+        )
+        with urllib.request.urlopen(req_csv, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+            csv_text = resp.read().decode("utf-8")
+        lines = [ln for ln in csv_text.splitlines() if ln.strip()]
+        self.assertTrue(lines[0].startswith("record_type,timestamp_s,wall_time,id"))
+        self.assertTrue(any(ln.startswith("ORDER,") for ln in lines[1:]))
+
     def test_wms_html_contains_shift_replay_and_export_controls(self) -> None:
         status_wms, wms_html = self.request("GET", self.origin + "/wms", full_url=True)
         self.assertEqual(status_wms, 200)
         for marker in (
+            'id="mode-live-btn"',
+            'id="mode-replay-btn"',
             'id="replay-slider"',
             'id="replay-live-btn"',
             'id="export-csv-btn"',
             'id="export-json-btn"',
-            "/history/frames",
-            "/history/export",
+            'data-speed="1"',
+            'data-speed="2"',
+            'data-speed="5"',
+            "Export Shift CSV",
+            "/telemetry/history",
+            "/telemetry/export",
         ):
             self.assertIn(marker, wms_html)
 

@@ -199,9 +199,27 @@
       color: var(--text);
       cursor: pointer;
     }
-    .ev-pill.cat-deadlock_yield { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+    .ev-pill.cat-deadlock_yield, .ev-pill.cat-wait_for_cycle { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
     .ev-pill.cat-reservation_wait { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
     .ev-pill.cat-order_completion { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
+    .mode-switch, .speed-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface-3);
+    }
+    .mode-switch .btn, .speed-group .btn {
+      border: none;
+      border-radius: 0;
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+    .mode-switch .btn.active, .speed-group .btn.active {
+      background: var(--accent);
+      color: #062134;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -220,6 +238,10 @@
       <input id="bearer-token-input" type="password" class="mono" placeholder="wms / operator / admin token" style="width:190px;" />
       <button type="button" class="btn btn-primary" id="apply-token-btn">Apply Token</button>
       <span class="badge mono" id="scope-badge">role: checking</span>
+      <div class="mode-switch" role="group" aria-label="Dashboard mode">
+        <button type="button" class="btn active" id="mode-live-btn">Live (1000ms)</button>
+        <button type="button" class="btn" id="mode-replay-btn">Shift Replay</button>
+      </div>
       <span class="badge badge-ok mono" id="poll-badge">1000ms LIVE</span>
     </div>
   </header>
@@ -250,8 +272,14 @@
           <div class="replay-row">
             <strong style="font-size:12px;">Shift Replay Timeline</strong>
             <span class="badge mono" id="replay-mode-badge">LIVE</span>
+            <span class="badge mono" id="replay-pct-badge">0%</span>
             <span class="muted mono" id="replay-frame-label" style="font-size:11px;">0 frames recorded</span>
-            <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+            <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <div class="speed-group" role="group" aria-label="Replay speed">
+                <button type="button" class="btn active" data-speed="1">1x</button>
+                <button type="button" class="btn" data-speed="2">2x</button>
+                <button type="button" class="btn" data-speed="5">5x</button>
+              </div>
               <button type="button" class="btn btn-xs" id="replay-load-btn">Sync Timeline</button>
               <button type="button" class="btn btn-xs btn-warn" id="replay-play-btn" disabled>Play Replay</button>
               <button type="button" class="btn btn-xs btn-success" id="replay-live-btn" disabled>Return to Live</button>
@@ -332,7 +360,7 @@
           <h2>Real-Time Fleet Utilization &amp; Bottleneck KPIs <span class="muted" style="font-weight:400;">(1000ms poll)</span></h2>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="badge mono" id="sim-time-badge">t=0.0s</span>
-            <button type="button" class="btn btn-xs btn-primary" id="export-csv-btn">Export Shift Report (CSV)</button>
+            <button type="button" class="btn btn-xs btn-primary" id="export-csv-btn">Export Shift CSV</button>
             <button type="button" class="btn btn-xs" id="export-json-btn">Export JSON</button>
           </div>
         </div>
@@ -377,6 +405,7 @@
         replayFrames: [],
         replayEvents: [],
         replayIndex: 0,
+        replaySpeed: 1,
         replayTimer: null,
       };
 
@@ -599,8 +628,12 @@
         if (robots.some((r) => r.robot_id === prevT)) targetSel.value = prevT;
 
         $("robot-cards").innerHTML = robots.map((r) => {
-          const st = r.hold ? "HELD" : r.paused ? "PAUSED" : r.charging ? "CHARGING" : r.available ? "IDLE" : "EXECUTING";
-          const cls = r.hold ? "badge-err" : (r.paused || r.charging) ? "badge-warn" : "badge-ok";
+          const st = r.hold
+            ? "HELD"
+            : r.paused
+              ? "PAUSED"
+              : r.status || (r.charging ? "CHARGING" : r.available ? "IDLE" : "ACTIVE");
+          const cls = r.hold ? "badge-err" : (r.paused || r.charging || st === "YIELDING") ? "badge-warn" : "badge-ok";
           return `
             <div class="robot-card mono">
               <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -701,6 +734,16 @@
         $("replay-play-btn").disabled = n <= 1;
         $("replay-live-btn").disabled = !state.replayMode;
         $("replay-play-btn").textContent = state.replayTimer ? "Pause Replay" : "Play Replay";
+        $("mode-live-btn").classList.toggle("active", !state.replayMode);
+        $("mode-replay-btn").classList.toggle("active", state.replayMode);
+        document.querySelectorAll("[data-speed]").forEach((btn) => {
+          btn.classList.toggle("active", Number(btn.dataset.speed) === state.replaySpeed);
+        });
+
+        const pct = n > 1 && state.replayMode
+          ? Math.round((state.replayIndex / (n - 1)) * 100)
+          : (state.replayMode ? 100 : 100);
+        $("replay-pct-badge").textContent = `${n ? pct : 0}%`;
 
         if (state.replayMode && n > 0) {
           const frame = state.replayFrames[Math.min(state.replayIndex, n - 1)];
@@ -757,7 +800,7 @@
       }
 
       async function syncTimeline() {
-        const res = await api("/history/frames?limit=500");
+        const res = await api("/telemetry/history?limit=500");
         if (!res.ok) return;
         state.replayFrames = res.data.frames || [];
         state.replayEvents = res.data.events || [];
@@ -767,7 +810,7 @@
       async function downloadExport(fmt) {
         const headers = {};
         if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-        const url = `${state.apiBase.replace(/\/+$/, "")}/api/v1/history/export?format=${encodeURIComponent(fmt)}`;
+        const url = `${state.apiBase.replace(/\/+$/, "")}/api/v1/telemetry/export?format=${encodeURIComponent(fmt)}`;
         const resp = await fetch(url, { headers });
         if (!resp.ok) {
           showBanner("wms-feedback", false, `Export failed (${resp.status})`);
@@ -910,6 +953,42 @@
         const cur = state.replayMode ? state.replayIndex : 0;
         applyReplayFrame(cur + 1);
       });
+      function startReplayLoop() {
+        stopReplayTimer();
+        const intervalMs = Math.max(80, Math.round(600 / state.replaySpeed));
+        state.replayTimer = setInterval(() => {
+          if (state.replayIndex >= state.replayFrames.length - 1) {
+            stopReplayTimer();
+            renderReplayUi();
+            return;
+          }
+          applyReplayFrame(state.replayIndex + 1);
+        }, intervalMs);
+      }
+
+      $("mode-live-btn").addEventListener("click", async () => {
+        stopReplayTimer();
+        state.replayMode = false;
+        await poll();
+      });
+      $("mode-replay-btn").addEventListener("click", async () => {
+        stopReplayTimer();
+        await syncTimeline();
+        if (state.replayFrames.length) {
+          applyReplayFrame(0);
+        } else {
+          state.replayMode = true;
+          renderReplayUi();
+        }
+      });
+      document.querySelectorAll("[data-speed]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.replaySpeed = Number(btn.dataset.speed) || 1;
+          if (state.replayTimer) startReplayLoop();
+          renderReplayUi();
+        });
+      });
+
       $("replay-play-btn").addEventListener("click", () => {
         if (state.replayTimer) {
           stopReplayTimer();
@@ -920,14 +999,7 @@
         let idx = state.replayMode ? state.replayIndex : 0;
         if (idx >= state.replayFrames.length - 1) idx = 0;
         applyReplayFrame(idx);
-        state.replayTimer = setInterval(() => {
-          if (state.replayIndex >= state.replayFrames.length - 1) {
-            stopReplayTimer();
-            renderReplayUi();
-            return;
-          }
-          applyReplayFrame(state.replayIndex + 1);
-        }, 450);
+        startReplayLoop();
         renderReplayUi();
       });
       $("replay-live-btn").addEventListener("click", async () => {

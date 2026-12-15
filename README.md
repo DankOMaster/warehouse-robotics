@@ -51,13 +51,18 @@ This section covers an interactive WMS order builder, live KPI & bottleneck anal
 ### 5. Interactive VDA 5050 v3 / MQTT Telemetry Bridge
 - Added an embedded stdlib MQTT 3.1.1 local broker (`mqtt_broker.py`), VDA 5050 v3 instant action handlers (`startPause`, `stopPause`, `cancelOrder`, `clearInstantActions`, `stateRequest`) in `vda_mqtt.py`, and an interactive bridge runner ([tools/run_vda_bridge.py](tools/run_vda_bridge.py)) verified against loopback TCP `paho-mqtt` tests.
 
+### 6. Historical Shift Replay & CSV/JSON Telemetry Export (`/wms`)
+- Added stdlib SQLite telemetry recording in [telemetry_store.py](src/valtoryn_facility/valtoryn_facility/telemetry_store.py) (`ShiftRecorder`, `--history-db` in [tools/serve_fleet_api.py](tools/serve_fleet_api.py)) capturing per-tick/state-transition poses (`x`, `y`, `yaw`), battery levels, robot states (`ACTIVE`, `IDLE`, `CHARGING`, `YIELDING`), lane/node reservations, and deadlock events (`wait_for_cycle`, `yield_to_siding`).
+- Exposed `GET /api/v1/telemetry/history` (`limit`, `from_t`, `to_t`) and `GET /api/v1/telemetry/export?format=csv|json` (with `/api/v1/history/frames` & `/api/v1/history/export` aliases) plus a Live/Replay mode toggle, `0%–100%` timeline scrubber, `1x` / `2x` / `5x` playback speed controls, clickable event pills, and one-click **Export Shift CSV** / JSON buttons on [tools/wms_dashboard.html](tools/wms_dashboard.html).
+
 ## Verification
 
-The latest verified CI run on the default branch (12 December 2026, commit `0385c48`) is [run 48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658). All three jobs passed:
+The latest fully passing 4-job CI run verified on `main` (15 December 2026, commit `e86d5df`) is [run 49564858903](https://github.com/panditbhavik15/warehouse-robotics/actions/runs/49564858903). All four jobs passed:
 
-1. `ruff` lint, static checks, configuration/interface validation, offline unit tests, fleet software simulation, the single-lane stall scenario (unit level, mocked Nav2) and API smoke tests.
-2. ROS 2 Jazzy workspace build, integration spike, package tests for the drive and safety packages, and the safety-gate consumer check (synthetic status).
-3. Gazebo Harmonic/Nav2 scenario verification (including one run with the simulated-status safety gate on) and a two-robot fleet bring-up check.
+1. **`static-and-unit-checks`**: `ruff` lint, documentation/config/threshold/interface/facility checks, fleet coordination simulation, API & WMS dashboard unit tests, packaging checks, single-lane stall scenario, and CiA 402 bench self-test.
+2. **`ros-jazzy-build-and-test`**: ROS 2 Jazzy workspace build, integration spike, `colcon test` package suites, and safety-gate consumer check.
+3. **`gazebo-harmonic-nav2-simulation`**: Gazebo Harmonic/Nav2 scenario verification (including safety-gate simulated-status run) and two-robot fleet bring-up check.
+4. **`gazebo-3robot-stress-simulation`**: Live headless Gazebo Harmonic + 3× namespaced Nav2 (`amr_01`, `amr02`, `amr03`) congestion check via [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), verifying 3× Nav2 active lifecycle bring-up, 3× LiDAR scans, disjoint TF chains, 3 completed cross-aisle orders, and VDA 5050 v3 telemetry. Subsequent hardening commits (`dda29ef` onward) add continuous base-link collision-separation assertions (`>= 0.55` m), active `local_costmap` + `use_sim_time`/`/clock` checks, staggered `yield_to_siding` assertions, and exit-code `0` teardown checks (verified offline in `tests/test_deadlock_stress.py` and `tests/test_fleet_bridge_callbacks.py`).
 
 CI results apply to the tested software revision and environment. They are not evidence of physical robot performance or safety.
 

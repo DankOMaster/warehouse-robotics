@@ -455,9 +455,22 @@ class OrderService:
                 robot = self.coordinator.robots[robot_id]
                 view = self._robot_view(robot)
                 pose, edge_progress = self._robot_pose_view(robot)
+                yaw = float(pose.get("theta", 0.0))
+                pose = {**pose, "yaw": round(yaw, 4)}
                 active = self.coordinator.active_order(robot_id)
                 charge = self.coordinator.charge_tasks.get(robot_id)
+                yielding_to = self.coordinator.yield_tasks.get(robot_id)
+                if yielding_to is not None:
+                    robot_status = "YIELDING"
+                elif charge is not None:
+                    robot_status = "CHARGING"
+                elif not robot.available or active is not None:
+                    robot_status = "ACTIVE"
+                else:
+                    robot_status = "IDLE"
                 view["pose"] = pose
+                view["status"] = robot_status
+                view["yield_target"] = yielding_to
                 view["edge_progress"] = round(edge_progress, 4)
                 view["route_nodes"] = list(self.coordinator.routes.get(robot_id, ()))
                 view["route_edges"] = list(self.coordinator.route_edges.get(robot_id, ()))
@@ -1083,6 +1096,8 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("GET", rf"{_PREFIX}/facility/map$", "get_facility_map"),
         ("GET", rf"{_PREFIX}/dashboard/state$", "get_dashboard_state"),
         ("GET", rf"{_PREFIX}/analytics$", "get_analytics"),
+        ("GET", rf"{_PREFIX}/telemetry/history$", "get_history_frames"),
+        ("GET", rf"{_PREFIX}/telemetry/export$", "get_history_export"),
         ("GET", rf"{_PREFIX}/history/frames$", "get_history_frames"),
         ("GET", rf"{_PREFIX}/history/export$", "get_history_export"),
         ("GET", rf"{_PREFIX}/audit$", "get_audit"),
@@ -1531,7 +1546,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
     def get_history_frames(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["400"])[0]
+        raw_limit = query.get("limit", ["500"])[0]
         if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 2000:
             raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 2000")
         from_t = None

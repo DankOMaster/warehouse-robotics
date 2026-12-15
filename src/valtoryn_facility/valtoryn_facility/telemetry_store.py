@@ -21,7 +21,9 @@ from typing import Any
 def classify_event(message: str) -> str:
     """Categorize a coordinator event log line into a shift-replay category."""
     low = message.lower()
-    if "yielding to siding" in low or "cleared aisle by yielding" in low or "deadlock" in low:
+    if "wait_for_cycle" in low:
+        return "wait_for_cycle"
+    if "yielding to siding" in low or "yield_to_siding" in low or "cleared aisle by yielding" in low or "deadlock" in low:
         return "deadlock_yield"
     if "completed" in low or "cancelled" in low or "failed" in low:
         return "order_completion"
@@ -212,7 +214,7 @@ class ShiftRecorder:
                 self._seen_event_count = 0
             for raw_msg in coordinator_events[self._seen_event_count :]:
                 cat = classify_event(raw_msg)
-                if cat in ("deadlock_yield", "order_completion", "fault", "order_lifecycle"):
+                if cat in ("wait_for_cycle", "deadlock_yield", "order_completion", "fault", "order_lifecycle"):
                     parts = raw_msg.split(" ", 2)
                     subj = parts[1] if len(parts) > 1 else "fleet"
                     new_events.append(
@@ -335,12 +337,16 @@ class ShiftRecorder:
             }
             for e in ev_rows
         ]
+        deadlock_events = [
+            e for e in events if e["category"] in ("deadlock_yield", "wait_for_cycle")
+        ]
         return {
             "count": len(frames),
             "t_min": frames[0]["t"] if frames else 0.0,
             "t_max": frames[-1]["t"] if frames else 0.0,
             "frames": frames,
             "events": events,
+            "deadlock_events": deadlock_events,
         }
 
     def export_report(
