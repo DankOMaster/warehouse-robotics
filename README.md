@@ -19,28 +19,36 @@ Valtoryn Warehouse Robotics is an open engineering project for a modular autonom
 
 See the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) for the component-by-component evidence, current limitations, and open work.
 
-## Fork Enhancements
+## Fork Features
 
-This fork builds on the upstream Valtoryn platform with an interactive fleet control UI, live KPI & bottleneck analytics, live MQTT VDA 5050 v3 instant actions, and a 3-robot high-density congestion & deadlock stress suite:
+This fork builds on the upstream Valtoryn platform with an interactive WMS order builder, live KPI & bottleneck analytics, VDA 5050 v3 instant actions over HTTP and MQTT, and a 3-robot high-density congestion & deadlock stress suite:
 
-### 1. Real-Time Fleet Dashboard & Interactive WMS Order Builder
-- Pure stdlib/vanilla HTML-CSS-SVG frontend served directly at `/` by [tools/serve_fleet_api.py](tools/serve_fleet_api.py) (`--sim` enables the live background simulator; `--robots 3` or dual-charger facilities spawn 3 AMRs).
-- **Interactive Multi-Stop Graph Builder & Queue Manager**: Toggle **Pick Stops on Map** to select pickup/intermediate/drop-off nodes directly on the 2D facility graph, preview numbered dashed stop chains live, assign priority levels (`P<n>`), manage the `PENDING` queue, and dispatch chained legs via `POST /api/v1/orders` and `POST /api/v1/dispatch` using scoped bearer tokens (`wms`, `operator`, `admin`).
+### 1. Standalone WMS Order Dispatcher & Live KPI Dashboard (`/wms`)
+- Self-contained frontend at [tools/wms_dashboard.html](tools/wms_dashboard.html) served by [tools/serve_fleet_api.py](tools/serve_fleet_api.py) at `/wms` (alongside the full control room at `/`):
+  - **Order Builder (`wms` scope)**: Pickup/Drop-off/Priority dropdowns populated from `GET /api/v1/facility/map`, auto-generated `crypto.randomUUID()` `Idempotency-Key` headers (with replay testing), and an inline Bearer Token switcher (`wms` / `operator` / `admin`) verified via `GET /api/v1/auth/whoami`.
+  - **Live Utilization & Bottleneck KPIs (1,000 ms poll)**: Tracks Active vs. Idle vs. Charging percentages, end-to-end Average Order Cycle Time, orders/hour throughput, and a 2D Node Congestion Heatmap.
+  - **VDA 5050 Instant Actions (`operator` / `admin`)**: One-click `startPause`, `stopPause`, and `cancelOrder` controls on every robot card.
+
+![WMS Order Dispatcher and Live KPI Dashboard](docs/images/wms-dispatcher-dashboard.png)
+
+### 2. Multi-Stop Graph Control Room & Queue Manager (`/`)
+- Pure stdlib/vanilla HTML-CSS-SVG frontend served directly at `/` (`--sim` enables the live background simulator; `--robots 3` or dual-charger facilities spawn 3 AMRs).
+- **Interactive Multi-Stop Graph Builder & Queue Manager**: Toggle **Pick Stops on Map** to select pickup/intermediate/drop-off nodes directly on the 2D facility graph, preview numbered dashed stop chains live, assign priority levels (`P<n>`), manage the `PENDING` queue, and dispatch chained legs via `POST /api/v1/orders` and `POST /api/v1/dispatch`.
 
 ![Interactive WMS Order Builder and Live Facility Graph](docs/images/wms-order-builder.png)
 
-### 2. Live Fleet KPI & Bottleneck Analytics Panel
-- New `GET /api/v1/analytics` endpoint and **KPIs & Bottlenecks** dashboard tab streaming real-time order cycle time, queue wait time, per-robot utilization %, battery charge cycles, lane/node reservation durations, and contention wait hotspots with an optional **Bottleneck Heatmap** overlay on the 2D facility map.
+### 3. Live Fleet KPI & Bottleneck Analytics Panel
+- New `GET /api/v1/analytics` endpoint and **KPIs & Bottlenecks** dashboard tab streaming real-time order cycle time, queue wait time, per-robot utilization %, active/idle/charging counts, battery charge cycles, lane/node reservation durations, and contention wait hotspots with an optional **Bottleneck Heatmap** overlay on the 2D facility map.
 
 ![Live Fleet KPI and Bottleneck Analytics Panel](docs/images/kpi-bottleneck-analytics.png)
 
-### 3. 3-Robot High-Density Congestion, Deadlock Resolution & Dual Charging Bays
+### 4. 3-Robot High-Density Congestion, Deadlock Resolution & Dual Charging Bays
 - Added a third namespaced AMR (`amr03` configs in [src/valtoryn_bringup/config/controllers_amr03.yaml](src/valtoryn_bringup/config/controllers_amr03.yaml) and [src/valtoryn_bringup/config/nav2_params_amr03.yaml](src/valtoryn_bringup/config/nav2_params_amr03.yaml)), dynamic bypass obstacles in [worlds/warehouse.sdf](worlds/warehouse.sdf), and a duplicated high-density dual-charger facility/world configuration ([facilities/warehouse_3robot_congestion.yaml](facilities/warehouse_3robot_congestion.yaml), [worlds/warehouse_3robot_congestion.sdf](worlds/warehouse_3robot_congestion.sdf), [src/valtoryn_bringup/launch/congestion_3robot.launch.py](src/valtoryn_bringup/launch/congestion_3robot.launch.py), [src/valtoryn_bringup/launch/deadlock_stress_test.launch.py](src/valtoryn_bringup/launch/deadlock_stress_test.launch.py)).
 - Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py). (*Note: 3-robot Gazebo/Nav2 launch files are validated statically offline; dynamic re-routing and deadlock resolution are exercised in deterministic software simulation.*)
 
 ![3-Robot High-Density Congestion Simulation](docs/images/congestion-3robot-sim.gif)
 
-### 4. Interactive VDA 5050 v3 / MQTT Telemetry Bridge
+### 5. Interactive VDA 5050 v3 / MQTT Telemetry Bridge
 - Added an embedded stdlib MQTT 3.1.1 local broker (`mqtt_broker.py`), VDA 5050 v3 instant action handlers (`startPause`, `stopPause`, `cancelOrder`, `clearInstantActions`, `stateRequest`) in `vda_mqtt.py`, and an interactive bridge runner ([tools/run_vda_bridge.py](tools/run_vda_bridge.py)) verified against loopback TCP `paho-mqtt` tests.
 
 ## Verification

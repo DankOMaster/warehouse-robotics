@@ -215,7 +215,12 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(analytics["orders"]["completed"], 1)
         self.assertGreater(analytics["orders"]["avg_cycle_time_s"], 0.0)
+        self.assertGreater(analytics["orders"]["completed_per_hour"], 0.0)
         self.assertGreater(analytics["fleet"]["utilization_pct"], 0.0)
+        self.assertEqual(analytics["fleet"]["idle_robots"], 2)
+        self.assertEqual(analytics["fleet"]["active_robots"], 0)
+        self.assertIn("charging_robots", analytics["fleet"])
+        self.assertIn("active_pct", analytics["fleet"])
         self.assertTrue(analytics["bottlenecks"]["edges"])
         self.assertTrue(analytics["bottlenecks"]["nodes"])
 
@@ -232,6 +237,14 @@ class DashboardApiTests(unittest.TestCase):
         self.assertIn('id="tab-analytics"', html)
         self.assertIn('id="chart-bottlenecks"', html)
         self.assertIn('id="show-heatmap-toggle"', html)
+
+        status_wms, wms_html = self.request("GET", self.origin + "/wms", full_url=True)
+        self.assertEqual(status_wms, 200)
+        self.assertIn("crypto.randomUUID", wms_html)
+        self.assertIn('id="bearer-token-input"', wms_html)
+        self.assertIn("startPause", wms_html)
+        self.assertIn("stopPause", wms_html)
+        self.assertIn("cancelOrder", wms_html)
 
     def test_multi_stop_wms_dispatch_and_contention_analytics(self) -> None:
         # Submit 2 chained stops with different priorities using the wms bearer token

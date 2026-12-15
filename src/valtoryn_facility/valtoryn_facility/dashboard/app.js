@@ -17,7 +17,7 @@
     orderFilter: "ALL",
     activeTab: "wms",
     activeSubtab: "audit",
-    pollMs: 500,
+    pollMs: 1000,
     pollTimer: null,
     inFlight: false,
     selectedNodeId: null,
@@ -74,7 +74,10 @@
   }
 
   function newIdempotencyKey() {
-    const rand = Math.random().toString(36).slice(2, 7);
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return `wms:${crypto.randomUUID()}`;
+    }
+    const rand = Math.random().toString(36).slice(2, 10);
     return `wms:${Date.now()}:${rand}`;
   }
 
@@ -1036,13 +1039,20 @@
         const atFinalNode =
           r.route_nodes && r.route_nodes.length > 0 && r.route_index >= r.route_nodes.length - 1;
 
+        const instantActionsHtml = `
+          <div class="instant-actions">
+            <button type="button" class="btn btn-xs btn-warn" data-gw="pause" data-robot="${escapeHtml(r.robot_id)}" ${r.paused ? "disabled" : ""} title="VDA 5050 Instant Action: startPause">startPause</button>
+            <button type="button" class="btn btn-xs btn-success" data-gw="resume" data-robot="${escapeHtml(r.robot_id)}" ${!r.paused ? "disabled" : ""} title="VDA 5050 Instant Action: stopPause">stopPause</button>
+            ${r.active_order_id ? `<button type="button" class="btn btn-xs btn-danger" data-order-cancel="${escapeHtml(r.active_order_id)}" title="VDA 5050 Instant Action: cancelOrder">cancelOrder</button>` : ""}
+          </div>
+        `;
+
         const gatewayHtml = state.showGatewayControls
           ? `
             <div class="gateway-actions">
               ${nextNode ? `<button type="button" class="btn btn-xs btn-ghost" data-gw="advance" data-robot="${escapeHtml(r.robot_id)}" data-node="${escapeHtml(nextNode)}">Advance → ${escapeHtml(nextNode)}</button>` : ""}
               ${atFinalNode && r.active_order_id ? `<button type="button" class="btn btn-xs btn-success" data-gw="complete" data-robot="${escapeHtml(r.robot_id)}">Complete Route</button>` : ""}
               <button type="button" class="btn btn-xs ${r.offline ? "btn-success" : "btn-warn"}" data-gw="connectivity" data-robot="${escapeHtml(r.robot_id)}" data-online="${r.offline ? "true" : "false"}">${r.offline ? "Reconnect Online" : "Simulate Comms Loss"}</button>
-              <button type="button" class="btn btn-xs ${r.paused ? "btn-success" : "btn-warn"}" data-gw="${r.paused ? "resume" : "pause"}" data-robot="${escapeHtml(r.robot_id)}">${r.paused ? "Resume (stopPause)" : "Pause (startPause)"}</button>
               <button type="button" class="btn btn-xs btn-ghost" data-gw="telemetry" data-robot="${escapeHtml(r.robot_id)}" data-battery="0.18">Test Low Bat (18%)</button>
               <button type="button" class="btn btn-xs btn-ghost" data-gw="telemetry" data-robot="${escapeHtml(r.robot_id)}" data-battery="0.92">Test Charged (92%)</button>
             </div>
@@ -1071,6 +1081,7 @@
             ${routeHtml}
             ${r.hold ? `<div class="order-detail-box err mono">HOLD: ${escapeHtml(r.hold.reason)} · nodes [${escapeHtml((r.hold.held_nodes || []).join(", "))}]</div>` : ""}
             <div class="cap-list">${capsHtml}</div>
+            ${instantActionsHtml}
             ${gatewayHtml}
           </div>
         `;
@@ -1229,11 +1240,23 @@
     const winEl = $("analytics-window-label");
     if (winEl) winEl.textContent = `window ${Number(analytics.window_s || 0).toFixed(1)}s`;
 
+    const idleCnt = Number(fleet.idle_robots ?? 0);
+    const activeCnt = Number(fleet.executing_robots ?? fleet.active_robots ?? 0);
+    const chargeCnt = Number(fleet.charging_robots ?? 0);
+    const totalRobots = Number(fleet.total_robots || Object.keys(analytics.robots || {}).length || 0);
+    const activePct = Number(fleet.active_pct ?? (totalRobots ? (activeCnt / totalRobots) * 100 : 0));
+    const conflictNode = fleet.top_conflict_node || "—";
+
     kpiGrid.innerHTML = `
       <div class="kpi-tile">
         <span class="kpi-label">Avg Cycle Time</span>
         <span class="kpi-value mono">${Number(ord.avg_cycle_time_s || 0).toFixed(2)}s</span>
         <span class="kpi-sub">max ${Number(ord.max_cycle_time_s || 0).toFixed(1)}s · ${ord.completed || 0} done</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Orders / Hour</span>
+        <span class="kpi-value mono">${Number(ord.completed_per_hour || 0).toFixed(1)}</span>
+        <span class="kpi-sub">${ord.completed || 0} completed in window</span>
       </div>
       <div class="kpi-tile">
         <span class="kpi-label">Avg Queue Wait</span>
@@ -1246,6 +1269,11 @@
         <span class="kpi-sub">${ord.active || 0} active orders</span>
       </div>
       <div class="kpi-tile">
+        <span class="kpi-label">Active / Idle / Charge</span>
+        <span class="kpi-value kpi-node mono">${activeCnt} / ${idleCnt} / ${chargeCnt}</span>
+        <span class="kpi-sub">${activePct.toFixed(0)}% executing (${totalRobots} total)</span>
+      </div>
+      <div class="kpi-tile">
         <span class="kpi-label">Charge Cycles</span>
         <span class="kpi-value mono">${fleet.total_charge_cycles || 0}</span>
         <span class="kpi-sub">across ${Object.keys(analytics.robots || {}).length} robots</span>
@@ -1254,6 +1282,11 @@
         <span class="kpi-label">Contention Wait</span>
         <span class="kpi-value mono">${Number(fleet.total_wait_s || 0).toFixed(1)}s</span>
         <span class="kpi-sub">${fleet.total_contention_events || 0} block events</span>
+      </div>
+      <div class="kpi-tile">
+        <span class="kpi-label">Top Conflict Node</span>
+        <span class="kpi-value kpi-node mono">${escapeHtml(conflictNode)}</span>
+        <span class="kpi-sub">highest node contention</span>
       </div>
       <div class="kpi-tile">
         <span class="kpi-label">Deadlock Cycles</span>

@@ -1988,6 +1988,30 @@ class FleetCoordinator:
             self._edge_wait_count.values()
         )
         total_wait_s = sum(live_node_wait_s.values()) + sum(live_edge_wait_s.values())
+        completed_per_hour = (
+            (len(completed_orders) / (window_s / 3600.0)) if window_s > 0.0 else 0.0
+        )
+        active_robots = sum(
+            1
+            for rid in self.robots
+            if rid in self._active or rid in self.charge_tasks or rid in self.yield_tasks
+        )
+        executing_robots = len(self._active)
+        charging_robots = len(self.charge_tasks)
+        idle_robots = sum(
+            1
+            for rid, robot in self.robots.items()
+            if robot.available and rid not in self.offline and rid not in self.holds
+        )
+        total_robots = len(self.robots)
+        active_pct = (executing_robots / total_robots * 100.0) if total_robots else 0.0
+        idle_pct = (idle_robots / total_robots * 100.0) if total_robots else 0.0
+        charging_pct = (charging_robots / total_robots * 100.0) if total_robots else 0.0
+        top_conflict_node = (
+            node_rows[0]["node_id"]
+            if node_rows and (node_rows[0]["wait_events"] > 0 or node_rows[0]["wait_time_s"] > 0)
+            else (node_rows[0]["node_id"] if node_rows and node_rows[0]["reserved_count"] > 0 else None)
+        )
 
         return {
             "now": round(cur_now, 3),
@@ -1997,6 +2021,7 @@ class FleetCoordinator:
                 "pending": counts[OrderState.PENDING.value],
                 "active": counts[OrderState.IN_PROGRESS.value],
                 "completed": len(completed_orders),
+                "completed_per_hour": round(completed_per_hour, 2),
                 "failed": counts[OrderState.FAILED.value],
                 "cancelled": counts[OrderState.CANCELLED.value],
                 "rejected": counts[OrderState.REJECTED.value],
@@ -2011,9 +2036,18 @@ class FleetCoordinator:
                 "utilization_pct": round(
                     sum(util_values) / len(util_values) if util_values else 0.0, 2
                 ),
+                "idle_robots": idle_robots,
+                "active_robots": active_robots,
+                "executing_robots": executing_robots,
+                "charging_robots": charging_robots,
+                "total_robots": total_robots,
+                "active_pct": round(active_pct, 1),
+                "idle_pct": round(idle_pct, 1),
+                "charging_pct": round(charging_pct, 1),
                 "total_charge_cycles": sum(self._charge_cycles.values()),
                 "total_contention_events": total_contention,
                 "total_wait_s": round(total_wait_s, 3),
+                "top_conflict_node": top_conflict_node,
                 "active_deadlocks": len(deadlocks),
                 "wait_for_cycles": sum(
                     1 for f in deadlocks if f.get("kind") == "wait_for_cycle"

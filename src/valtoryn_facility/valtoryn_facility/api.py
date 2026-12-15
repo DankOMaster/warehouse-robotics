@@ -102,6 +102,7 @@ API_PREFIX = "/api/v1"
 API_VERSION = "v1"
 MAX_BODY_BYTES = 1 << 20
 DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
+WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashboard.html"
 DASHBOARD_ASSETS: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard": ("index.html", "text/html; charset=utf-8"),
@@ -1279,6 +1280,20 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             )
             return
         raw_path = urlparse(self.path).path
+        if method == "GET" and raw_path in ("/wms", "/wms_dashboard.html"):
+            if WMS_DASHBOARD_FILE.is_file():
+                data = WMS_DASHBOARD_FILE.read_bytes()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
         if method == "GET" and raw_path in DASHBOARD_ASSETS:
             asset_name, content_type = DASHBOARD_ASSETS[raw_path]
             if self._send_static(asset_name, content_type):

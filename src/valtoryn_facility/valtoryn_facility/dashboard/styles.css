@@ -1368,6 +1368,20 @@ select:focus {
   color: var(--text);
 }
 
+.kpi-value.kpi-node {
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.instant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.14);
+}
+
 .kpi-sub {
   font-size: 10px;
   color: var(--text-muted);
