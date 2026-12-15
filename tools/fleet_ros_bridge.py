@@ -32,6 +32,7 @@ import argparse
 import hmac
 import json
 import math
+import signal
 import sys
 import time
 from datetime import datetime, timezone
@@ -40,7 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 import rclpy  # noqa: E402
-from geometry_msgs.msg import Point32, PoseStamped  # noqa: E402
+from geometry_msgs.msg import Point32, PoseStamped, PoseWithCovarianceStamped  # noqa: E402
 from nav2_msgs.action import NavigateToPose  # noqa: E402
 from nav_msgs.msg import Odometry  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
@@ -48,6 +49,16 @@ from rclpy.executors import ExternalShutdownException  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
 from std_msgs.msg import String  # noqa: E402
+
+try:  # noqa: SIM105
+    from rclpy.parameter import Parameter  # noqa: E402
+except ImportError:  # offline stubbed tests without rclpy.parameter
+    Parameter = None  # type: ignore[assignment]
+
+try:
+    from rosgraph_msgs.msg import Clock  # noqa: E402
+except ImportError:  # offline stubbed tests without rosgraph_msgs
+    Clock = None  # type: ignore[assignment]
 
 from valtoryn_facility.auth_token import TokenError, resolve_token  # noqa: E402
 from valtoryn_facility.coordinator import FleetCoordinator, OrderState  # noqa: E402
@@ -128,9 +139,26 @@ class FleetBridge(Node):
         facility_path: str,
         robots: list[tuple[str, str, str]],
         state_out: str | None = None,
+        metrics_out: str | None = None,
+        use_sim_time: bool = True,
+        min_separation_threshold: float = 0.55,
     ) -> None:
-        super().__init__("fleet_bridge")
+        self._use_sim_time = bool(use_sim_time)
+        if Parameter is not None:
+            try:
+                super().__init__(
+                    "fleet_bridge",
+                    parameter_overrides=[
+                        Parameter("use_sim_time", Parameter.Type.BOOL, self._use_sim_time)
+                    ],
+                )
+            except TypeError:
+                super().__init__("fleet_bridge")
+        else:
+            super().__init__("fleet_bridge")
         self._state_out = Path(state_out) if state_out else None
+        self._metrics_out = Path(metrics_out) if metrics_out else None
+        self._min_separation_threshold = float(min_separation_threshold)
         self.facility = load_facility(facility_path)
         caps = _capabilities()
         self.coordinator = FleetCoordinator(
@@ -165,8 +193,32 @@ class FleetBridge(Node):
         }
         self._t0 = time.monotonic()
         self._last_tick = self._t0
+        self._sim_clock_s: float | None = None
+        self._sim_t0: float | None = None
+        self._clock_msgs = 0
         self._stalls = StallDetector()
         self._state_headers: dict[str, int] = {}
+        self._deadlock_actions: list[dict] = []
+        self._spawn_pose: dict[str, tuple[float, float, float]] = {}
+        self._map_pose: dict[str, tuple[float, float, float]] = {}
+        for rid, at_node, _ns in robots:
+            if at_node in self.facility.nodes:
+                np = self.facility.nodes[at_node].pose
+                self._spawn_pose[rid] = (np.x, np.y, np.theta)
+                self._map_pose[rid] = (np.x, np.y, np.theta)
+        self._amcl_pose: dict[str, tuple[float, float, float]] = {}
+        self._min_separation_m: float | None = None
+        self._min_separation_pair: tuple[str, str] | None = None
+        self._separation_samples = 0
+        self._collision_detected = False
+
+        if Clock is not None:
+            self.create_subscription(
+                Clock,
+                "/clock",
+                self._clock_cb,
+                QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
+            )
 
         latched = QoSProfile(
             depth=1,
@@ -179,14 +231,16 @@ class FleetBridge(Node):
         self.create_timer(1.0, self._publish_map)
         self._publish_map()
 
-        # Telemetry: odom -> battery drain; vehicleState JSON -> /fleet/<id>/state
+        # Telemetry: odom -> battery drain; amcl/odom -> map pose separation;
+        # vehicleState JSON -> /fleet/<id>/state
         self._odom_prev: dict[str, tuple[float, float] | None] = {
             rid: None for rid, _at, _ns in robots
         }
         self._odom_pose: dict[str, tuple[float, float, float]] = {}
         self._state_pubs = {}
         for rid, _at, ns in robots:
-            odom_topic = f"{ns.rstrip('/')}/diff_drive_controller/odom"
+            prefix = ns.rstrip("/")
+            odom_topic = f"{prefix}/diff_drive_controller/odom"
             # BEST_EFFORT subscriber is compatible with both reliable and
             # best-effort odom publishers.
             self.create_subscription(
@@ -194,6 +248,13 @@ class FleetBridge(Node):
                 odom_topic,
                 lambda msg, r=rid: self._odom_cb(r, msg),
                 QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
+            )
+            amcl_topic = f"{prefix}/amcl_pose" if prefix else "/amcl_pose"
+            self.create_subscription(
+                PoseWithCovarianceStamped,
+                amcl_topic,
+                lambda msg, r=rid: self._amcl_cb(r, msg),
+                latched,
             )
             # Latched like the facility map: a late-joining subscriber (e.g.
             # a VDA master or ros2 topic echo) gets the latest state at once.
@@ -223,7 +284,28 @@ class FleetBridge(Node):
         self._map_pub.publish(facility_to_msg(self.facility, stamp))
 
     # ---- order services ----------------------------------------------
+    def _clock_cb(self, msg) -> None:
+        clk = getattr(msg, "clock", None)
+        if clk is None:
+            return
+        sim_s = float(clk.sec) + float(clk.nanosec) * 1e-9
+        if getattr(self, "_sim_t0", None) is None:
+            self._sim_t0 = sim_s
+        self._sim_clock_s = sim_s
+        self._clock_msgs = getattr(self, "_clock_msgs", 0) + 1
+
+    def _clock_now(self) -> float:
+        if getattr(self, "_use_sim_time", False) and getattr(self, "_sim_clock_s", None) is not None:
+            return float(self._sim_clock_s)
+        return time.monotonic()
+
     def _now(self) -> float:
+        if (
+            getattr(self, "_use_sim_time", False)
+            and getattr(self, "_sim_clock_s", None) is not None
+            and getattr(self, "_sim_t0", None) is not None
+        ):
+            return max(0.0, float(self._sim_clock_s) - float(self._sim_t0))
         return time.monotonic() - self._t0
 
     def _check_auth(self, request) -> bool:
@@ -294,6 +376,42 @@ class FleetBridge(Node):
             1.0 - 2.0 * (q.y * q.y + q.z * q.z),
         )
         self._odom_pose[robot_id] = (p.x, p.y, yaw)
+        if hasattr(self, "_amcl_pose") and robot_id not in self._amcl_pose:
+            spawn = getattr(self, "_spawn_pose", {}).get(robot_id)
+            if spawn is not None:
+                sx, sy, stheta = spawn
+                gx = sx + p.x * math.cos(stheta) - p.y * math.sin(stheta)
+                gy = sy + p.x * math.sin(stheta) + p.y * math.cos(stheta)
+                self._map_pose[robot_id] = (gx, gy, stheta + yaw)
+        self._update_separation()
+
+    def _amcl_cb(self, robot_id: str, msg) -> None:
+        p = msg.pose.pose.position
+        q = msg.pose.pose.orientation
+        yaw = math.atan2(
+            2.0 * (q.w * q.z + q.x * q.y),
+            1.0 - 2.0 * (q.y * q.y + q.z * q.z),
+        )
+        self._amcl_pose[robot_id] = (p.x, p.y, yaw)
+        self._map_pose[robot_id] = (p.x, p.y, yaw)
+        self._update_separation()
+
+    def _update_separation(self) -> None:
+        poses = getattr(self, "_map_pose", {})
+        if len(poses) < 2:
+            return
+        ids = sorted(poses)
+        for i, a in enumerate(ids):
+            xa, ya, _ = poses[a]
+            for b in ids[i + 1 :]:
+                xb, yb, _ = poses[b]
+                dist = math.hypot(xa - xb, ya - yb)
+                self._separation_samples += 1
+                if self._min_separation_m is None or dist < self._min_separation_m:
+                    self._min_separation_m = round(dist, 4)
+                    self._min_separation_pair = (a, b)
+                if dist < self._min_separation_threshold:
+                    self._collision_detected = True
 
     def _next_state_header(self, robot_id: str) -> int:
         """headerId increases by one per vehicleState message per robot."""
@@ -374,15 +492,52 @@ class FleetBridge(Node):
                 tmp.replace(self._state_out)
             except OSError as exc:
                 self.get_logger().warn(f"state dump failed: {exc}")
+        metrics_out = getattr(self, "_metrics_out", None)
+        if metrics_out is not None:
+            try:
+                metrics_out.parent.mkdir(parents=True, exist_ok=True)
+                actions = list(getattr(self, "_deadlock_actions", ()))
+                yield_count = sum(
+                    1
+                    for a in actions
+                    if a.get("action") in ("yield_to_siding", "break_cycle_yield")
+                )
+                payload = {
+                    "use_sim_time": bool(getattr(self, "_use_sim_time", False)),
+                    "clock_msgs": int(getattr(self, "_clock_msgs", 0)),
+                    "sim_time_s": round(self._now(), 3),
+                    "min_separation_m": getattr(self, "_min_separation_m", None),
+                    "min_separation_threshold_m": float(
+                        getattr(self, "_min_separation_threshold", 0.55)
+                    ),
+                    "min_separation_pair": list(
+                        getattr(self, "_min_separation_pair", None) or ()
+                    ),
+                    "separation_samples": int(getattr(self, "_separation_samples", 0)),
+                    "collision_detected": bool(
+                        getattr(self, "_collision_detected", False)
+                    ),
+                    "yield_count": yield_count,
+                    "deadlock_actions": actions,
+                    "coordinator_events": list(getattr(self.coordinator, "events", ())),
+                }
+                tmp_m = metrics_out.with_suffix(".tmp")
+                tmp_m.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                tmp_m.replace(metrics_out)
+            except OSError as exc:
+                self.get_logger().warn(f"metrics dump failed: {exc}")
 
     # ---- execution ----------------------------------------------------
     def _tick(self) -> None:
-        now = time.monotonic()
-        dt = now - self._last_tick
+        now = self._clock_now()
+        dt = max(0.0, now - self._last_tick)
         self._last_tick = now
         t = self._now()
         self.coordinator.tick(dt, t=t)
-        self.coordinator.resolve_deadlocks(t=t)
+        for act in self.coordinator.resolve_deadlocks(t=t):
+            self._deadlock_actions.append({"t": round(t, 3), **act})
+            self.get_logger().info(f"deadlock_resolution: {act}")
+        self._update_separation()
         for event in self._stalls.check(self.coordinator, t):
             self.coordinator.record_event(t, f"{event.kind} {event.robot_id}: {event.detail}")
             self.get_logger().warn(f"{event.kind} {event.robot_id}: {event.detail}")
@@ -434,7 +589,7 @@ class FleetBridge(Node):
         if goal is not None and (goal.order_id != order_id or goal.target != expected):
             # The route moved on (or the order changed) under the goal.
             self._cancel_goal(robot_id, "goal no longer matches the route")
-        now = time.monotonic()
+        now = self._clock_now()
         expired = tracker.expire(now)
         if expired is not None:
             if expired.goal.handle is not None:
@@ -478,7 +633,7 @@ class FleetBridge(Node):
     def _goal_done(self, robot_id: str, generation: int, future) -> None:
         """The action server answered the goal request (accepted or not)."""
         tracker: GoalTracker = self._robots[robot_id]["tracker"]
-        now = time.monotonic()
+        now = self._clock_now()
         try:
             handle = future.result()
         except Exception as exc:  # noqa: BLE001
@@ -510,7 +665,7 @@ class FleetBridge(Node):
 
     def _goal_result(self, robot_id: str, generation: int, future) -> None:
         tracker: GoalTracker = self._robots[robot_id]["tracker"]
-        now = time.monotonic()
+        now = self._clock_now()
         try:
             status = future.result().status
         except Exception as exc:  # noqa: BLE001
@@ -587,6 +742,30 @@ def main() -> int:
         help="optional path to mirror latest vehicleState JSON docs to",
     )
     parser.add_argument(
+        "--metrics-out",
+        default=None,
+        help="optional path to mirror separation, /clock, and deadlock metrics JSON to",
+    )
+    parser.add_argument(
+        "--use-sim-time",
+        dest="use_sim_time",
+        action="store_true",
+        default=True,
+        help="synchronize bridge clock to Gazebo /clock (default: true)",
+    )
+    parser.add_argument(
+        "--no-sim-time",
+        dest="use_sim_time",
+        action="store_false",
+        help="use wall monotonic clock instead of /clock",
+    )
+    parser.add_argument(
+        "--min-separation",
+        type=float,
+        default=0.55,
+        help="minimum base-link Euclidean separation safety threshold in meters",
+    )
+    parser.add_argument(
         "--auth-token",
         default=None,
         help="DEPRECATED (visible in the process list): prefer the "
@@ -611,8 +790,24 @@ def main() -> int:
         print(f"WARNING: {warning}", file=sys.stderr)
 
     rclpy.init()
-    node = FleetBridge(args.facility, args.robot, state_out=args.state_out)
+    node = FleetBridge(
+        args.facility,
+        args.robot,
+        state_out=args.state_out,
+        metrics_out=args.metrics_out,
+        use_sim_time=args.use_sim_time,
+        min_separation_threshold=args.min_separation,
+    )
     node._auth_token = auth_token
+
+    def _handle_sigterm(_signum, _frame) -> None:
+        if rclpy.ok():
+            try:
+                rclpy.shutdown()
+            except Exception:
+                pass
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):

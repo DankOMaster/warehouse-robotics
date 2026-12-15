@@ -202,6 +202,82 @@ class BringupAndWorldAssetTests(unittest.TestCase):
             self.assertIn("amr03/scan", urdf3)
             self.assertIn("controllers_amr03.yaml", urdf3)
 
+    def test_all_three_nav2_configs_hardened_for_sim_time_and_cpu_load(self) -> None:
+        from valtoryn_tooling import run_3robot_gazebo_check as check3
+
+        for rel in (
+            "nav2_params.yaml",
+            "nav2_params_amr02.yaml",
+            "nav2_params_amr03.yaml",
+        ):
+            cfg = yaml.safe_load(
+                (ROOT / "src" / "valtoryn_bringup" / "config" / rel).read_text(encoding="utf-8")
+            )
+            for key in (
+                "amcl",
+                "map_server",
+                "controller_server",
+                "planner_server",
+                "behavior_server",
+                "bt_navigator",
+                "waypoint_follower",
+                "velocity_smoother",
+                "collision_monitor",
+                "docking_server",
+                "lifecycle_manager_localization",
+                "lifecycle_manager_navigation",
+            ):
+                self.assertTrue(cfg[key]["ros__parameters"]["use_sim_time"], (rel, key))
+            self.assertEqual(cfg["controller_server"]["ros__parameters"]["controller_frequency"], 10.0)
+            self.assertEqual(cfg["docking_server"]["ros__parameters"]["controller_frequency"], 10.0)
+            self.assertGreaterEqual(cfg["amcl"]["ros__parameters"]["transform_tolerance"], 0.5)
+            self.assertGreaterEqual(
+                cfg["controller_server"]["ros__parameters"]["FollowPath"]["transform_tolerance"],
+                0.5,
+            )
+            self.assertGreaterEqual(cfg["behavior_server"]["ros__parameters"]["transform_tolerance"], 0.5)
+            self.assertGreaterEqual(cfg["collision_monitor"]["ros__parameters"]["transform_tolerance"], 0.5)
+            self.assertTrue(cfg["local_costmap"]["local_costmap"]["ros__parameters"]["use_sim_time"])
+            self.assertGreaterEqual(
+                cfg["local_costmap"]["local_costmap"]["ros__parameters"]["transform_tolerance"],
+                0.5,
+            )
+            self.assertTrue(cfg["global_costmap"]["global_costmap"]["ros__parameters"]["use_sim_time"])
+            self.assertGreaterEqual(
+                cfg["global_costmap"]["global_costmap"]["ros__parameters"]["transform_tolerance"],
+                0.5,
+            )
+
+        gz_sample = """
+pose {
+  name: "warehouse_floor"
+  position { x: 0.0 y: 0.0 z: 0.0 }
+}
+pose {
+  name: "valtoryn_ref_amr"
+  position { x: -4.8 y: 2.9 z: 0.1 }
+}
+pose {
+  name: "valtoryn_ref_amr_02"
+  position { x: -4.8 y: -2.9 z: 0.1 }
+}
+pose {
+  name: "valtoryn_ref_amr_03"
+  position { x: 0.0 y: -2.9 z: 0.1 }
+}
+"""
+        poses = check3.parse_gz_robot_poses(gz_sample)
+        self.assertEqual(set(poses), {"amr_01", "amr_02", "amr_03"})
+        dist, pair = check3.min_pairwise_distance(poses)
+        self.assertGreaterEqual(dist, check3.SAFETY_MIN_SEPARATION_M)
+        self.assertEqual(pair, ("amr_02", "amr_03"))
+
+        colliding_dist, colliding_pair = check3.min_pairwise_distance(
+            {"amr_01": (0.0, 0.0), "amr_02": (0.3, 0.2), "amr_03": (5.0, 0.0)}
+        )
+        self.assertLess(colliding_dist, check3.SAFETY_MIN_SEPARATION_M)
+        self.assertEqual(colliding_pair, ("amr_01", "amr_02"))
+
 
 if __name__ == "__main__":
     unittest.main()

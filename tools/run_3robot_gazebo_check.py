@@ -19,8 +19,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -38,6 +41,86 @@ from valtoryn_tooling.run_multi_robot_check import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
+
+SAFETY_MIN_SEPARATION_M = 0.55
+WORLD_POSE_TOPIC = "/world/warehouse_3robot_congestion/pose/info"
+GZ_ROBOT_MODELS = {
+    "amr_01": "valtoryn_ref_amr",
+    "amr_02": "valtoryn_ref_amr_02",
+    "amr_03": "valtoryn_ref_amr_03",
+}
+
+
+def parse_gz_robot_poses(text: str) -> dict[str, tuple[float, float]]:
+    """Extract (x, y) base-link positions for the 3 AMRs from ``gz topic`` output."""
+    model_to_id = {model: rid for rid, model in GZ_ROBOT_MODELS.items()}
+    poses: dict[str, tuple[float, float]] = {}
+    # Match each pose { ... name: "..." ... position { x: ... y: ... } ... } entry.
+    for block in re.split(r"(?=pose\s*\{)", text):
+        m_name = re.search(r'\bname:\s*"([^"]+)"', block)
+        if not m_name:
+            continue
+        rid = model_to_id.get(m_name.group(1))
+        if rid is None:
+            continue
+        m_pos = re.search(
+            r"position\s*\{[^}]*\bx:\s*([-+0-9.eE]+)[^}]*\by:\s*([-+0-9.eE]+)",
+            block,
+            re.S,
+        )
+        if m_pos:
+            poses[rid] = (float(m_pos.group(1)), float(m_pos.group(2)))
+    return poses
+
+
+def min_pairwise_distance(poses: dict[str, tuple[float, float]]) -> tuple[float | None, tuple[str, str] | None]:
+    """Return the closest 2D Euclidean distance and pair across reported robot poses."""
+    ids = sorted(poses)
+    best_dist: float | None = None
+    best_pair: tuple[str, str] | None = None
+    for i, a in enumerate(ids):
+        xa, ya = poses[a]
+        for b in ids[i + 1 :]:
+            xb, yb = poses[b]
+            d = math.hypot(xa - xb, ya - yb)
+            if best_dist is None or d < best_dist:
+                best_dist = d
+                best_pair = (a, b)
+    return best_dist, best_pair
+
+
+def _stop_process_cleanly(
+    proc: subprocess.Popen,
+    *,
+    sig: int,
+    timeout: float,
+    label: str,
+) -> int | None:
+    """Signal a process cleanly and return its final exit code."""
+    if proc.poll() is not None:
+        return proc.returncode
+    try:
+        proc.send_signal(sig)
+    except OSError:
+        pass
+    try:
+        rc = proc.wait(timeout=timeout)
+        print(f"  [teardown] {label} exited cleanly with code {rc}")
+        return rc
+    except subprocess.TimeoutExpired:
+        print(f"  [teardown] {label} did not exit after {timeout:g}s; terminating...")
+        if hasattr(os, "killpg"):
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                proc.terminate()
+        else:
+            proc.terminate()
+        try:
+            return proc.wait(timeout=8.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            return proc.wait(timeout=5.0)
 
 
 def generate_three_robot_artifacts() -> bool:
@@ -138,21 +221,28 @@ def nudge_dynamic_obstacle(setup: Path) -> None:
 
 
 def run_three_robot_bridge_orders(
-    setup: Path, order_timeout: float = 900.0
+    setup: Path,
+    order_timeout: float = 900.0,
+    min_separation: float = SAFETY_MIN_SEPARATION_M,
 ) -> tuple[bool, dict]:
-    """Run 3 concurrent cross-aisle orders over ROS fleet bridge + validate VDA states."""
+    """Run 3 concurrent cross-aisle orders over ROS fleet bridge + validate VDA/physics."""
     print("[4/5] Starting 3-robot ROS fleet bridge & submitting stress orders...")
     bridge_log = ROOT / "generated" / "fleet_3robot_bridge.log"
     state_file = ROOT / "generated" / "vehicle_states_3robot.json"
+    metrics_file = ROOT / "generated" / "fleet_3robot_metrics.json"
+    metrics_file.unlink(missing_ok=True)
     facility_yaml = ROOT / "facilities" / "warehouse_3robot_congestion.yaml"
     bridge_cmd = (
         f"source {setup} && cd {ROOT} && "
-        "python3 tools/fleet_ros_bridge.py "
+        "exec python3 tools/fleet_ros_bridge.py "
         f"--facility {facility_yaml} "
         "--robot amr_01:pick_1:/ "
         "--robot amr_02:pick_2:/amr02 "
         "--robot amr_03:aisle_s_mid:/amr03 "
-        f"--state-out {state_file}"
+        "--use-sim-time "
+        f"--min-separation {min_separation:g} "
+        f"--state-out {state_file} "
+        f"--metrics-out {metrics_file}"
     )
     with open(bridge_log, "w", encoding="utf-8") as bf:
         bridge = subprocess.Popen(
@@ -161,9 +251,19 @@ def run_three_robot_bridge_orders(
             executable="/bin/bash",
             stdout=bf,
             stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
 
-    summary: dict = {"orders": {}, "telemetry": {}, "bridge_log": str(bridge_log)}
+    summary: dict = {
+        "orders": {},
+        "telemetry": {},
+        "separation": {},
+        "deadlock_recovery": {},
+        "sim_time": {},
+        "teardown": {},
+        "bridge_log": str(bridge_log),
+    }
+    bridge_rc: int | None = None
     try:
         deadline = time.time() + 60.0
         while time.time() < deadline:
@@ -174,6 +274,10 @@ def run_three_robot_bridge_orders(
             print("  [FAIL] 3-robot fleet bridge services never appeared")
             return False, summary
 
+        # Confirm bridge subscribes to /clock and runs with use_sim_time=True
+        bridge_sim_param = bash("ros2 param get /fleet_bridge use_sim_time", setup, 15).stdout
+        print(f"  [clock] /fleet_bridge {bridge_sim_param.strip()}")
+
         nudge_dynamic_obstacle(setup)
 
         orders = [
@@ -181,7 +285,7 @@ def run_three_robot_bridge_orders(
             ("gz3-order-2", "wms:gz3:2", "pick_2", "drop_1", 3),
             ("gz3-order-3", "wms:gz3:3", "aisle_s_mid", "charge_east", 1),
         ]
-        for order_id, key, pickup, dropoff, prio in orders:
+        for idx, (order_id, key, pickup, dropoff, prio) in enumerate(orders):
             req = (
                 "{"
                 f"order_id: '{order_id}', idempotency_key: '{key}', "
@@ -200,11 +304,28 @@ def run_three_robot_bridge_orders(
                 and ("accepted: true" in r.stdout.lower() or "accepted=true" in r.stdout.lower()),
             )
             print(f"  [fleet] submit {order_id}: {(submit.stdout + submit.stderr).strip()[-140:]}")
+            # Allow coordinator tick to issue amr_03 siding yield for gz3-order-2 before order-3 arrives.
+            if idx == 1:
+                time.sleep(2.0)
 
         end = time.time() + order_timeout
         pending = {o[0] for o in orders}
         terminal: dict[str, str] = {}
+        min_gz_sep: float | None = None
+        min_gz_pair: tuple[str, str] | None = None
+        gz_samples = 0
         while pending and time.time() < end:
+            gz_pose_res = sh(
+                f"timeout 5 gz topic -e -n 1 -t {WORLD_POSE_TOPIC}",
+                timeout=8.0,
+            )
+            gz_poses = parse_gz_robot_poses(gz_pose_res.stdout)
+            if len(gz_poses) >= 2:
+                gz_samples += 1
+                d, pair = min_pairwise_distance(gz_poses)
+                if d is not None and (min_gz_sep is None or d < min_gz_sep):
+                    min_gz_sep = round(d, 4)
+                    min_gz_pair = pair
             for order_id in list(pending):
                 out = service_call(
                     setup,
@@ -246,20 +367,81 @@ def run_three_robot_bridge_orders(
             summary["telemetry"][rid] = {"stateOfCharge": soc, "ok": good}
             print(f"  [{'PASS' if good else 'FAIL'}] telemetry {rid}: stateOfCharge={soc}")
 
-        return orders_ok and telemetry_ok, summary
+        metrics: dict = {}
+        try:
+            metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"  [FAIL] cannot read {metrics_file}: {exc}")
+            return False, summary
+
+        bridge_min_sep = metrics.get("min_separation_m")
+        candidates = [d for d in (min_gz_sep, bridge_min_sep) if isinstance(d, (int, float))]
+        overall_min_sep = min(candidates) if candidates else None
+        separation_ok = (
+            overall_min_sep is not None
+            and overall_min_sep >= min_separation
+            and not metrics.get("collision_detected", False)
+            and (gz_samples > 0 or int(metrics.get("separation_samples", 0)) > 0)
+        )
+        summary["separation"] = {
+            "threshold_m": min_separation,
+            "gz_min_m": min_gz_sep,
+            "gz_min_pair": list(min_gz_pair or ()),
+            "gz_samples": gz_samples,
+            "bridge_min_m": bridge_min_sep,
+            "bridge_min_pair": metrics.get("min_separation_pair", []),
+            "overall_min_m": overall_min_sep,
+            "collision_detected": bool(metrics.get("collision_detected", False)),
+            "ok": separation_ok,
+        }
+        print(
+            f"  [{'PASS' if separation_ok else 'FAIL'}] separation: "
+            f"min={overall_min_sep}m (gz={min_gz_sep}m/{gz_samples} samples, "
+            f"bridge={bridge_min_sep}m) >= {min_separation}m"
+        )
+
+        yield_actions = [
+            a
+            for a in metrics.get("deadlock_actions", ())
+            if a.get("action") in ("yield_to_siding", "break_cycle_yield")
+        ]
+        yield_ok = len(yield_actions) >= 1
+        summary["deadlock_recovery"] = {
+            "yield_count": len(yield_actions),
+            "actions": yield_actions,
+            "ok": yield_ok,
+        }
+        print(f"  [{'PASS' if yield_ok else 'FAIL'}] deadlock yield under physics: count={len(yield_actions)}")
+
+        clock_ok = (
+            bool(metrics.get("use_sim_time"))
+            and int(metrics.get("clock_msgs", 0)) > 0
+            and ("true" in bridge_sim_param.lower() or not bridge_sim_param.strip())
+        )
+        summary["sim_time"] = {
+            "use_sim_time": bool(metrics.get("use_sim_time")),
+            "clock_msgs": int(metrics.get("clock_msgs", 0)),
+            "sim_time_s": metrics.get("sim_time_s"),
+            "ok": clock_ok,
+        }
+        print(f"  [{'PASS' if clock_ok else 'FAIL'}] sim /clock sync: clock_msgs={metrics.get('clock_msgs', 0)}")
+
+        return (
+            orders_ok and telemetry_ok and separation_ok and yield_ok and clock_ok,
+            summary,
+        )
     finally:
-        if bridge.poll() is None:
-            bridge.terminate()
-            try:
-                bridge.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                bridge.kill()
+        bridge_rc = _stop_process_cleanly(
+            bridge, sig=signal.SIGTERM, timeout=15.0, label="fleet_ros_bridge"
+        )
+        summary["teardown"]["bridge_exit_code"] = bridge_rc
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--order-timeout", type=int, default=900)
+    parser.add_argument("--min-separation", type=float, default=SAFETY_MIN_SEPARATION_M)
     args = parser.parse_args(argv)
 
     prereqs = {
@@ -289,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     world_path = ROOT / "worlds" / "warehouse_3robot_congestion.sdf"
     launch_cmd = (
         f"source {setup} && "
-        "ros2 launch valtoryn_bringup warehouse_sim.launch.py "
+        "exec ros2 launch valtoryn_bringup warehouse_sim.launch.py "
         f"headless:=True fleet:=True third_robot:=True "
         f"world:={world_path} "
         f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'} "
@@ -305,18 +487,27 @@ def main(argv: list[str] | None = None) -> int:
             executable="/bin/bash",
             stdout=lf,
             stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
 
+    sim_rc: int | None = None
+    all_ok = False
+    summary: dict = {"teardown": {}}
+    checks: dict[str, bool] = {}
     try:
         ok_ready, ready_msg = wait_three_ready(setup, timeout=float(args.timeout))
         print(f"Readiness: {ready_msg}")
         if not ok_ready:
             return EXIT_CHECK_FAILED
 
-        print("[3/5] Verifying 3x LiDAR scans and disjoint TF chains...")
+        print("[3/5] Verifying /clock, use_sim_time, 3x LiDAR/costmaps, and TF chains...")
+        clk = bash_retry("timeout 10 ros2 topic echo --once /clock", setup, 15)
         scan1 = bash_retry("timeout 10 ros2 topic echo --once /scan --field ranges", setup, 20)
         scan2 = bash_retry("timeout 10 ros2 topic echo --once /amr02/scan --field ranges", setup, 20)
         scan3 = bash_retry("timeout 10 ros2 topic echo --once /amr03/scan --field ranges", setup, 20)
+        cm1 = bash_retry("timeout 10 ros2 topic echo --once /local_costmap/costmap_raw --field info", setup, 20)
+        cm2 = bash_retry("timeout 10 ros2 topic echo --once /amr02/local_costmap/costmap_raw --field info", setup, 20)
+        cm3 = bash_retry("timeout 10 ros2 topic echo --once /amr03/local_costmap/costmap_raw --field info", setup, 20)
         tf2 = bash_retry(
             "timeout 10 ros2 run tf2_ros tf2_echo amr02_odom amr02_base_link",
             setup,
@@ -329,10 +520,30 @@ def main(argv: list[str] | None = None) -> int:
             20,
             ok=lambda r: "Translation" in (r.stdout + r.stderr),
         )
+        sim_time_nodes = (
+            "/controller_server",
+            "/amr02/controller_server",
+            "/amr03/controller_server",
+            "/planner_server",
+            "/amr02/planner_server",
+            "/amr03/planner_server",
+            "/amcl",
+            "/amr02/amcl",
+            "/amr03/amcl",
+        )
+        sim_time_ok = all(
+            "true" in bash(f"ros2 param get {node} use_sim_time", setup, 10).stdout.lower()
+            for node in sim_time_nodes
+        )
         checks = {
+            "/clock active": bool(clk.stdout.strip()),
+            "nav2 use_sim_time=true": sim_time_ok,
             "robot1 /scan": bool(scan1.stdout.strip()),
             "robot2 /amr02/scan": bool(scan2.stdout.strip()),
             "robot3 /amr03/scan": bool(scan3.stdout.strip()),
+            "robot1 local_costmap": bool(cm1.stdout.strip()),
+            "robot2 local_costmap": bool(cm2.stdout.strip()),
+            "robot3 local_costmap": bool(cm3.stdout.strip()),
             "amr02 TF chain": "Translation" in (tf2.stdout + tf2.stderr),
             "amr03 TF chain": "Translation" in (tf3.stdout + tf3.stderr),
         }
@@ -340,39 +551,62 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{'PASS' if passed else 'FAIL'}] {name}")
 
         fleet_ok, summary = run_three_robot_bridge_orders(
-            setup, order_timeout=float(args.order_timeout)
+            setup,
+            order_timeout=float(args.order_timeout),
+            min_separation=float(args.min_separation),
         )
-
-        print("[5/5] Writing Gazebo 3-robot report...")
         all_ok = all(checks.values()) and fleet_ok
-        report = {
-            "scenario": "gazebo_3robot_congestion_live",
-            "world": str(world_path.relative_to(ROOT)),
-            "checks": checks,
-            **summary,
-            "passed": all_ok,
-        }
-        report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"Report written to {report_path}")
-        if not all_ok:
-            for label, lpath in (
-                ("bridge", Path(summary.get("bridge_log", ""))),
-                ("sim", sim_log),
-            ):
-                if lpath.is_file():
-                    tail = lpath.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
-                    for line in tail:
-                        print(f"  {label}| {line}")
-        return EXIT_SUCCESS if all_ok else EXIT_CHECK_FAILED
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        for pat in ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher"):
-            subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
+        sig = getattr(signal, "SIGINT", signal.SIGTERM)
+        sim_rc = _stop_process_cleanly(
+            proc, sig=sig, timeout=25.0, label="warehouse_sim launch"
+        )
+        stray = []
+        for pat in ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher", "fleet_ros_bridge"):
+            pg = sh(["pgrep", "-f", pat], timeout=5.0)
+            if pg.returncode == 0 and pg.stdout.strip():
+                stray.append(pat)
+                sh(["pkill", "-TERM", "-f", pat], timeout=5.0)
+        if stray:
+            time.sleep(2.0)
+            for pat in stray:
+                sh(["pkill", "-9", "-f", pat], timeout=5.0)
+
+    bridge_rc = summary.get("teardown", {}).get("bridge_exit_code")
+    clean_teardown = (bridge_rc == 0) and (sim_rc == 0) and not stray
+    summary.setdefault("teardown", {}).update(
+        {
+            "sim_exit_code": sim_rc,
+            "stray_processes": stray,
+            "clean_teardown": clean_teardown,
+        }
+    )
+    print(
+        f"  [{'PASS' if clean_teardown else 'FAIL'}] clean process teardown: "
+        f"bridge_rc={bridge_rc}, sim_rc={sim_rc}, stray={stray}"
+    )
+
+    print("[5/5] Writing Gazebo 3-robot report...")
+    final_ok = all_ok and clean_teardown
+    report = {
+        "scenario": "gazebo_3robot_congestion_live",
+        "world": str(world_path.relative_to(ROOT)),
+        "checks": checks,
+        **summary,
+        "passed": final_ok,
+    }
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"Report written to {report_path}")
+    if not final_ok:
+        for label, lpath in (
+            ("bridge", Path(summary.get("bridge_log", ""))),
+            ("sim", sim_log),
+        ):
+            if lpath.is_file():
+                tail = lpath.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
+                for line in tail:
+                    print(f"  {label}| {line}")
+    return EXIT_SUCCESS if final_ok else EXIT_CHECK_FAILED
 
 
 if __name__ == "__main__":

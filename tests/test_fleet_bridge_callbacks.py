@@ -285,5 +285,68 @@ class VehicleStateTests(unittest.TestCase):
         self.assertTrue(all(e["released"] for e in docs[0]["edgeStates"]))
 
 
+class BridgeSimClockAndSafetyTests(unittest.TestCase):
+    def test_clock_cb_syncs_sim_time_and_tracks_separation_and_yield_metrics(self):
+        import tempfile
+
+        b = make_bridge()
+        b._use_sim_time = True
+        b._sim_clock_s = None
+        b._sim_t0 = None
+        b._clock_msgs = 0
+        b._min_separation_threshold = 0.55
+        b._min_separation_m = None
+        b._min_separation_pair = None
+        b._separation_samples = 0
+        b._collision_detected = False
+        b._deadlock_actions = []
+        b._spawn_pose = {"amr_01": (-7.0, 4.0, 0.0), "amr_02": (-7.0, -4.0, 0.0)}
+        b._map_pose = dict(b._spawn_pose)
+        b._amcl_pose = {}
+        b._odom_prev = {"amr_01": None, "amr_02": None}
+        b._odom_pose = {}
+        b._stalls = bridge.StallDetector()
+        b._last_tick = 100.0
+
+        b._clock_cb(types.SimpleNamespace(clock=types.SimpleNamespace(sec=100, nanosec=0)))
+        b._clock_cb(types.SimpleNamespace(clock=types.SimpleNamespace(sec=102, nanosec=500_000_000)))
+        self.assertEqual(b._clock_msgs, 2)
+        self.assertAlmostEqual(b._clock_now(), 102.5)
+        self.assertAlmostEqual(b._now(), 2.5)
+
+        b._update_separation()
+        self.assertAlmostEqual(b._min_separation_m, 8.0)
+        self.assertFalse(b._collision_detected)
+
+        # Simulate AMCL update showing robots within collision threshold (< 0.55m)
+        pose_msg = types.SimpleNamespace(
+            pose=types.SimpleNamespace(
+                pose=types.SimpleNamespace(
+                    position=types.SimpleNamespace(x=-6.8, y=-4.0),
+                    orientation=types.SimpleNamespace(x=0.0, y=0.0, z=0.0, w=1.0),
+                )
+            )
+        )
+        b._amcl_cb("amr_01", pose_msg)
+        self.assertTrue(b._collision_detected)
+        self.assertLess(b._min_separation_m, 0.55)
+
+        # Verify metrics-out dump captures clock_msgs, separation, and deadlock_actions
+        with tempfile.TemporaryDirectory() as tmp:
+            metrics_path = Path(tmp) / "metrics.json"
+            b._state_pubs = {r: mock.MagicMock() for r in b.coordinator.robots}
+            b._state_out = None
+            b._metrics_out = metrics_path
+            b._state_headers = {}
+            b._deadlock_actions.append({"t": 2.5, "action": "yield_to_siding", "robot_id": "amr_02"})
+            with mock.patch.object(bridge, "String", side_effect=lambda data: data):
+                b._publish_states_inner()
+            metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        self.assertTrue(metrics["use_sim_time"])
+        self.assertEqual(metrics["clock_msgs"], 2)
+        self.assertTrue(metrics["collision_detected"])
+        self.assertEqual(metrics["yield_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
