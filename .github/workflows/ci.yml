@@ -89,8 +89,8 @@ jobs:
       - name: Run C++ static analysis (cppcheck)
         run: >-
           cppcheck --error-exitcode=1 --enable=error --std=c++17
-          -DPLUGINLIB_EXPORT_CLASS(c,b)=
-          -DRCLCPP_SMART_PTR_DEFINITIONS(c)=
+          '-DPLUGINLIB_EXPORT_CLASS(c,b)='
+          '-DRCLCPP_SMART_PTR_DEFINITIONS(c)='
           -I src/valtoryn_diff_drive/include
           -I src/valtoryn_task_bt/include
           src/valtoryn_diff_drive/src src/valtoryn_task_bt/src
