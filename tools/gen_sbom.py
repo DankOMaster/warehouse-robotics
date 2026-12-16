@@ -11,7 +11,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from valtoryn_tooling.audit_deps import _is_license_allowed, _normalize_license
+from valtoryn_tooling.audit_deps import _is_license_allowed, _meta_str, _normalize_license
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,9 +31,9 @@ def build_sbom(dist_dir: Path | None = None, timestamp: str | None = None) -> di
 
     for dist in sorted(
         importlib_metadata.distributions(),
-        key=lambda d: (d.metadata.get("Name") or "").lower(),
+        key=lambda d: _meta_str(d.metadata, "Name").lower(),
     ):
-        name = (dist.metadata.get("Name") or "").strip()
+        name = _meta_str(dist.metadata, "Name")
         if not name or name.lower() in seen:
             continue
         seen.add(name.lower())

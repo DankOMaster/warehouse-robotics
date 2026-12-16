@@ -56,15 +56,19 @@ ALLOWED_COMPOUND_TOKENS = frozenset(
 )
 
 
+def _meta_str(meta: importlib_metadata.PackageMetadata, key: str) -> str:
+    return (meta[key] or "").strip() if key in meta else ""
+
+
 def _normalize_license(dist: importlib_metadata.Distribution) -> str:
     meta = dist.metadata
-    expr = (meta.get("License-Expression") or "").strip()
+    expr = _meta_str(meta, "License-Expression")
     if expr and expr.upper() != "UNKNOWN":
         return expr
     classifiers = [
         c for c in (meta.get_all("Classifier") or []) if c.startswith("License ::")
     ]
-    lic = (meta.get("License") or "").strip()
+    lic = _meta_str(meta, "License")
     if lic and lic.upper() != "UNKNOWN" and "\n" not in lic and len(lic) <= 80:
         return lic
     if classifiers:
@@ -90,9 +94,9 @@ def collect_licenses() -> list[dict[str, str]]:
     seen: set[str] = set()
     for dist in sorted(
         importlib_metadata.distributions(),
-        key=lambda d: (d.metadata.get("Name") or "").lower(),
+        key=lambda d: _meta_str(d.metadata, "Name").lower(),
     ):
-        name = (dist.metadata.get("Name") or "").strip()
+        name = _meta_str(dist.metadata, "Name")
         if not name or name.lower() in seen:
             continue
         seen.add(name.lower())

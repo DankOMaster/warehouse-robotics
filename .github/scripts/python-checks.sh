@@ -63,7 +63,12 @@ unit_tests_with_coverage() {
 
 check "Lint (ruff, pyflakes rules)" ruff check .
 check "Type check (mypy)" \
-  mypy -p valtoryn_facility -p valtoryn_drive -p valtoryn_lifecycle -p valtoryn_safety -p valtoryn_tooling
+  mypy \
+    src/valtoryn_facility/valtoryn_facility \
+    src/valtoryn_drive/valtoryn_drive \
+    src/valtoryn_lifecycle/valtoryn_lifecycle \
+    src/valtoryn_safety/valtoryn_safety \
+    tools
 check "Documentation checks" python tools/check_docs.py
 check "Robot config and manifest checks" python tools/check_config.py
 check "F-dimension threshold registry" python tools/check_thresholds.py

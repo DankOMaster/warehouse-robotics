@@ -9,6 +9,8 @@ import threading
 import time
 from pathlib import Path
 
+from typing import Any
+
 import jsonschema
 
 from valtoryn_facility.api import OrderService
@@ -45,7 +47,7 @@ def run_smoke(host: str, port: int, timeout: float = 10.0) -> int:
 
     received: list[tuple[str, dict]] = []
     lock = threading.Lock()
-    master = make_paho_client(client_id="ci-mosquitto-master")
+    master: Any = make_paho_client(client_id="ci-mosquitto-master")
     master_ready = threading.Event()
 
     def on_connect(client, userdata, flags, rc, props=None):

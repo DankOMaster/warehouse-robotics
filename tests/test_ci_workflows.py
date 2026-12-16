@@ -184,7 +184,7 @@ class ScriptTests(unittest.TestCase):
         text = (SCRIPTS / "python-checks.sh").read_text(encoding="utf-8")
         for needle in (
             "ruff check .",
-            "mypy -p valtoryn_facility",
+            "src/valtoryn_facility/valtoryn_facility",
             "tools/check_docs.py",
             "tools/check_config.py",
             "tools/check_thresholds.py",
