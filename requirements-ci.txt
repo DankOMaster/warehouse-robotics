@@ -4,3 +4,10 @@
 # bump deliberately (Dependabot opens the PRs).
 -r requirements.txt
 ruff==0.16.9
+mypy==2.4.1
+types-PyYAML==6.0.12.20261216
+types-jsonschema==4.26.0.20261006
+coverage==7.18.0
+build==1.6.1
+pip-audit==2.10.1
+setuptools==84.2.1

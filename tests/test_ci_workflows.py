@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Guards for the GitHub Actions setup.
+"""Guards for the GitHub Actions CI/CD and container setup.
 
 The policy these tests protect: ``ci.yml`` gates pull requests and the default
 branch and contains only deterministic checks; live Gazebo/Nav2 simulation is
 timing dependent, so it lives in ``simulation.yml``, which runs on a schedule or
-by hand and can never block a merge.
+by hand and can never block a merge; ``release.yml`` handles tagged CD
+packaging, container publishing, and GitHub Releases.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 SCRIPTS = ROOT / ".github" / "scripts"
+EXPECTED_WORKFLOWS = ["ci.yml", "release.yml", "simulation.yml"]
 
 # Anything that needs a running simulator must not appear in the gating workflow.
 LIVE_SIMULATION_MARKERS = (
@@ -30,7 +32,8 @@ LIVE_SIMULATION_MARKERS = (
     "ros-jazzy-ros-gz",
 )
 
-ACTION_REF = re.compile(r"^[\w.-]+/[\w./-]+@(v\d+(\.\d+){0,2}|[0-9a-f]{40})$")
+ACTION_SHA_REF = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+IMAGE_DIGEST_REF = re.compile(r"^[\w./:-]+@sha256:[0-9a-f]{64}$")
 REPO_PATH = re.compile(r"(?:tools|config|\.github/scripts)/[\w./-]+\.(?:py|sh|yaml)")
 
 
@@ -51,26 +54,41 @@ def every_step(workflow: dict):
 
 class WorkflowFilesTests(unittest.TestCase):
     def test_the_expected_workflows_exist_and_the_old_one_is_gone(self):
-        self.assertEqual(sorted(p.name for p in WORKFLOWS.glob("*.yml")), ["ci.yml", "simulation.yml"])
+        self.assertEqual(
+            sorted(p.name for p in WORKFLOWS.glob("*.yml")),
+            EXPECTED_WORKFLOWS,
+        )
 
-    def test_every_job_has_a_timeout_and_read_only_permissions(self):
-        for name in ("ci.yml", "simulation.yml"):
+    def test_every_job_has_a_timeout_and_read_only_default_permissions(self):
+        for name in EXPECTED_WORKFLOWS:
             workflow = load(name)
             self.assertEqual(workflow["permissions"], {"contents": "read"}, name)
             for job_id, job in workflow["jobs"].items():
                 with self.subTest(workflow=name, job=job_id):
                     self.assertIn("timeout-minutes", job)
 
-    def test_every_action_is_pinned_to_a_version(self):
-        for name in ("ci.yml", "simulation.yml"):
+    def test_every_action_is_pinned_to_a_commit_sha(self):
+        for name in EXPECTED_WORKFLOWS:
             for step in every_step(load(name)):
                 ref = step.get("uses")
                 if ref:
                     with self.subTest(workflow=name, action=ref):
-                        self.assertRegex(ref, ACTION_REF)
+                        self.assertRegex(ref, ACTION_SHA_REF)
+
+    def test_every_container_image_is_pinned_by_digest(self):
+        for name in EXPECTED_WORKFLOWS:
+            workflow = load(name)
+            for job_id, job in workflow["jobs"].items():
+                container = job.get("container")
+                if isinstance(container, dict) and "image" in container:
+                    with self.subTest(workflow=name, job=job_id):
+                        self.assertRegex(container["image"], IMAGE_DIGEST_REF)
+                elif isinstance(container, str):
+                    with self.subTest(workflow=name, job=job_id):
+                        self.assertRegex(container, IMAGE_DIGEST_REF)
 
     def test_repository_paths_used_by_the_workflows_exist(self):
-        for name in ("ci.yml", "simulation.yml"):
+        for name in EXPECTED_WORKFLOWS:
             workflow = load(name)
             texts = [str(step.get("run", "")) for step in every_step(workflow)]
             matrix = workflow["jobs"].get("simulation", {}).get("strategy", {}).get("matrix", {})
@@ -102,12 +120,37 @@ class GatePolicyTests(unittest.TestCase):
         self.assertEqual(len({leg["artifact"] for leg in legs}), len(legs))
         self.assertEqual(len({leg["name"] for leg in legs}), len(legs))
 
+    def test_release_triggers_only_on_tags_or_manual_dispatch(self):
+        workflow = load("release.yml")
+        on = workflow.get("on", workflow.get(True))
+        self.assertEqual(set(on), {"push", "workflow_dispatch"})
+        self.assertIn("tags", on["push"])
+        self.assertNotIn("branches", on["push"])
+
     def test_the_result_job_requires_every_gating_job(self):
         jobs = load("ci.yml")["jobs"]
         others = sorted(job for job in jobs if job != "ci-result")
         self.assertEqual(sorted(jobs["ci-result"]["needs"]), others)
         # `always()` so it still reports (and fails) when a needed job failed.
         self.assertIn("always()", str(jobs["ci-result"]["if"]))
+
+
+class ContainerFilesTests(unittest.TestCase):
+    def test_dockerfile_is_pinned_non_root_and_has_healthcheck(self):
+        dockerfile = ROOT / "Dockerfile"
+        self.assertTrue(dockerfile.is_file())
+        text = dockerfile.read_text(encoding="utf-8")
+        from_lines = [
+            line.split()[1]
+            for line in text.splitlines()
+            if line.strip().upper().startswith("FROM ")
+        ]
+        self.assertTrue(from_lines)
+        for image in from_lines:
+            self.assertRegex(image, IMAGE_DIGEST_REF)
+        self.assertIn("USER valtoryn", text)
+        self.assertIn("HEALTHCHECK ", text)
+        self.assertTrue((ROOT / ".dockerignore").is_file())
 
 
 class ScriptTests(unittest.TestCase):
@@ -128,17 +171,21 @@ class ScriptTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("usage", result.stderr)
 
-    def test_python_checks_runs_every_check_the_old_workflow_ran(self):
+    def test_python_checks_runs_every_required_check(self):
         text = (SCRIPTS / "python-checks.sh").read_text(encoding="utf-8")
         for needle in (
             "ruff check .",
+            "mypy src tools",
             "tools/check_docs.py",
             "tools/check_config.py",
             "tools/check_thresholds.py",
             "tools/check_interfaces.py",
             "tools/check_facility.py",
             "tools/run_fleet_sim.py",
-            "unittest discover -s tests",
+            "coverage run -m unittest discover -s tests",
+            "coverage report",
+            "tools/build_packages.py",
+            "tools/audit_deps.py",
             "tools/run_drive_bench_check.py",
         ):
             with self.subTest(check=needle):

@@ -38,3 +38,22 @@ packages = ["valtoryn_tooling"]
 
 [tool.setuptools.package-dir]
 valtoryn_tooling = "tools"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src", "tools"]
+ignore_missing_imports = true
+warn_redundant_casts = true
+warn_unused_ignores = false
+check_untyped_defs = false
+disable_error_code = ["import-untyped"]
+
+[tool.coverage.run]
+source = ["src", "tools"]
+omit = ["*/test/*", "*/tests/*"]
+branch = false
+
+[tool.coverage.report]
+fail_under = 65
+show_missing = true
+skip_covered = false

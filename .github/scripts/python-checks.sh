@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Offline Python checks: lint, documentation/config/model checks, generator and
-# simulation smoke tests, and the unit-test suite. No ROS, no Gazebo, no network.
+# Offline Python checks: lint, type-check, documentation/config/model checks,
+# generator and simulation smoke tests, coverage-gated unit tests, package
+# build verification, and dependency license audit. No ROS, no Gazebo, no network.
 #
 # Run from anywhere:   bash .github/scripts/python-checks.sh
 #
@@ -48,7 +49,20 @@ validation_pipeline() {
   done
 }
 
+# Run the unit test suite under coverage and enforce the threshold in pyproject.toml.
+# shellcheck disable=SC2329
+unit_tests_with_coverage() {
+  export COVERAGE_FILE="$out/.coverage"
+  python -m coverage run -m unittest discover -s tests -p "test_*.py" || return 1
+  python -m coverage report || return 1
+  if [ -n "${VALTORYN_COVERAGE_XML:-}" ]; then
+    mkdir -p "$(dirname "$VALTORYN_COVERAGE_XML")"
+    python -m coverage xml -o "$VALTORYN_COVERAGE_XML" || return 1
+  fi
+}
+
 check "Lint (ruff, pyflakes rules)" ruff check .
+check "Type check (mypy)" mypy src tools
 check "Documentation checks" python tools/check_docs.py
 check "Robot config and manifest checks" python tools/check_config.py
 check "F-dimension threshold registry" python tools/check_thresholds.py
@@ -71,7 +85,10 @@ check "Launch/params generation smoke test" \
 check "Differential kinematics simulation test" \
   python tools/simulate_kinematics.py config/robots/ref-amr-diff-v1.yaml
 check "Validation pipeline end-to-end (synthetic E1 logs)" validation_pipeline
-check "Offline unit tests" python -m unittest discover -s tests -p "test_*.py"
+check "Offline unit tests + coverage gate" unit_tests_with_coverage
+check "Package wheel build verification" \
+  python tools/build_packages.py --out-dir "$out/dist" --wheels-only
+check "Dependency license audit" python tools/audit_deps.py
 check "CiA 402 bench-harness self-test (simulated, E1)" \
   python tools/run_drive_bench_check.py --simulate --out "$out/drive_conformance.json"
 
