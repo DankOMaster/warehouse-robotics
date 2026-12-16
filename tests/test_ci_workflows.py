@@ -136,21 +136,30 @@ class GatePolicyTests(unittest.TestCase):
 
 
 class ContainerFilesTests(unittest.TestCase):
-    def test_dockerfile_is_pinned_non_root_and_has_healthcheck(self):
-        dockerfile = ROOT / "Dockerfile"
-        self.assertTrue(dockerfile.is_file())
-        text = dockerfile.read_text(encoding="utf-8")
-        from_lines = [
-            line.split()[1]
-            for line in text.splitlines()
-            if line.strip().upper().startswith("FROM ")
-        ]
-        self.assertTrue(from_lines)
-        for image in from_lines:
-            self.assertRegex(image, IMAGE_DIGEST_REF)
-        self.assertIn("USER valtoryn", text)
-        self.assertIn("HEALTHCHECK ", text)
+    def test_dockerfiles_are_pinned_and_configured(self):
+        for rel in ("Dockerfile", "Dockerfile.ros"):
+            dockerfile = ROOT / rel
+            self.assertTrue(dockerfile.is_file(), rel)
+            text = dockerfile.read_text(encoding="utf-8")
+            from_lines = [
+                line.split()[1]
+                for line in text.splitlines()
+                if line.strip().upper().startswith("FROM ")
+            ]
+            self.assertTrue(from_lines, rel)
+            for image in from_lines:
+                with self.subTest(file=rel, image=image):
+                    self.assertRegex(image, IMAGE_DIGEST_REF)
+
+        api_text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("USER valtoryn", api_text)
+        self.assertIn("HEALTHCHECK ", api_text)
         self.assertTrue((ROOT / ".dockerignore").is_file())
+
+    def test_dependabot_monitors_actions_pip_and_docker(self):
+        dep = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+        ecosystems = {entry["package-ecosystem"] for entry in dep["updates"]}
+        self.assertEqual(ecosystems, {"github-actions", "pip", "docker"})
 
 
 class ScriptTests(unittest.TestCase):
@@ -175,7 +184,7 @@ class ScriptTests(unittest.TestCase):
         text = (SCRIPTS / "python-checks.sh").read_text(encoding="utf-8")
         for needle in (
             "ruff check .",
-            "mypy src tools",
+            "mypy -p valtoryn_facility",
             "tools/check_docs.py",
             "tools/check_config.py",
             "tools/check_thresholds.py",
@@ -185,6 +194,7 @@ class ScriptTests(unittest.TestCase):
             "coverage run -m unittest discover -s tests",
             "coverage report",
             "tools/build_packages.py",
+            "tools/gen_sbom.py",
             "tools/audit_deps.py",
             "tools/run_drive_bench_check.py",
         ):

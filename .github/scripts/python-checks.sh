@@ -62,7 +62,8 @@ unit_tests_with_coverage() {
 }
 
 check "Lint (ruff, pyflakes rules)" ruff check .
-check "Type check (mypy)" mypy src tools
+check "Type check (mypy)" \
+  mypy -p valtoryn_facility -p valtoryn_drive -p valtoryn_lifecycle -p valtoryn_safety -p valtoryn_tooling
 check "Documentation checks" python tools/check_docs.py
 check "Robot config and manifest checks" python tools/check_config.py
 check "F-dimension threshold registry" python tools/check_thresholds.py
@@ -88,6 +89,8 @@ check "Validation pipeline end-to-end (synthetic E1 logs)" validation_pipeline
 check "Offline unit tests + coverage gate" unit_tests_with_coverage
 check "Package wheel build verification" \
   python tools/build_packages.py --out-dir "$out/dist" --wheels-only
+check "CycloneDX SBOM generation" \
+  python tools/gen_sbom.py --dist-dir "$out/dist" --out "$out/sbom.cdx.json"
 check "Dependency license audit" python tools/audit_deps.py
 check "CiA 402 bench-harness self-test (simulated, E1)" \
   python tools/run_drive_bench_check.py --simulate --out "$out/drive_conformance.json"

@@ -86,6 +86,13 @@ jobs:
       - name: Install build and runtime dependencies
         run: bash .github/scripts/install-ros-deps.sh build
 
+      - name: Run C++ static analysis (cppcheck)
+        run: >-
+          cppcheck --error-exitcode=1 --enable=error --std=c++17
+          -I src/valtoryn_diff_drive/include
+          -I src/valtoryn_task_bt/include
+          src/valtoryn_diff_drive/src src/valtoryn_task_bt/src
+
       - name: Execute ROS 2 Jazzy integration spike and motion verification
         run: |
           . /opt/ros/jazzy/setup.sh
@@ -137,12 +144,61 @@ jobs:
       - name: Smoke-test container image (/api/v1/health)
         run: docker run --rm valtoryn-fleet-api:ci --self-check --port 0 --quiet
 
+  vda-mosquitto:
+    name: VDA 5050 Mosquitto broker integration test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+
+      - name: Install runtime, paho-mqtt, and workspace packages
+        run: |
+          pip install -r requirements.txt paho-mqtt==2.2.0
+          pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
+            -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+
+      - name: Start Eclipse Mosquitto broker container
+        run: |
+          mkdir -p /tmp/mosquitto
+          printf 'listener 1883\nallow_anonymous true\n' > /tmp/mosquitto/mosquitto.conf
+          docker run -d --rm --name ci-mosquitto -p 1883:1883 \
+            -v /tmp/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro \
+            eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+          python -c '
+          import socket, time
+          for _ in range(40):
+              try:
+                  with socket.create_connection(("127.0.0.1", 1883), timeout=1):
+                      print("Mosquitto ready on 127.0.0.1:1883")
+                      break
+              except OSError:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit("Mosquitto did not become ready")
+          '
+
+      - name: Run live VDA 5050 tests and Mosquitto smoke check
+        run: |
+          python -m unittest tests.test_vda_mqtt_live -v
+          python tools/mosquitto_smoke_check.py --host 127.0.0.1 --port 1883
+
+      - name: Stop Mosquitto container
+        if: ${{ always() }}
+        run: docker rm -f ci-mosquitto || true
+
   # One stable name to require if branch protection is ever enabled. It fails if
   # any job above failed, was cancelled or was skipped.
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [python-checks, ros-build-and-test, docker-build]
+    needs: [python-checks, ros-build-and-test, docker-build, vda-mosquitto]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -151,8 +207,10 @@ jobs:
           PYTHON_CHECKS: ${{ needs.python-checks.result }}
           ROS_BUILD: ${{ needs.ros-build-and-test.result }}
           DOCKER_BUILD: ${{ needs.docker-build.result }}
+          VDA_MOSQUITTO: ${{ needs.vda-mosquitto.result }}
         run: |
           echo "python-checks:       $PYTHON_CHECKS"
           echo "ros-build-and-test:  $ROS_BUILD"
           echo "docker-build:        $DOCKER_BUILD"
-          [ "$PYTHON_CHECKS" = "success" ] && [ "$ROS_BUILD" = "success" ] && [ "$DOCKER_BUILD" = "success" ]
+          echo "vda-mosquitto:       $VDA_MOSQUITTO"
+          [ "$PYTHON_CHECKS" = "success" ] && [ "$ROS_BUILD" = "success" ] && [ "$DOCKER_BUILD" = "success" ] && [ "$VDA_MOSQUITTO" = "success" ]

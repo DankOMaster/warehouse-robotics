@@ -18,10 +18,4 @@ log
 scratch
 tmp
 docs/images
-worlds
-maps
-src/valtoryn_bringup
-src/valtoryn_diff_drive
-src/valtoryn_interfaces
-src/valtoryn_task_bt
 tests

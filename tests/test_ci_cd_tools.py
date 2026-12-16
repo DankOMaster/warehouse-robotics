@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from valtoryn_tooling import audit_deps, build_packages
+from valtoryn_tooling import audit_deps, build_packages, gen_sbom
 
 
 class AuditDepsTests(unittest.TestCase):
@@ -59,6 +59,24 @@ class BuildPackagesTests(unittest.TestCase):
                 zf.writestr("bad-0.1.0.dist-info/METADATA", "Name: bad\n")
             with self.assertRaises(ValueError):
                 build_packages.verify_wheel(bad_whl)
+
+
+class GenSbomTests(unittest.TestCase):
+    def test_build_sbom_produces_cyclonedx_1_5_with_artifact_hashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            whl = dist / "demo-0.1.0-py3-none-any.whl"
+            whl.write_bytes(b"wheel-bytes")
+            out = dist / "sbom.cdx.json"
+
+            rc = gen_sbom.main(["--dist-dir", str(dist), "--out", str(out)])
+            self.assertEqual(rc, 0)
+            doc = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(doc["bomFormat"], "CycloneDX")
+            self.assertEqual(doc["specVersion"], "1.5")
+            artifacts = [c for c in doc["components"] if c["name"] == whl.name]
+            self.assertEqual(len(artifacts), 1)
+            self.assertEqual(artifacts[0]["hashes"][0]["alg"], "SHA-256")
 
 
 if __name__ == "__main__":

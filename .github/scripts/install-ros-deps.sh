@@ -13,6 +13,7 @@ set -euo pipefail
 profile="${1:-}"
 
 build_packages=(
+  cppcheck
   python3-pip
   python3-colcon-common-extensions
   python3-pytest
