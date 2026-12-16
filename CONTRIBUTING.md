@@ -26,14 +26,10 @@ pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
 The editable install puts `valtoryn_tooling` (the `tools/` directory) and the library packages on the import path. The tools and tests then import by package name, without `sys.path` edits.
 
 ```bash
-ruff check .
-python tools/check_docs.py
-python tools/check_config.py
-python tools/check_interfaces.py
-python tools/check_facility.py
-python tools/run_fleet_sim.py
-python -m unittest discover -s tests -p "test_*.py" -v
+bash .github/scripts/python-checks.sh
 ```
+
+That script is what the CI gate runs: `ruff`, the documentation, configuration, threshold, interface and facility checks, the fleet and API smoke tests, the generators and the unit-test suite. It runs every check and lists all failures at the end. To run one check on its own, for example the unit tests, use `python -m unittest discover -s tests -p "test_*.py"`.
 
 For ROS 2 and simulation changes, also build the workspace with `colcon build` in a sourced ROS 2 Jazzy environment and run the relevant integration tool, such as `tools/run_spike.py`, `tools/run_scenarios.py`, or `tools/run_multi_robot_check.py`. State exactly which commands ran and where. Do not say a check passed if it was not executed.
 

@@ -1,0 +1,115 @@
+name: CI
+
+# This workflow gates pull requests and the default branch, so it contains only
+# checks that are deterministic: offline Python checks and unit tests, and the
+# ROS 2 workspace build with `colcon test`. Live Gazebo/Nav2 simulation is timing
+# dependent and runs in simulation.yml instead; it never blocks a merge.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Lets the same checks gate a GitHub merge queue if one is enabled.
+  merge_group:
+  workflow_dispatch:
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same PR supersedes its in-flight run. Runs on main (push,
+# merge queue) are keyed by commit and never cancelled, so every commit that
+# lands on main gets a complete verdict.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python-checks:
+    name: Python checks and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
+
+      - name: Install config-validator dependencies
+        run: pip install -r requirements-ci.txt
+
+      # The tools and tests import the workspace packages by name (issue #96),
+      # so install them editable instead of editing sys.path in every file.
+      - name: Install the workspace packages (editable)
+        run: >-
+          pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive
+          -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+
+      # One script, the same one contributors run locally. It runs every check
+      # and lists all failures at the end.
+      - name: Lint, static checks, smoke tests and unit tests
+        run: bash .github/scripts/python-checks.sh
+
+  ros-build-and-test:
+    name: ROS 2 Jazzy build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: osrf/ros:jazzy-desktop
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build and runtime dependencies
+        run: bash .github/scripts/install-ros-deps.sh build
+
+      - name: Execute ROS 2 Jazzy integration spike and motion verification
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          python3 tools/run_spike.py
+
+      # tools/run_spike.py builds a fixed package list that does not include
+      # valtoryn_safety, so build the packages under test here before testing
+      # (colcon test needs each package's install prefix, not just its sources).
+      - name: Build the packages under test
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          colcon build --packages-select valtoryn_diff_drive valtoryn_safety \
+            --event-handlers console_direct+
+
+      - name: Run package unit tests with colcon test
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          colcon test --packages-select valtoryn_diff_drive valtoryn_safety \
+            --event-handlers console_direct+ --return-code-on-test-failure
+          colcon test-result --verbose
+
+      # Issue #88: the safety gate needs a consumer, and the wiring has to be
+      # exercised with real nodes. The status source here is synthetic.
+      - name: Safety gate consumer check (ROS level, synthetic status)
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          . install/setup.sh
+          python3 tools/run_safety_gate_check.py
+
+  # One stable name to require if branch protection is ever enabled. It fails if
+  # any job above failed, was cancelled or was skipped.
+  ci-result:
+    name: CI result
+    if: ${{ always() }}
+    needs: [python-checks, ros-build-and-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every gating job to have succeeded
+        env:
+          PYTHON_CHECKS: ${{ needs.python-checks.result }}
+          ROS_BUILD: ${{ needs.ros-build-and-test.result }}
+        run: |
+          echo "python-checks:       $PYTHON_CHECKS"
+          echo "ros-build-and-test:  $ROS_BUILD"
+          [ "$PYTHON_CHECKS" = "success" ] && [ "$ROS_BUILD" = "success" ]

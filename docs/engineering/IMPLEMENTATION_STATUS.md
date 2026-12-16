@@ -10,17 +10,21 @@ The current evidence is still software and simulation evidence. **No physical ro
 
 ## Verification evidence
 
-The latest verified default-branch commit at the time of this update is `0385c487546c077cb7897fa9397bd052797cb376` (merge of pull request #183, 12 December 2026).
+Automated checks run in two GitHub Actions workflows (rewritten on 16 December 2026; the earlier single `checks-and-ros-build` workflow no longer exists, and its run history no longer describes the current setup).
 
-GitHub Actions run [48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658), triggered by a push to the default branch, completed successfully (all three jobs below). The workflow runs a `ruff` lint step (pyflakes rules). On pull requests a newer push supersedes the earlier run of the same pull request. Runs on the default branch are keyed by commit and are not cancelled, so every commit that lands gets a complete result. A weekly scheduled run on the default branch and a `merge_group` trigger were added in pull request #183; the scheduled run had not yet fired when this baseline was written, and no merge queue is known to be enabled. The GitHub API reported no branch protection on the default branch on 12 December 2026, so required checks and up-to-date branches are not enforced; two pull requests that each passed CI can still combine into a failing default branch, which happened on 12 December 2026 (a `sys.path` guard test and a new test file, fixed by #183).
+**CI** (`.github/workflows/ci.yml`) runs on every pull request, every push to the default branch and on `merge_group`. It is deterministic by construction and is the merge gate. A guard test (`tests/test_ci_workflows.py`) keeps live simulation out of it. On pull requests a newer push supersedes the earlier run of the same pull request; runs on the default branch are keyed by commit and are not cancelled.
 
-| CI job | What it covers | Result |
-|---|---|---|
-| `static-and-unit-checks` | `ruff` lint, documentation/config/threshold/interface checks, facility model, software fleet simulation, single-lane stall acceptance scenario (unit level, mocked Nav2), HTTP API smoke test, benchmark smoke test, generators, kinematics, synthetic-log validation pipeline, offline unit tests and the CiA 402 bench-harness self-test (simulated, virtual bus) | Passed |
-| `ros-jazzy-build-and-test` | ROS 2 Jazzy workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status | Passed |
-| `gazebo-harmonic-nav2-simulation` | Colcon build, the Gazebo Harmonic/Nav2 scenario suite (once with the simulated-status safety gate on, then three plain runs) and the two-robot fleet bring-up check | Passed |
+| CI job | What it covers |
+|---|---|
+| Python checks and unit tests | `ruff` lint, documentation/config/threshold/interface checks, facility model, software fleet simulation, single-lane stall acceptance scenario (unit level, mocked Nav2), HTTP API smoke test, benchmark smoke test, generators, kinematics, synthetic-log validation pipeline, the offline unit tests and the CiA 402 bench-harness self-test (simulated, virtual bus). Runs from `.github/scripts/python-checks.sh`, which contributors can run locally. |
+| ROS 2 Jazzy build and tests | ROS 2 Jazzy workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status. |
+| CI result | One stable check that fails unless both jobs above succeeded. |
 
-This establishes that the committed software builds and the configured CI simulations/tests pass on the CI environment. It does not establish physical performance, hardware compatibility, functional safety, live VDA 5050 interoperability, or site readiness.
+**Simulation** (`.github/workflows/simulation.yml`) runs weekly and on demand only, never on pull requests or pushes, and cannot block a merge. Each live check runs on its own runner: the Gazebo Harmonic/Nav2 scenario suite once with the simulated-status safety gate on and once plainly (three runs), the two-robot fleet bring-up, and the three-robot congestion check. Physics and navigation timing vary between runs on shared runners: between 11 and 15 December 2026 the live Gazebo jobs accounted for 7 of the 21 failed runs of the old workflow (5 of them the three-robot job), including two pushes to the default branch. The other 14 failures were in the lint/unit-test step or the ROS build-and-test job, mostly on feature branches under development and on dependency-bump pull requests; they were not examined one by one. [EST] The live Gazebo jobs are the intermittent ones, the rest tracked code or dependency changes. A failed Simulation run is therefore informational and is not, by itself, evidence about a single commit.
+
+The GitHub API reported no branch protection on the default branch on 15 December 2026, so required checks and up-to-date branches are not enforced; two pull requests that each passed CI can still combine into a failing default branch (this happened on 12 December 2026). If protection is enabled later, require the `CI result` check.
+
+This establishes that the committed software builds and the deterministic CI checks pass on the CI environment. Passing live simulations, when a Simulation run succeeds, are simulation evidence for the tested revision only. None of this establishes physical performance, hardware compatibility, functional safety, live VDA 5050 interoperability, or site readiness.
 
 ## Component status
 

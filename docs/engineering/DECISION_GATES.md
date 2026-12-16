@@ -69,7 +69,7 @@ Status across candidate sensors and actuators:
 
 ## G-C — Integration spike
 
-**Updated evidence (12 December 2026):** the repository's `ros-jazzy-build-and-test` job successfully runs the ROS 2 Jazzy integration spike, and the dependent Gazebo Harmonic/Nav2 job builds the workspace and executes the scenario and two-robot fleet checks. The latest verified passing run on the default branch is [48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658). This closes the CI-host integration-spike requirement; it does not claim that the local Windows environment has ROS installed or that a physical robot has been tested.
+**Updated evidence (12 December 2026, wording corrected 16 December 2026):** the repository's CI workflow runs the ROS 2 Jazzy integration spike in its `ROS 2 Jazzy build and tests` job, and the separate Simulation workflow builds the workspace and executes the Gazebo scenario and two-robot fleet checks on demand and weekly. The earlier cited run (48998213658) belongs to a workflow that has since been replaced and is not current evidence; the current results are the runs of `ci.yml` and `simulation.yml`. This addresses the CI-host integration-spike requirement; it does not claim that the local Windows environment has ROS installed or that a physical robot has been tested.
 
 
 ### Requirements for Meaningful Spike
