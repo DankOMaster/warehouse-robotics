@@ -255,7 +255,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("ros2 lifecycle get /bt_navigator", runner)
 
     def test_ci_runs_the_scenarios_with_the_gate(self):
-        workflow = self.read(".github/workflows/checks.yml")
+        workflow = self.read(".github/workflows/simulation.yml")
         self.assertIn("--safety-gate", workflow)
 
 

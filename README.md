@@ -1,6 +1,6 @@
 # Valtoryn Warehouse Robotics
 
-[![checks-and-ros-build](https://github.com/valtoryn/warehouse-robotics/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/valtoryn/warehouse-robotics/actions/workflows/checks.yml)
+[![CI](https://github.com/valtoryn/warehouse-robotics/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valtoryn/warehouse-robotics/actions/workflows/ci.yml)
 
 Valtoryn Warehouse Robotics is an open engineering project for a modular autonomous warehouse robotics platform. The long-term objective is one reusable software platform that can support different chassis, locomotion systems, sensor configurations, and payload modules.
 
@@ -44,7 +44,7 @@ This section covers an interactive WMS order builder, live KPI & bottleneck anal
 
 ### 4. 3-Robot High-Density Congestion, Deadlock Resolution & Dual Charging Bays
 - Added a third namespaced AMR (`amr03` configs in [src/valtoryn_bringup/config/controllers_amr03.yaml](src/valtoryn_bringup/config/controllers_amr03.yaml) and [src/valtoryn_bringup/config/nav2_params_amr03.yaml](src/valtoryn_bringup/config/nav2_params_amr03.yaml)), dynamic bypass obstacles in [worlds/warehouse.sdf](worlds/warehouse.sdf), and a duplicated high-density dual-charger facility/world configuration ([facilities/warehouse_3robot_congestion.yaml](facilities/warehouse_3robot_congestion.yaml), [worlds/warehouse_3robot_congestion.sdf](worlds/warehouse_3robot_congestion.sdf), [src/valtoryn_bringup/launch/congestion_3robot.launch.py](src/valtoryn_bringup/launch/congestion_3robot.launch.py), [src/valtoryn_bringup/launch/deadlock_stress_test.launch.py](src/valtoryn_bringup/launch/deadlock_stress_test.launch.py)).
-- Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 offline stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py) and a live headless Gazebo Harmonic + 3× Nav2 + ROS fleet bridge check script, [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), wired as the fourth CI job `gazebo-3robot-stress-simulation` in [.github/workflows/checks.yml](.github/workflows/checks.yml). This is simulation evidence only: no physical hardware was tested, and the CI job's pass/fail result is the record of whether the live run succeeded.
+- Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 offline stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py) and a live headless Gazebo Harmonic + 3× Nav2 + ROS fleet bridge check script, [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), run by the Simulation workflow ([.github/workflows/simulation.yml](.github/workflows/simulation.yml)). This is simulation evidence only: no physical hardware was tested, and the pass/fail result of that workflow's run is the record of whether the live run succeeded.
 
 ![3-Robot High-Density Congestion Simulation](docs/images/congestion-3robot-sim.gif)
 
@@ -57,12 +57,14 @@ This section covers an interactive WMS order builder, live KPI & bottleneck anal
 
 ## Verification
 
-The latest fully passing 4-job CI run verified on `main` (15 December 2026, commit `e86d5df`) is [run 49564858903](https://github.com/panditbhavik15/warehouse-robotics/actions/runs/49564858903). All four jobs passed:
+Automated checks run on GitHub Actions in two workflows under [.github/workflows](.github/workflows):
 
-1. **`static-and-unit-checks`**: `ruff` lint, documentation/config/threshold/interface/facility checks, fleet coordination simulation, API & WMS dashboard unit tests, packaging checks, single-lane stall scenario, and CiA 402 bench self-test.
-2. **`ros-jazzy-build-and-test`**: ROS 2 Jazzy workspace build, integration spike, `colcon test` package suites, and safety-gate consumer check.
-3. **`gazebo-harmonic-nav2-simulation`**: Gazebo Harmonic/Nav2 scenario verification (including safety-gate simulated-status run) and two-robot fleet bring-up check.
-4. **`gazebo-3robot-stress-simulation`**: Live headless Gazebo Harmonic + 3× namespaced Nav2 (`amr_01`, `amr02`, `amr03`) congestion check via [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), verifying 3× Nav2 active lifecycle bring-up, 3× LiDAR scans, disjoint TF chains, 3 completed cross-aisle orders, and VDA 5050 v3 telemetry. Subsequent hardening commits (`dda29ef` onward) add continuous base-link collision-separation assertions (`>= 0.55` m), active `local_costmap` + `use_sim_time`/`/clock` checks, staggered `yield_to_siding` assertions, and exit-code `0` teardown checks (verified offline in `tests/test_deadlock_stress.py` and `tests/test_fleet_bridge_callbacks.py`).
+- **CI** ([ci.yml](.github/workflows/ci.yml)) runs on every pull request and every push to `main`. It is the merge gate and contains only deterministic checks:
+  - *Python checks and unit tests* ([python-checks.sh](.github/scripts/python-checks.sh)): `ruff` lint, documentation/config/threshold/interface/facility checks, fleet coordination simulation, API and benchmark smoke tests, generators, kinematics, the synthetic-log validation pipeline, the offline unit-test suite, and the simulated CiA 402 bench self-test.
+  - *ROS 2 Jazzy build and tests*: workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status.
+- **Simulation** ([simulation.yml](.github/workflows/simulation.yml)) runs weekly and on demand, never on pull requests, and cannot block a merge. It runs the live headless Gazebo Harmonic + Nav2 checks, each on its own runner: the scenario suite with and without the simulated-status safety gate, the two-robot fleet bring-up, and the three-robot congestion check ([run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py)). Physics and navigation timing vary between runs, so a red run is informational: read the uploaded logs before drawing a conclusion about a commit.
+
+Run the Python checks locally with `bash .github/scripts/python-checks.sh` after the installs in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 CI results apply to the tested software revision and environment. They are not evidence of physical robot performance or safety.
 

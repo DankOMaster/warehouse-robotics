@@ -164,14 +164,11 @@ class BringupAndWorldAssetTests(unittest.TestCase):
         from valtoryn_tooling import run_3robot_gazebo_check as check3
 
         wf = yaml.safe_load(
-            (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+            (ROOT / ".github" / "workflows" / "simulation.yml").read_text(encoding="utf-8")
         )
-        jobs = wf["jobs"]
-        self.assertIn("gazebo-3robot-stress-simulation", jobs)
-        steps_text = "\n".join(
-            str(s.get("run", "")) for s in jobs["gazebo-3robot-stress-simulation"]["steps"]
-        )
-        self.assertIn("tools/run_3robot_gazebo_check.py", steps_text)
+        legs = wf["jobs"]["simulation"]["strategy"]["matrix"]["include"]
+        commands = "\n".join(str(leg.get("run", "")) for leg in legs)
+        self.assertIn("tools/run_3robot_gazebo_check.py", commands)
         # Missing ROS/Gazebo prerequisites on offline Windows/non-ROS hosts return EXIT_ENV_UNAVAILABLE (2)
         if not (ROOT / "install" / "setup.bash").exists():
             self.assertEqual(check3.main(["--timeout", "10"]), check3.EXIT_ENV_UNAVAILABLE)
