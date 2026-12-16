@@ -1,0 +1,83 @@
+name: Simulation
+
+# Live headless Gazebo Harmonic + Nav2 checks. Physics and navigation timing vary
+# from run to run on shared runners (a costmap that comes up late or a robot that
+# stalls can fail an otherwise good commit), so these checks are informational:
+# they run weekly and on demand, never on pull requests or pushes, and cannot
+# block a merge. A red run here is a prompt to look at the uploaded logs, not a
+# verdict on a single commit.
+#
+# Run one by hand: Actions > Simulation > Run workflow.
+
+on:
+  workflow_dispatch:
+  # Weekly on main. The ROS image tag and apt packages float, so upstream drift
+  # shows up here rather than on someone's unrelated pull request.
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  simulation:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    container:
+      image: osrf/ros:jazzy-desktop
+    strategy:
+      # Each check runs on its own runner: one flaky simulation cannot hide or
+      # cascade into another, and each reports separately.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Scenarios with the safety gate (simulated status)
+            artifact: scenarios-safety-gate
+            run: python3 tools/run_scenarios.py --runs 1 --safety-gate --timeout 480
+          - name: Scenario suite (3 runs)
+            artifact: scenarios
+            run: python3 tools/run_scenarios.py --runs 3
+          - name: Two-robot fleet bring-up
+            artifact: two-robot
+            run: python3 tools/run_multi_robot_check.py --timeout 240
+          - name: Three-robot congestion
+            artifact: three-robot
+            run: python3 tools/run_3robot_gazebo_check.py --timeout 240 --order-timeout 900
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Gazebo Harmonic, Nav2 and ROS dependencies
+        run: bash .github/scripts/install-ros-deps.sh sim
+
+      - name: Build workspace with colcon
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          colcon build --event-handlers console_direct+
+
+      # tools/run_3robot_gazebo_check.py imports its helpers as
+      # `valtoryn_tooling.run_multi_robot_check` (the tools/ directory installed
+      # by the root pyproject.toml, issue #96).
+      - name: Install the tooling package (editable)
+        run: pip install --no-deps --break-system-packages -e .
+
+      - name: Run ${{ matrix.name }}
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          . install/setup.sh
+          ${{ matrix.run }}
+
+      - name: Archive results and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulation-${{ matrix.artifact }}
+          if-no-files-found: ignore
+          path: |
+            generated/*.json
+            generated/*.log
+            generated/*.urdf

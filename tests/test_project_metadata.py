@@ -78,7 +78,7 @@ class RequirementsTests(unittest.TestCase):
         self.assertEqual(pinned(ci).get("ruff"), "0.16.9")
 
     def test_ci_installs_the_pinned_file(self):
-        workflow = read(".github/workflows/checks.yml")
+        workflow = read(".github/workflows/ci.yml")
         self.assertIn("pip install -r requirements-ci.txt", workflow)
 
 

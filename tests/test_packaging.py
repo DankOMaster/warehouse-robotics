@@ -70,7 +70,7 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertEqual(setuptools["package-dir"], {"valtoryn_tooling": "tools"})
 
     def test_ci_installs_the_workspace_packages(self):
-        workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn("-e ./src/valtoryn_facility", workflow)
