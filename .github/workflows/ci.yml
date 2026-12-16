@@ -106,11 +106,12 @@ jobs:
         run: |
           for pkg in valtoryn_diff_drive valtoryn_task_bt; do
             test -f "build/${pkg}/compile_commands.json"
-            cppcheck --clang --project="build/${pkg}/compile_commands.json" \
+            cppcheck --project="build/${pkg}/compile_commands.json" \
               --error-exitcode=1 \
               --suppress='*:/opt/*' \
               --suppress='*:/usr/*' \
               --suppress=missingIncludeSystem \
+              --suppress=unmatchedSuppression \
               --inline-suppr
           done
 
