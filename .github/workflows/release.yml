@@ -1,0 +1,246 @@
+name: Release
+
+# Continuous Delivery workflow for tagged releases and manual release dry-runs:
+#   1. Re-runs deterministic Python checks, vulnerability audit, and license inventory.
+#   2. Builds and verifies wheels/sdists + SHA256SUMS + CycloneDX 1.5 SBOM.
+#   3. Builds, smoke-tests, and (on tag push or publish_container=true) pushes
+#      multi-arch Fleet API (amd64/arm64) and ROS 2 runtime (amd64) containers to GHCR.
+#   4. Attests SLSA build provenance and creates a GitHub Release on `v*.*.*` tags.
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      publish_container:
+        description: "Push container images to ghcr.io"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release readiness and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-ci.txt
+          pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
+            -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+
+      - name: Verify tag matches pyproject.toml version
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          python -c '
+          import os, tomllib
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert tag == version, f"Tag {tag} does not match pyproject.toml version {version}"
+          print(f"Verified tag v{tag} == pyproject.toml {version}")
+          '
+
+      - name: Run offline checks and coverage gate
+        env:
+          VALTORYN_COVERAGE_XML: generated/coverage.xml
+        run: bash .github/scripts/python-checks.sh
+
+      - name: Run vulnerability and license audit
+        run: >-
+          python tools/audit_deps.py --vulns
+          --out-json generated/licenses.json
+          --out-md generated/licenses.md
+
+      - name: Archive release verification reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-reports
+          path: |
+            generated/coverage.xml
+            generated/licenses.json
+            generated/licenses.md
+
+  build-packages:
+    name: Build Python wheels, sdists, and SBOM
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
+
+      - name: Install build dependencies
+        run: |
+          pip install -r requirements-ci.txt
+          pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
+            -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+
+      - name: Build and verify all packages
+        run: python tools/build_packages.py --out-dir dist
+
+      - name: Generate CycloneDX 1.5 SBOM
+        run: python tools/gen_sbom.py --dist-dir dist --out dist/sbom.cdx.json
+
+      - name: Attest SLSA build provenance for Python artifacts
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/*
+
+      - name: Archive distribution packages and SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-dist
+          path: dist/
+
+  container:
+    name: Build and publish Fleet API and ROS 2 containers
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        if: ${{ github.event_name == 'push' || inputs.publish_container }}
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Fleet API container metadata
+        id: meta_api
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}/fleet-api
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+
+      - name: Build and smoke-test Fleet API container locally
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: valtoryn-fleet-api:release-check
+          cache-from: type=gha
+
+      - name: Verify Fleet API container health check CLI
+        run: docker run --rm valtoryn-fleet-api:release-check --self-check --port 0 --quiet
+
+      - name: Push multi-arch Fleet API container to GHCR
+        id: push_api
+        if: ${{ github.event_name == 'push' || inputs.publish_container }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta_api.outputs.tags }}
+          labels: ${{ steps.meta_api.outputs.labels }}
+          cache-from: type=gha
+
+      - name: Attest Fleet API container provenance
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/fleet-api
+          subject-digest: ${{ steps.push_api.outputs.digest }}
+          push-to-registry: true
+
+      - name: Extract ROS 2 runtime container metadata
+        id: meta_ros
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}/ros-runtime
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+
+      - name: Build (and optionally push) ROS 2 Jazzy runtime container
+        id: build_ros
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile.ros
+          platforms: linux/amd64
+          push: ${{ github.event_name == 'push' || inputs.publish_container }}
+          tags: ${{ steps.meta_ros.outputs.tags }}
+          labels: ${{ steps.meta_ros.outputs.labels }}
+          cache-from: type=gha
+
+      - name: Attest ROS 2 runtime container provenance
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/ros-runtime
+          subject-digest: ${{ steps.build_ros.outputs.digest }}
+          push-to-registry: true
+
+  github-release:
+    name: Publish GitHub Release
+    needs: [verify, build-packages, container]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release-artifacts
+
+      - name: Publish release with artifacts
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-artifacts/release-dist/*
+            release-artifacts/release-reports/licenses.json
+            release-artifacts/release-reports/licenses.md

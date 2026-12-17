@@ -1,9 +1,10 @@
 name: CI
 
 # This workflow gates pull requests and the default branch, so it contains only
-# checks that are deterministic: offline Python checks and unit tests, and the
-# ROS 2 workspace build with `colcon test`. Live Gazebo/Nav2 simulation is timing
-# dependent and runs in simulation.yml instead; it never blocks a merge.
+# checks that are deterministic: offline Python checks and unit tests, the ROS 2
+# workspace build with `colcon test`, and a container build smoke check. Live
+# simulation is timing dependent and runs in simulation.yml instead; it never
+# blocks a merge.
 
 on:
   push:
@@ -30,9 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: pip
@@ -40,7 +41,7 @@ jobs:
             requirements.txt
             requirements-ci.txt
 
-      - name: Install config-validator dependencies
+      - name: Install config-validator and CI tool dependencies
         run: pip install -r requirements-ci.txt
 
       # The tools and tests import the workspace packages by name (issue #96),
@@ -50,19 +51,37 @@ jobs:
           pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive
           -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
 
+      - name: Lint shell scripts (shellcheck)
+        run: shellcheck .github/scripts/*.sh
+
       # One script, the same one contributors run locally. It runs every check
       # and lists all failures at the end.
-      - name: Lint, static checks, smoke tests and unit tests
+      - name: Lint, type-check, static checks, coverage-gated unit tests and build
+        env:
+          VALTORYN_COVERAGE_XML: generated/coverage.xml
         run: bash .github/scripts/python-checks.sh
+
+      - name: Dependency vulnerability and license report
+        run: python tools/audit_deps.py --vulns --out-md generated/licenses.md
+
+      - name: Archive coverage and dependency audit artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-ci-reports
+          if-no-files-found: ignore
+          path: |
+            generated/coverage.xml
+            generated/licenses.md
 
   ros-build-and-test:
     name: ROS 2 Jazzy build and tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: osrf/ros:jazzy-desktop
+      image: osrf/ros:jazzy-desktop@sha256:2f520187e84304fffb60d19c9a7d8e2e79d563a6e579a090427e5994eb1b8c45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install build and runtime dependencies
         run: bash .github/scripts/install-ros-deps.sh build
@@ -81,6 +100,30 @@ jobs:
           colcon build --packages-select valtoryn_diff_drive valtoryn_safety \
             --event-handlers console_direct+
 
+      - name: Run C++ static analysis (cppcheck)
+        run: |
+          cat <<'EOF' > /tmp/ros_cppcheck_stubs.h
+          #define PLUGINLIB_EXPORT_CLASS(c, b)
+          #define RCLCPP_SMART_PTR_DEFINITIONS(c)
+          EOF
+          if ! cppcheck --error-exitcode=1 --std=c++17 \
+            --include=/tmp/ros_cppcheck_stubs.h \
+            --suppress=missingIncludeSystem \
+            --suppress=unmatchedSuppression \
+            --inline-suppr \
+            -I src/valtoryn_diff_drive/include \
+            -I src/valtoryn_task_bt/include \
+            src/valtoryn_diff_drive/src src/valtoryn_task_bt/src 2> /tmp/cppcheck.err; then
+            cat /tmp/cppcheck.err >&2
+            python3 -c '
+          import pathlib
+          for line in pathlib.Path("/tmp/cppcheck.err").read_text().splitlines():
+              if line.strip():
+                  print(f"::error title=cppcheck::{line}")
+          '
+            exit 1
+          fi
+
       - name: Run package unit tests with colcon test
         run: |
           . /opt/ros/jazzy/setup.sh
@@ -96,12 +139,83 @@ jobs:
           . install/setup.sh
           python3 tools/run_safety_gate_check.py
 
+  docker-build:
+    name: Fleet API container build smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build Fleet API container image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: valtoryn-fleet-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test container image (/api/v1/health)
+        run: docker run --rm valtoryn-fleet-api:ci --self-check --port 0 --quiet
+
+  vda-mosquitto:
+    name: VDA 5050 Mosquitto broker integration test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+
+      - name: Install runtime, paho-mqtt, and workspace packages
+        run: |
+          pip install -r requirements.txt paho-mqtt==2.2.0
+          pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
+            -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
+
+      - name: Start Eclipse Mosquitto broker container
+        run: |
+          mkdir -p /tmp/mosquitto
+          printf 'listener 1883\nallow_anonymous true\n' > /tmp/mosquitto/mosquitto.conf
+          docker run -d --rm --name ci-mosquitto -p 1883:1883 \
+            -v /tmp/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro \
+            eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+          python -c '
+          import socket, time
+          for _ in range(40):
+              try:
+                  with socket.create_connection(("127.0.0.1", 1883), timeout=1):
+                      print("Mosquitto ready on 127.0.0.1:1883")
+                      break
+              except OSError:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit("Mosquitto did not become ready")
+          '
+
+      - name: Run live VDA 5050 tests and Mosquitto smoke check
+        run: |
+          python -m unittest tests.test_vda_mqtt_live -v
+          python tools/mosquitto_smoke_check.py --host 127.0.0.1 --port 1883
+
+      - name: Stop Mosquitto container
+        if: ${{ always() }}
+        run: docker rm -f ci-mosquitto || true
+
   # One stable name to require if branch protection is ever enabled. It fails if
   # any job above failed, was cancelled or was skipped.
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [python-checks, ros-build-and-test]
+    needs: [python-checks, ros-build-and-test, docker-build, vda-mosquitto]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -109,7 +223,11 @@ jobs:
         env:
           PYTHON_CHECKS: ${{ needs.python-checks.result }}
           ROS_BUILD: ${{ needs.ros-build-and-test.result }}
+          DOCKER_BUILD: ${{ needs.docker-build.result }}
+          VDA_MOSQUITTO: ${{ needs.vda-mosquitto.result }}
         run: |
           echo "python-checks:       $PYTHON_CHECKS"
           echo "ros-build-and-test:  $ROS_BUILD"
-          [ "$PYTHON_CHECKS" = "success" ] && [ "$ROS_BUILD" = "success" ]
+          echo "docker-build:        $DOCKER_BUILD"
+          echo "vda-mosquitto:       $VDA_MOSQUITTO"
+          [ "$PYTHON_CHECKS" = "success" ] && [ "$ROS_BUILD" = "success" ] && [ "$DOCKER_BUILD" = "success" ] && [ "$VDA_MOSQUITTO" = "success" ]

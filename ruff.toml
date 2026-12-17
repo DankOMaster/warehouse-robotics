@@ -1,11 +1,10 @@
-# Lint gate (issue #91): pyflakes rules only - unused imports/variables and
-# undefined names. It is intentionally narrow so it catches real bugs without
-# a repository-wide style rewrite; widen it deliberately in later changes.
+# Lint gate (issue #91): pyflakes + syntax/IO + bug-catching flake8-bugbear
+# rules (no style churn). Widen deliberately in later changes.
 target-version = "py310"
-extend-exclude = ["generated", "install", "build", "log"]
+extend-exclude = ["generated", "install", "build", "log", "dist"]
 
 [lint]
-select = ["F"]
+select = ["F", "E9", "B006", "B011", "B018", "B023", "B024", "B026", "B033", "B034"]
 
 [lint.per-file-ignores]
 # ROS modules are imported behind try/except availability checks.

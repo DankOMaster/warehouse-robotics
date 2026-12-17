@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     container:
-      image: osrf/ros:jazzy-desktop
+      image: osrf/ros:jazzy-desktop@sha256:2f520187e84304fffb60d19c9a7d8e2e79d563a6e579a090427e5994eb1b8c45
     strategy:
       # Each check runs on its own runner: one flaky simulation cannot hide or
       # cascade into another, and each reports separately.
@@ -49,7 +49,7 @@ jobs:
             artifact: three-robot
             run: python3 tools/run_3robot_gazebo_check.py --timeout 240 --order-timeout 900
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install Gazebo Harmonic, Nav2 and ROS dependencies
         run: bash .github/scripts/install-ros-deps.sh sim
@@ -73,7 +73,7 @@ jobs:
 
       - name: Archive results and logs
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: simulation-${{ matrix.artifact }}
           if-no-files-found: ignore

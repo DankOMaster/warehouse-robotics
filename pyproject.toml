@@ -38,3 +38,60 @@ packages = ["valtoryn_tooling"]
 
 [tool.setuptools.package-dir]
 valtoryn_tooling = "tools"
+
+[tool.mypy]
+python_version = "3.10"
+mypy_path = [
+  "src/valtoryn_facility",
+  "src/valtoryn_drive",
+  "src/valtoryn_lifecycle",
+  "src/valtoryn_safety",
+]
+ignore_missing_imports = true
+warn_redundant_casts = true
+warn_unused_ignores = false
+check_untyped_defs = false
+disable_error_code = ["import-untyped"]
+
+[[tool.mypy.overrides]]
+# Legacy modules with pre-existing type debt (issue #91); remove entries as they are typed.
+module = [
+  "valtoryn_drive.daemon",
+  "valtoryn_facility.api",
+  "valtoryn_facility.coordinator",
+  "valtoryn_facility.vda_mqtt",
+  "valtoryn_lifecycle.lifecycle_supervisor",
+  "valtoryn_safety.safety_gate_consumer_node",
+  "valtoryn_safety.safety_monitor_node",
+  "valtoryn_safety.sim_safety_status_node",
+  "tools.allan_variance",
+  "tools.benchmark_fleet",
+  "tools.check_config",
+  "tools.check_docs",
+  "tools.check_thresholds",
+  "tools.deadlock_stress_scenario",
+  "tools.e3_campaign",
+  "tools.fleet_ros_bridge",
+  "tools.gen_urdf",
+  "tools.run_3robot_gazebo_check",
+  "tools.run_drive_bench_check",
+  "tools.run_hil_check",
+  "tools.run_safety_gate_check",
+  "tools.run_scenarios",
+  "tools.run_vda_bridge",
+  "tools.serve_fleet_api",
+  "tools.single_lane_stall",
+  "tools.site_pilot_eval",
+  "tools.site_pilot_readiness",
+]
+ignore_errors = true
+
+[tool.coverage.run]
+source = ["src", "tools"]
+omit = ["*/test/*", "*/tests/*"]
+branch = false
+
+[tool.coverage.report]
+fail_under = 65
+show_missing = true
+skip_covered = false
