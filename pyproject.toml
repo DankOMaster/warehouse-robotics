@@ -28,7 +28,7 @@ dependencies = [
 # Only the VDA 5050 MQTT gateway needs a broker client.
 vda-mqtt = ["paho-mqtt>=2.0,<3.0"]
 # The linter is pinned exactly in requirements-ci.txt; this range is for hosts.
-dev = ["ruff>=0.16,<0.17"]
+dev = ["ruff>=0.16,<0.18"]
 
 [tool.setuptools]
 # The offline tools are installed as one small package, `valtoryn_tooling`,

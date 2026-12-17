@@ -3,7 +3,7 @@
 # Pinned so a new upstream release cannot change CI results unannounced;
 # bump deliberately (Dependabot opens the PRs).
 -r requirements.txt
-ruff==0.16.9
+ruff==0.17.7
 mypy==2.4.1
 types-PyYAML==6.0.12.20261216
 types-jsonschema==4.26.0.20261006
