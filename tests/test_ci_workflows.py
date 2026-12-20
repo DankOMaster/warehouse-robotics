@@ -20,7 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 SCRIPTS = ROOT / ".github" / "scripts"
-EXPECTED_WORKFLOWS = ["ci.yml", "release.yml", "simulation.yml"]
+EXPECTED_WORKFLOWS = ["audit.yml", "ci.yml", "release.yml", "simulation.yml"]
 
 # Anything that needs a running simulator must not appear in the gating workflow.
 LIVE_SIMULATION_MARKERS = (
@@ -119,6 +119,23 @@ class GatePolicyTests(unittest.TestCase):
         self.assertEqual(len(legs), 4)
         self.assertEqual(len({leg["artifact"] for leg in legs}), len(legs))
         self.assertEqual(len({leg["name"] for leg in legs}), len(legs))
+
+    def test_the_gate_makes_no_network_advisory_lookup(self):
+        # pip-audit asks PyPI/OSV about advisories published after the commit was
+        # made, so its verdict changes with no code change and needs the network.
+        # It belongs in audit.yml (weekly) and release.yml, never in the PR gate.
+        gate = yaml.safe_dump(load("ci.yml")).lower()
+        script = (SCRIPTS / "python-checks.sh").read_text(encoding="utf-8")
+        for text in (gate, script):
+            for marker in ("--vulns", "pip-audit", "pip_audit"):
+                with self.subTest(marker=marker):
+                    self.assertNotIn(marker, text)
+
+    def test_the_vulnerability_audit_runs_on_a_schedule_and_never_gates(self):
+        workflow = load("audit.yml")
+        self.assertEqual(triggers(workflow), {"schedule", "workflow_dispatch"})
+        steps = "\n".join(str(s.get("run", "")) for s in every_step(workflow))
+        self.assertIn("tools/audit_deps.py --vulns", " ".join(steps.split()))
 
     def test_release_triggers_only_on_tags_or_manual_dispatch(self):
         workflow = load("release.yml")

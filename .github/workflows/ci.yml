@@ -61,8 +61,11 @@ jobs:
           VALTORYN_COVERAGE_XML: generated/coverage.xml
         run: bash .github/scripts/python-checks.sh
 
-      - name: Dependency vulnerability and license report
-        run: python tools/audit_deps.py --vulns --out-md generated/licenses.md
+      # Offline: reads the installed packages' metadata. The vulnerability lookup
+      # (pip-audit against PyPI/OSV) is not here: a newly published advisory or a
+      # network blip must not turn every pull request red. It runs in audit.yml.
+      - name: Dependency license report
+        run: python tools/audit_deps.py --out-md generated/licenses.md
 
       - name: Archive coverage and dependency audit artifacts
         if: ${{ always() }}
