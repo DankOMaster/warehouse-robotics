@@ -66,16 +66,64 @@ class PyprojectTests(unittest.TestCase):
         self.assertIn("<exec_depend>python3-paho-mqtt</exec_depend>", manifest)
 
 
+def version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version.split("+", 1)[0]))
+
+
+def satisfies(version: str, specifier: str) -> bool:
+    """True if ``version`` meets a comma-separated ``>=``/``<`` range such as ``>=6.0,<7.0``."""
+    current = version_tuple(version)
+    for clause in specifier.split(","):
+        match = re.fullmatch(r"\s*(>=|<=|>|<|==)\s*([\d.]+)\s*", clause)
+        if not match:
+            raise ValueError(f"unsupported version clause: {clause!r}")
+        operator, bound = match.groups()
+        target = version_tuple(bound)
+        ok = {
+            ">=": current >= target,
+            "<=": current <= target,
+            ">": current > target,
+            "<": current < target,
+            "==": current == target,
+        }[operator]
+        if not ok:
+            return False
+    return True
+
+
+@unittest.skipIf(tomllib is None, "tomllib needs Python 3.11+")
 class RequirementsTests(unittest.TestCase):
+    """The pins must exist and agree with the declared ranges, but never name a
+    particular version: Dependabot bumps a pin by editing exactly that line, and a
+    test that hard-codes the old value turns every such bump red."""
+
     def test_runtime_pins_cover_the_declared_dependencies(self):
         pins = pinned(read("requirements.txt"))
-        self.assertEqual(pins.get("pyyaml"), "6.0.3")
-        self.assertEqual(pins.get("jsonschema"), "4.26.0")
+        declared = tomllib.loads(read("pyproject.toml"))["project"]["dependencies"]
+        self.assertTrue(declared)
+        for requirement in declared:
+            match = re.fullmatch(r"([A-Za-z0-9_.-]+)\s*(.*)", requirement.strip())
+            name, specifier = match.group(1).lower(), match.group(2)
+            with self.subTest(package=name):
+                self.assertIn(name, pins, f"{name} has no exact pin in requirements.txt")
+                self.assertTrue(
+                    satisfies(pins[name], specifier),
+                    f"{name}=={pins[name]} is outside the pyproject range {specifier!r}",
+                )
 
     def test_ci_requirements_reuse_the_runtime_pins(self):
         ci = read("requirements-ci.txt")
         self.assertIn("-r requirements.txt", ci)
-        self.assertEqual(pinned(ci).get("ruff"), "0.16.9")
+        self.assertIn("ruff", pinned(ci), "ruff must stay pinned exactly in requirements-ci.txt")
+
+    def test_every_ci_requirement_is_pinned_exactly(self):
+        for name in ("requirements.txt", "requirements-ci.txt"):
+            for line in read(name).splitlines():
+                line = line.split("#", 1)[0].strip()
+                if not line or line.startswith("-r "):
+                    continue
+                with self.subTest(file=name, requirement=line):
+                    self.assertRegex(line, r"^[A-Za-z0-9_.-]+==[^\s;]+$")
 
     def test_ci_installs_the_pinned_file(self):
         workflow = read(".github/workflows/ci.yml")

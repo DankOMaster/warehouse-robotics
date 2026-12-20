@@ -61,8 +61,11 @@ jobs:
           VALTORYN_COVERAGE_XML: generated/coverage.xml
         run: bash .github/scripts/python-checks.sh
 
-      - name: Dependency vulnerability and license report
-        run: python tools/audit_deps.py --vulns --out-md generated/licenses.md
+      # Offline: reads the installed packages' metadata. The vulnerability lookup
+      # (pip-audit against PyPI/OSV) is not here: a newly published advisory or a
+      # network blip must not turn every pull request red. It runs in audit.yml.
+      - name: Dependency license report
+        run: python tools/audit_deps.py --out-md generated/licenses.md
 
       - name: Archive coverage and dependency audit artifacts
         if: ${{ always() }}
@@ -149,7 +152,7 @@ jobs:
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build Fleet API container image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: false
