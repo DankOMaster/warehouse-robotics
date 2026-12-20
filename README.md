@@ -57,12 +57,16 @@ This section covers an interactive WMS order builder, live KPI & bottleneck anal
 
 ## Verification
 
-Automated checks run on GitHub Actions in two workflows under [.github/workflows](.github/workflows):
+Automated checks run on GitHub Actions in four workflows under [.github/workflows](.github/workflows):
 
-- **CI** ([ci.yml](.github/workflows/ci.yml)) runs on every pull request and every push to `main`. It is the merge gate and contains only deterministic checks:
-  - *Python checks and unit tests* ([python-checks.sh](.github/scripts/python-checks.sh)): `ruff` lint, documentation/config/threshold/interface/facility checks, fleet coordination simulation, API and benchmark smoke tests, generators, kinematics, the synthetic-log validation pipeline, the offline unit-test suite, and the simulated CiA 402 bench self-test.
-  - *ROS 2 Jazzy build and tests*: workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status.
+- **CI** ([ci.yml](.github/workflows/ci.yml)) runs on every pull request and every push to `main`. It is the merge gate and contains only checks whose result depends on the code, not on simulator timing or on advisories published later:
+  - *Python checks and unit tests* ([python-checks.sh](.github/scripts/python-checks.sh)): `ruff` lint, `mypy` type check, documentation/config/threshold/interface/facility checks, fleet coordination simulation, API and benchmark smoke tests, generators, kinematics, the synthetic-log validation pipeline, coverage-gated unit tests, wheel build and SBOM generation, the offline dependency license check, and the simulated CiA 402 bench self-test.
+  - *ROS 2 Jazzy build and tests*: `cppcheck`, workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status.
+  - *Fleet API container build smoke test* and *VDA 5050 Mosquitto broker integration test* (a digest-pinned Mosquitto container and the live VDA 5050 tests).
+  - *CI result*: fails unless every job above succeeded.
 - **Simulation** ([simulation.yml](.github/workflows/simulation.yml)) runs weekly and on demand, never on pull requests, and cannot block a merge. It runs the live headless Gazebo Harmonic + Nav2 checks, each on its own runner: the scenario suite with and without the simulated-status safety gate, the two-robot fleet bring-up, and the three-robot congestion check ([run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py)). Physics and navigation timing vary between runs, so a red run is informational: read the uploaded logs before drawing a conclusion about a commit.
+- **Dependency audit** ([audit.yml](.github/workflows/audit.yml)) runs `pip-audit` against the pinned requirements weekly and on demand. The result depends on advisories published after a commit and on the network, so it never gates a merge.
+- **Release** ([release.yml](.github/workflows/release.yml)) runs on `v*.*.*` tags and on manual dispatch: re-verification, the vulnerability audit, wheels, SBOM and containers. See [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md) for what it covers and what has actually been exercised.
 
 Run the Python checks locally with `bash .github/scripts/python-checks.sh` after the installs in [CONTRIBUTING.md](CONTRIBUTING.md).
 
