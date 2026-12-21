@@ -76,7 +76,7 @@ def build_sbom(dist_dir: Path | None = None, timestamp: str | None = None) -> di
                 "type": "application",
                 "name": "valtoryn-warehouse-robotics",
                 "version": "0.1.0",
-                "licenses": [{"license": {"id": "Apache-2.0"}}],
+                "licenses": [{"license": {"id": "AGPL-3.0-only"}}],
             },
         },
         "components": components,
