@@ -49,6 +49,21 @@ class PyprojectTests(unittest.TestCase):
         self.assertTrue(self.data["version"])
         self.assertEqual(self.data["license"]["text"], "AGPL-3.0-only")
 
+    def test_all_ros_packages_declare_the_project_license(self):
+        package_manifests = (
+            "src/valtoryn_drive/package.xml",
+            "src/valtoryn_safety/package.xml",
+            "src/valtoryn_task_bt/package.xml",
+            "src/valtoryn_bringup/package.xml",
+            "src/valtoryn_facility/package.xml",
+            "src/valtoryn_lifecycle/package.xml",
+            "src/valtoryn_interfaces/package.xml",
+            "src/valtoryn_diff_drive/package.xml",
+        )
+        for path in package_manifests:
+            with self.subTest(manifest=path):
+                self.assertIn("<license>AGPL-3.0-only</license>", read(path))
+
     def test_runtime_dependencies_match_the_package_manifest(self):
         deps = " ".join(self.data["dependencies"]).lower()
         self.assertIn("pyyaml", deps)
