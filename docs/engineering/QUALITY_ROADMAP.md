@@ -15,7 +15,7 @@
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
 | Phase 5 | UI consolidation and visual redesign | Not started | `1` operator UI at `/`; `0` clipping/overlap/`< 12px` UI text; `390px` usable | 0 / 4 | Retires `/wms` and merges 2D/3D workflow |
-| Phase 6 | Repository hygiene | Not started | `0` committed `generated/` outputs; single asset tree; CI bundle check | 0 / 4 | Fixes `F-01`..`F-07` |
+| Phase 6 | Repository hygiene | In progress | `generated/` untracked (met); single asset tree; CI bundle check | 1 / 4 | Fixes `F-01`..`F-07` |
 | Phase 7 | Measurement baselines | Not started | Recorded CPU, memory, latency, FPS, coverage, and complexity baselines | 0 / 3 | Supplies measured numbers before any runtime migration |
 
 ---
@@ -359,25 +359,21 @@
 
 ## Phase 6 — Repo hygiene
 
-**Goal:** Eliminate unverified committed build artifacts, duplicated asset trees, dead `generated/` files, and unmonitored dependency locks (`F-01`..`F-07`).
+**Goal:** Eliminate unverified committed build artifacts, duplicated asset trees, and unmonitored dependency locks (`F-01`..`F-07`).
 
 **Exit criteria:**
-1. Committed `generated/` outputs removed and `/generated/` gitignored.
+1. `generated/` stays untracked and git-ignored (already true; `git ls-files generated` is empty).
 2. `worlds/` and `maps/` exist in one canonical tree (`src/valtoryn_bringup/`), with `0` duplicate copies required.
 3. Frontend build reproducibility (if retained) and npm dependency advisories are verified automatically in CI and Dependabot.
 4. Container/runtime Python versions (`Dockerfile`, `ci.yml`, `pyproject.toml`) are aligned.
 
-- [ ] **Step 6.1 — Remove committed `generated/` files and ignore ephemeral build outputs**
-  - **Goal:** Remove the `13` unreferenced committed files in `generated/` (`F-02`) and add `/generated/` to `.gitignore` while keeping CI artifact generation (`coverage.xml`, `licenses.md`, `scenario_metrics.json`) working cleanly.
-  - **Exact files:** `generated/*` (git rm), `.gitignore`.
-  - **Exact commands:**
-    - `Select-String -Path src\*,tests\*,tools\*,.github\* -Pattern "ref-amr-diff-v1_launch|test_amr01|_vda_order\.schema"` (confirm `0` runtime dependencies)
-    - `git rm -r generated/`
-    - Add `generated/` to `.gitignore`
-    - `bash .github/scripts/python-checks.sh`
-  - **Acceptance check:** `git ls-files generated/` returns `0` files; `python-checks.sh` passes end-to-end.
-  - **Risk and rollback:** Low risk; `gen_urdf.py`, `gen_launch.py`, and `run_scenarios.py` regenerate files on demand; rollback via `git revert`.
-  - **Size `[EST]`:** S (`1 h`).
+- [x] **Step 6.1 — Confirm ephemeral build outputs stay untracked (already satisfied)**
+  - **Goal:** Keep `generated/` out of version control. A first draft of the audit wrongly reported committed files there (`F-02` is corrected); on `main`, `generated/` is ignored and has `0` tracked files.
+  - **Exact files:** `.gitignore` (line `generated/`).
+  - **Exact commands:** `git ls-files generated | wc -l`
+  - **Acceptance check:** the command prints `0`.
+  - **Risk and rollback:** none; nothing to change.
+  - **Size `[EST]`:** none.
   - **Dependencies:** Phase 0.
 
 - [ ] **Step 6.2 — Deduplicate `worlds/` and `maps/` into `src/valtoryn_bringup/`**
