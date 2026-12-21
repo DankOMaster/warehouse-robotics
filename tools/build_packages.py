@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import subprocess
 import sys
 import zipfile
@@ -28,9 +29,35 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def verify_facility_data(wheel_name: str, names: list[str], read_text) -> None:
+    """The facility wheel must carry the dashboards and the built 3D twin.
+
+    ``package_data`` is easy to leave behind when static files are added: the files
+    work from a source checkout, then 404 from an installed wheel or container image.
+    ``read_text(name)`` returns a file's text from the archive."""
+    required = (
+        "valtoryn_facility/dashboard/index.html",
+        "valtoryn_facility/digital_twin/index.html",
+    )
+    for needed in required:
+        if needed not in names:
+            raise ValueError(f"Wheel {wheel_name} is missing {needed}")
+    index = read_text("valtoryn_facility/digital_twin/index.html")
+    referenced = re.findall(r"/twin/(assets/[\w.-]+)", index)
+    if not referenced:
+        raise ValueError(f"Wheel {wheel_name}: digital_twin/index.html references no assets")
+    for asset in referenced:
+        if f"valtoryn_facility/digital_twin/{asset}" not in names:
+            raise ValueError(f"Wheel {wheel_name} is missing digital_twin/{asset}")
+
+
 def verify_wheel(wheel_path: Path) -> None:
     with zipfile.ZipFile(wheel_path, "r") as zf:
         names = zf.namelist()
+        if wheel_path.name.startswith("valtoryn_facility-"):
+            verify_facility_data(
+                wheel_path.name, names, lambda n: zf.read(n).decode("utf-8")
+            )
     if not any(name.endswith(".dist-info/METADATA") for name in names):
         raise ValueError(f"Wheel {wheel_path.name} is missing .dist-info/METADATA")
     if not any(name.endswith(".dist-info/WHEEL") for name in names):

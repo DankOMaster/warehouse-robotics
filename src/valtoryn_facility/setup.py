@@ -6,7 +6,9 @@ setup(
     name=package_name,
     version="0.1.0",
     packages=find_packages(exclude=["test"]),
-    package_data={"valtoryn_facility": ["dashboard/*"]},
+    package_data={
+        "valtoryn_facility": ["dashboard/*", "digital_twin/*", "digital_twin/assets/*"]
+    },
     include_package_data=True,
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
