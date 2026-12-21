@@ -28,4 +28,4 @@ Warehouse robots can injure people and damage property. Nothing in this reposito
 
 Do not use this repository alone to operate a robot around people or property.
 
-The software is provided "AS IS" without warranty, as stated in the [Apache License 2.0](LICENSE).
+The software is provided "AS IS" without warranty, as stated in the [GNU Affero General Public License v3.0](LICENSE).
