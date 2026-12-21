@@ -64,6 +64,19 @@ class PyprojectTests(unittest.TestCase):
             with self.subTest(manifest=path):
                 self.assertIn("<license>AGPL-3.0-only</license>", read(path))
 
+    def test_interactive_dashboards_show_agpl_legal_notices_and_source_links(self):
+        dashboards = (
+            "tools/wms_dashboard.html",
+            "src/valtoryn_facility/valtoryn_facility/dashboard/index.html",
+        )
+        for path in dashboards:
+            html = read(path)
+            with self.subTest(dashboard=path):
+                self.assertIn("GNU AGPL v3.0-only", html)
+                self.assertIn("Copyright © 2024–2026 Valtoryn", html)
+                self.assertIn("/blob/main/LICENSE", html)
+                self.assertIn("warehouse-robotics", html)
+
     def test_runtime_dependencies_match_the_package_manifest(self):
         deps = " ".join(self.data["dependencies"]).lower()
         self.assertIn("pyyaml", deps)
