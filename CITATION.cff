@@ -11,6 +11,7 @@ abstract: >-
   simulation; no physical robot validation, safety certification, or
   production deployment is claimed.
 authors:
+  - name: "Valtoryn"
   - family-names: "Bhogesara"
     given-names: "Ram"
     alias: "bhogesararam23"
