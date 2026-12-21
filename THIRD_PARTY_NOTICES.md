@@ -8,9 +8,9 @@ The dependency and license audit is still a release task; entries below reflect 
 
 | Package | Version | License | Source |
 |---|---|---|---|
-| PyYAML | 6.0.3 (pinned in `requirements-ci.txt`) | MIT | https://github.com/yaml/pyyaml |
-| jsonschema | 4.26.0 (pinned in `requirements-ci.txt`) | MIT | https://github.com/python-jsonschema/jsonschema |
-| ruff | 0.16.9 (pinned in `requirements-ci.txt`, dev only) | MIT | https://github.com/astral-sh/ruff |
+| PyYAML | 6.0.5 (pinned in `requirements.txt`) | MIT | https://github.com/yaml/pyyaml |
+| jsonschema | 4.26.0 (pinned in `requirements.txt`) | MIT | https://github.com/python-jsonschema/jsonschema |
+| ruff | 0.17.8 (pinned in `requirements-ci.txt`, dev only) | MIT | https://github.com/astral-sh/ruff |
 
 ## Python (optional runtime extras)
 
@@ -18,6 +18,24 @@ The dependency and license audit is still a release task; entries below reflect 
 |---|---|---|---|
 | paho-mqtt | >=2.0,<3.0 (`vda-mqtt` extra) | EPL-2.0 / EDL-1.0 | https://github.com/eclipse/paho.mqtt.python |
 | python-can | not pinned (SocketCAN only) | LGPL-3.0 | https://github.com/hardbyte/python-can |
+
+## JavaScript (3D digital twin frontend, served at `/twin`)
+
+Source in `frontend/`; the compiled build is committed in `src/valtoryn_facility/valtoryn_facility/digital_twin/` (see ADR-016). Versions and licenses are those recorded in `frontend/package-lock.json`.
+
+Code from these packages is part of the shipped bundle:
+
+| Package | Version | License | Source |
+|---|---|---|---|
+| react | 18.3.1 | MIT | https://github.com/facebook/react |
+| react-dom | 18.3.1 | MIT | https://github.com/facebook/react |
+| three | 0.170.0 | MIT | https://github.com/mrdoob/three.js |
+| zustand | 5.1.0 | MIT | https://github.com/pmndrs/zustand |
+| lucide-react | 0.468.0 | ISC | https://github.com/lucide-icons/lucide |
+
+Build-time only, not shipped: Vite 6.4.6, `@vitejs/plugin-react` 4.7.0, TypeScript 5.9.3 (Apache-2.0), Tailwind CSS 3.4.19, PostCSS, Autoprefixer and the `@types/*` packages (MIT), plus their dependencies. Across all locked development-only packages the lockfile reports MIT (167), ISC (10), Apache-2.0 (4), BSD-3-Clause (2) and CC-BY-4.0 (1).
+
+The committed bundle does not embed per-library license banners; this table and the lockfile are the record. Whether that satisfies the notice requirements for redistributing the bundle has not been legally reviewed.
 
 ## ROS 2 / system dependencies (Jazzy on Ubuntu 24.04)
 

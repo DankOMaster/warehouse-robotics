@@ -511,3 +511,59 @@ from delays in a multi-robot campaign.
 
 **Unresolved.** Whether a target site requires delay propagation in its WMS contract; whether VDA
 5050 `cancelOrder`/`startPause` support is required for master interoperability.
+
+---
+
+## ADR-016 — 3D digital twin frontend: React + TypeScript + Three.js, committed reproducible build
+
+**Status:** Decided · **Date:** 2026-12-21 · **Context:** pull request #208 (AI 2.0 digital twin)
+
+**Context.** The fleet server is a standard-library HTTP server (`api.py`) with dependency-free
+HTML/JS dashboards (`/`, `/wms`). The AI 2.0 work adds an interactive 3D view of the warehouse
+(`/twin`): racks, docks, robots with route and congestion overlays, camera modes, replay and a set of
+control panels. CLAUDE.md requires a recorded justification before adding a framework or dependencies.
+
+**Options.**
+1. **Extend the dependency-free approach** (vanilla JS with canvas or SVG, 2D only).
+2. **React 18 + TypeScript + Three.js + Zustand + Tailwind, built with Vite; commit the build output**
+   so the Python server and wheel need no Node at runtime.
+3. **Require Node at runtime** (run a dev/SSR server next to the Python server).
+4. **Python-side 3D** (a plotting or visualization library rendered to the browser).
+
+**Evidence.**
+- The five packages that end up in the shipped bundle are MIT or ISC licensed: `react` 18.3.1,
+  `react-dom` 18.3.1, `three` 0.170.0, `zustand` 5.1.0 (MIT) and `lucide-react` 0.468.0 (ISC)
+  [FACT `frontend/package-lock.json`, read 2026-12-21]. Build-time tools (Vite 6.4.6, TypeScript
+  5.9.3, Tailwind 3.4.19 and their dependencies) are not shipped; the lockfile lists MIT, ISC,
+  BSD-3-Clause, Apache-2.0 and one CC-BY-4.0 package among them [FACT same file].
+- With Node 22.23.5 and npm 10.9.9, `npm ci` followed by `npm run build` (`tsc && vite build`)
+  reproduced the committed `digital_twin/` output byte for byte, twice [FACT run 2026-12-21].
+  The build is 794 kB of JavaScript (209 kB gzip) and 25 kB of CSS [FACT Vite output].
+- Option 1 cannot show the 3D scene the feature is for. Option 3 adds a second runtime process to
+  every deployment. Option 4 was not prototyped [UNRESOLVED].
+- No rendering-performance measurement exists. Claims such as a frame rate are not made [UNRESOLVED].
+
+**Trade-offs.** A JavaScript toolchain (about 200 locked packages, almost all build-time) enters a
+Python project. A committed minified bundle cannot be reviewed line by line; its trustworthiness rests
+on the reproducible build above, not on reading it. The server and the wheel stay Node-free.
+
+**Recommendation.** Option 2, with these conditions [REC]:
+1. The whole `digital_twin/` output is committed together with `frontend/` changes (asset names carry
+   a content hash, so a partial update breaks the page).
+2. `tools/build_packages.py` fails the wheel build if `digital_twin/index.html` or any asset it
+   references is missing from the facility wheel.
+3. Every interactive page shows the AGPL-3.0-only notice and source link; `/twin` does so from
+   `frontend/index.html`, outside the React root. `tests/test_project_metadata.py` checks both the
+   source and the build output.
+4. Third-party notices for the shipped packages are kept in `THIRD_PARTY_NOTICES.md`.
+
+**Risks.** No CI job rebuilds the bundle and compares it, so a source change committed without a
+rebuild would not be caught. Dependabot is not configured for the npm ecosystem
+(`.github/dependabot.yml` covers `github-actions`, `pip` and `docker`), so frontend dependencies
+receive no automated updates or advisories. The committed bundle carries no per-library license
+banners.
+
+**Unresolved.** Whether to add a scheduled rebuild-and-compare job and an npm Dependabot entry;
+whether the MIT/ISC notice obligations are met for the redistributed bundle by
+`THIRD_PARTY_NOTICES.md` and the lockfile alone (not legally reviewed); browser-level automated
+tests of the twin (the page was loaded once by hand with no console errors).
