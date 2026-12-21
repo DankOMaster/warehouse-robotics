@@ -88,7 +88,7 @@ export function App() {
   }, [setState, setConnected]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#05080d] text-slate-100">
+    <div className="flex h-[calc(100vh-1.5rem)] w-screen flex-col overflow-hidden bg-[#05080d] text-slate-100">
       <TopBar />
 
       <div className="relative flex flex-1 overflow-hidden">
