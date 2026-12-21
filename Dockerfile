@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt pyproject.toml README.md LICENSE NOTICE ./
+COPY requirements.txt pyproject.toml README.md LICENSE NOTICE COPYRIGHT.md RELICENSING.md ./
 COPY src/valtoryn_facility ./src/valtoryn_facility
 COPY src/valtoryn_drive ./src/valtoryn_drive
 COPY src/valtoryn_lifecycle ./src/valtoryn_lifecycle
