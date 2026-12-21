@@ -17,7 +17,7 @@ authors:
   - family-names: "Pandit"
     given-names: "Bhavik"
 repository-code: "https://github.com/valtoryn/warehouse-robotics"
-license: Apache-2.0
+license: AGPL-3.0-only
 keywords:
   - robotics
   - warehouse automation
