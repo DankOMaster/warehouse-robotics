@@ -4,7 +4,9 @@
 > Each row is a source that was opened and read for the cited research document. Source IDs are unique across the repository and are cited inline as `[Rxx-Syy]`.
 > The "Accessed" column is the date the source was inspected. Publication/revision dates are copied from the source page where one was visible; "n/a" means none was visible.
 
-Total sources: **486** across **8** research documents.
+Total sources: **486** across **8** research documents, plus **35** primary architecture/runtime sources (`[LRS-S01]`–`[LRS-S35]`) appended below.
+
+> **Checker note:** `python tools/check_docs.py --build-sources` currently regenerates only the `R01–R08` sections from `docs/research/*.md` (tracked in [Quality roadmap](../engineering/QUALITY_ROADMAP.md)). Preserve the `LRS-Sxx` section below if regenerating `R01–R08` before the script is extended.
 
 ## 01-robotics-ecosystem.md (37 sources)
 
@@ -547,3 +549,45 @@ Defined in [docs\research\08-safety-and-verification.md](../research/08-safety-a
 | R08-S57 | Automated Guided Vehicles (AGVs) — English summary | Suva, hosted on safe-machines-at-work.org | https://www.safe-machines-at-work.org/fileadmin/user_upload/content/digital_manufacturing/digital_connectivity/Automated_guided_vehicles.pdf | n/a (not stated on page) | 2026-11-07 | AGV hazard overview and mitigation list |
 | R08-S58 | AGV & AMR Safety Standards Have Recently Evolved (manufacturer claim) | Dematic | https://www.dematic.com/en-us/insights/articles/agv-and-amr-safety-standards/ | n/a (not stated on page) | 2026-11-07 | Warning/protective field pattern; muting measures (manufacturer statement) |
 | R08-S59 | Battery Module and Pack Testing for Manufacturers | UL Solutions | https://www.ul.com/services/battery-module-and-pack-testing-manufacturers | n/a (not stated on page) | 2026-11-07 | UL 1973 / UL 2271 named uses; BMS functional safety service |
+
+## LANGUAGE_AND_RUNTIME_STRATEGY.md (35 sources)
+
+Defined in [docs/architecture/LANGUAGE_AND_RUNTIME_STRATEGY.md](../architecture/LANGUAGE_AND_RUNTIME_STRATEGY.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| LRS-S01 | Status of Python versions | Python Software Foundation | https://devguide.python.org/versions/ | n/a (live tracker; PEPs 619, 693, 719, 745, 790) | 2026-12-21 | Python 3.10 EOL (2026-10-01); 3.12–3.15 support windows |
+| LRS-S02 | ROS 2 Distributions (`Releases.rst`) | Open Robotics (`ros2/ros2_documentation`) | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/Releases.rst | n/a | 2026-12-21 | Humble (May 2027), Jazzy (May 2029), Kilted (Nov 2026), Lyrical (May 2031) dates |
+| LRS-S03 | REP 2000: ROS 2 Releases and Target Platforms | Open Robotics (`ros-infrastructure/rep`) | https://raw.githubusercontent.com/ros-infrastructure/rep/master/rep-2000.rst | n/a | 2026-12-21 | Jazzy Ubuntu 24.04 amd64/arm64 Tier 1 platforms and RMW tiers |
+| LRS-S04 | `rclcpp` Quality Declaration (Jazzy) | Open Robotics (`ros2/rclcpp`) | https://raw.githubusercontent.com/ros2/rclcpp/jazzy/rclcpp/QUALITY_DECLARATION.md | n/a | 2026-12-21 | `rclcpp` Quality Level 1 status and SemVer stability rules |
+| LRS-S05 | `ros2_control` Controller Manager User Documentation (Jazzy) | `ros2_control` maintainers | https://control.ros.org/jazzy/doc/ros2_control/controller_manager/doc/userdoc.html | Dec 2026 docs | 2026-12-21 | Controller Manager real-time determinism and execution loop behavior |
+| LRS-S06 | ROS 2 for Rust (`ros2_rust` README and v0.8.0 release notes) | `ros2-rust` maintainers | https://raw.githubusercontent.com/ros2-rust/ros2_rust/main/README.md | v0.8.0 (2026-09-23) | 2026-12-21 | `rclrs` features, Lyrical/Jazzy support, `"no stability guarantees"`, `colcon-cargo` workflow |
+| LRS-S07 | `rclrs` Crate Manifest (`Cargo.toml`) | `ros2-rust` maintainers | https://raw.githubusercontent.com/ros2-rust/ros2_rust/main/rclrs/Cargo.toml | v0.8.0 | 2026-12-21 | Apache-2.0 license, Rust `1.85` floor, `ament_rs` runtime binding |
+| LRS-S08 | ROS 2 `jazzy` `distribution.yaml` | Open Robotics (`ros/rosdistro`) | https://raw.githubusercontent.com/ros/rosdistro/master/jazzy/distribution.yaml | n/a | 2026-12-21 | Presence of `rmw_zenoh`/`ros2_canopen` and absence of `ros2_rust`/`rclgo` binary packages |
+| LRS-S09 | PyO3 README and repository metadata | PyO3 maintainers (`PyO3/pyo3`) | https://raw.githubusercontent.com/PyO3/pyo3/main/README.md | v0.30.1 (2026-10-14); `maturin` v1.16.0 | 2026-12-21 | Apache-2.0, Rust `1.85+`, CPython `>=3.9`, `maturin` Python extension packaging |
+| LRS-S10 | Ferrocene Safety-Qualified Rust Toolchain | Ferrous Systems | https://ferrocene.dev/ | Ferrocene 26.11.0 | 2026-12-21 | ISO 26262 (ASIL D) and IEC 61508 (SIL 3/4) toolchain qualification |
+| LRS-S11 | Safety-Critical Rust Consortium README | Rust Foundation | https://raw.githubusercontent.com/rustfoundation/safety-critical-rust-consortium/main/README.md | Announced June 2024 | 2026-12-21 | Ecosystem working group for safety-critical Rust guidelines and tooling |
+| LRS-S12 | `goroslib` README and Archive Notice | `bluenviron` | https://raw.githubusercontent.com/bluenviron/goroslib/main/README.md | Archived 2025-08-31 | 2026-12-21 | Pure-Go ROS 1 client archived after ROS 1 EOL; no ROS 2 path |
+| LRS-S13 | `rclgo` README and repository metadata | TII (`tiiuae/rclgo`) | https://raw.githubusercontent.com/tiiuae/rclgo/main/README.md | Last push 2026-02-25 | 2026-12-21 | Apache-2.0, `cgo` wrapper over `rcl`, Humble instructions, no tagged releases |
+| LRS-S14 | A Guide to the Go Garbage Collector | The Go Project | https://tip.golang.org/doc/gc-guide | n/a | 2026-12-21 | Tracing GC trade-offs vs deterministic allocation-free control loops |
+| LRS-S15 | `ros2_canopen` README | ROS-Industrial (`ros-industrial/ros2_canopen`) | https://raw.githubusercontent.com/ros-industrial/ros2_canopen/master/README.md | Last push 2026-11-27 | 2026-12-21 | Jazzy/Kilted/Lyrical/Rolling CI builds; `"not yet ready for production use"` disclaimer |
+| LRS-S16 | Various Licenses and Comments about Them | Free Software Foundation (GNU) | https://www.gnu.org/licenses/license-list.html | n/a | 2026-12-21 | AGPLv3 compatibility with Apache-2.0, Expat/MIT, BSD-3-Clause, LGPL-3.0, MPL-2.0, PostgreSQL |
+| LRS-S17 | Tauri v2 Security, CSP, App Size & WebView Versions | Tauri Programme | https://v2.tauri.app/security/ | Tauri v2 | 2026-12-21 | Rust/WebView boundary, CSP nonces/hashes, release profile, Apache-2.0 OR MIT |
+| LRS-S18 | Tauri v2 WebView Versions Reference | Tauri Programme | https://v2.tauri.app/reference/webview-versions/ | Tauri v2 | 2026-12-21 | WebView2 (Windows) vs WKWebView (macOS) vs `webkit2gtk` (Linux) behavior |
+| LRS-S19 | Electron Security Best Practices | OpenJS Foundation / Electron | https://www.electronjs.org/docs/latest/tutorial/security | v45.8.2 (2026-12-18) | 2026-12-21 | MIT license, bundled Chromium+Node maintenance and sandboxing model |
+| LRS-S20 | Chromium Embedded Framework `LICENSE.txt` | CEF (`chromiumembedded/cef`) | https://raw.githubusercontent.com/chromiumembedded/cef/master/LICENSE.txt | n/a | 2026-12-21 | BSD-3-Clause license for embedded Chromium C++ wrapper |
+| LRS-S21 | Qt 6 Licensing and Qt WebEngine Licensing | The Qt Company | https://doc.qt.io/qt-6/licensing.html | Qt 6.12 docs | 2026-12-21 | LGPL-3.0 / GPL-3.0 / commercial options; Qt WebEngine Chromium `LGPL-2.1` duties |
+| LRS-S22 | Flutter Impeller Rendering Engine and License | Google / Flutter | https://docs.flutter.dev/perf/impeller | 2026 | 2026-12-21 | BSD-3-Clause license (`flutter/LICENSE`), precompiled Impeller graphics pipeline |
+| LRS-S23 | MDN Progressive Web Apps: Offline and Background Operation | MDN Web Docs | https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Offline_and_background_operation | n/a | 2026-12-21 | Service Worker + Cache API offline web capability |
+| LRS-S24 | SQLite Copyright and Write-Ahead Logging | SQLite Consortium (Hwaci) | https://www.sqlite.org/wal.html | n/a | 2026-12-21 | Public Domain dedication (`copyright.html`) and concurrent single-node WAL mechanics |
+| LRS-S25 | Timescale License Agreement (`LICENSE-TIMESCALE`) | Timescale, Inc. | https://raw.githubusercontent.com/timescale/timescaledb/main/tsl/LICENSE-TIMESCALE | 2020-09-24 | 2026-12-21 | Apache-2.0 core vs non-free TSL wrapper/external-access restrictions |
+| LRS-S26 | PostgreSQL License (`COPYRIGHT`) | PostgreSQL Global Development Group | https://raw.githubusercontent.com/postgres/postgres/master/COPYRIGHT | 1996-2026 | 2026-12-21 | Permissive PostgreSQL license (AGPL-compatible) |
+| LRS-S27 | Protocol Buffers `LICENSE` and gRPC `LICENSE` | Google / CNCF | https://raw.githubusercontent.com/protocolbuffers/protobuf/main/LICENSE | v37.1 / Apache-2.0 gRPC | 2026-12-21 | BSD-3-Clause (Protobuf) and Apache-2.0 (gRPC, FlatBuffers) |
+| LRS-S28 | WebAssembly Overview | W3C WebAssembly Community Group | https://webassembly.org/ | n/a | 2026-12-21 | Portable sandboxed VM compilation target (`wasm-bindgen` Apache-2.0) |
+| LRS-S29 | Migrating from GitHub to Codeberg | Zig Software Foundation | https://ziglang.org/news/migrating-from-github-to-codeberg/ | 2025-11-26 | 2026-12-21 | Zig repository relocation and pre-1.0 ecosystem friction |
+| LRS-S30 | Why Ada? | Ada-Lang Community | https://ada-lang.io/docs/learn/why-ada | n/a | 2026-12-21 | ISO Ada/Alire safety model and tooling scope |
+| LRS-S31 | Julia Manual: Frequently Asked Questions | The Julia Project | https://docs.julialang.org/en/v1/manual/faq/ | v1 | 2026-12-21 | LLVM JIT compilation and dynamic-runtime trade-offs |
+| LRS-S32 | Eclipse Mosquitto `LICENSE.txt` | Eclipse Foundation (`eclipse-mosquitto`) | https://raw.githubusercontent.com/eclipse-mosquitto/mosquitto/master/LICENSE.txt | n/a | 2026-12-21 | Dual `EPL-2.0 OR BSD-3-Clause` (`EDL-1.0`) licensing |
+| LRS-S33 | GitHub metadata: `uv` and `ruff` | Astral (`astral-sh`) | https://api.github.com/repos/astral-sh/uv | uv `0.14.0`, ruff `0.17.8` (2026-12-17) | 2026-12-21 | Apache-2.0 (`uv`) and MIT (`ruff`) maintenance activity |
+| LRS-S34 | GitHub metadata: `rumqtt`, `socketcan-rs`, `axum`, `nlohmann/json` | Upstream crate/library maintainers | https://api.github.com/repos/bytebeamio/rumqtt | 2025-11 to 2026-12 | 2026-12-21 | Apache-2.0/MIT crates for Rust MQTT (`0.25.1`), SocketCAN (`4.0.0`), HTTP (`0.8.9`), C++ JSON (`3.12.0`) |
+| LRS-S35 | GitHub metadata: `ros2_java` | ROS 2 Java (`ros2-java`) | https://api.github.com/repos/ros2-java/ros2_java | Last push 2022-09-09 | 2026-12-21 | Apache-2.0; inactive upstream maintenance since 2022 |

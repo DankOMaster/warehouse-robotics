@@ -8,7 +8,7 @@
 
 | Phase | Scope | Status | Exit target `[REC]` | Steps done | Notes |
 |---|---|---|---|---|---|
-| Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | In progress (branch) | Audit, roadmap, language strategy, and ADR-017 merged | 2 / 3 docs | Documentation-only stage on local branch |
+| Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete on branch | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Documentation-only stage on local branch |
 | Phase 0 | Feature freeze & baseline gate | Not started | Active PR policy + clean test/doc baseline | 0 / 2 | Bug fixes and quality-debt work excepted |
 | Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Not started | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 0 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |

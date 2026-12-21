@@ -567,3 +567,34 @@ banners.
 whether the MIT/ISC notice obligations are met for the redistributed bundle by
 `THIRD_PARTY_NOTICES.md` and the lockfile alone (not legally reviewed); browser-level automated
 tests of the twin (the page was loaded once by hand with no console errors).
+
+
+---
+
+## ADR-017 — Consolidated operator UI shell, Python 3.12 floor, and language boundary
+
+**Status:** Proposed · **Date:** 2026-12-21 · **Context:** [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md), [Quality roadmap](../engineering/QUALITY_ROADMAP.md), and [Language and runtime strategy](LANGUAGE_AND_RUNTIME_STRATEGY.md)
+
+**Context.** The repository currently serves three overlapping web interfaces (`/`, `/wms`, `/twin`) across two polling APIs (`/api/v1/dashboard/state` and `/api/v1/v2/state`), commits an unverified Vite/React/Three.js bundle alongside `2,912` lines of unmonitored npm lockfile (`ADR-016`), declares a `requires-python = ">=3.10"` floor after Python 3.10 reached end-of-life (`2026-10-01` `[FACT LRS-S01]`), and splits Python/C++ work across `42,909` lines of Python and `1,997` lines of C++ without explicit runtime migration gates `[FACT]`.
+
+**Options.**
+1. **Keep the three web UIs and current Python `3.10` floor unchanged** while patching individual defects.
+2. **Consolidate to one device-served Web/PWA operator shell on `/`, raise the Python floor to `>=3.12` (EOL Oct 2028, matching Jazzy/Ubuntu 24.04), keep C++ on ROS/RT paths and Python on tooling/glue, and gate any Rust (`PyO3` / `socketcan-rs`) migration on measured benchmarks.**
+3. **Adopt a native desktop wrapper (`Electron`, `CEF`, `Tauri v2`, or `Qt/Flutter`) and rewrite fleet coordination in Rust immediately.**
+
+**Evidence.**
+- Live inspection at `1440x900` and `390x844` confirmed `/wms` clips `warehouse_ai2.yaml` nodes and renders invisible active buttons (`--accent` undefined), while `/twin` collapses its 3D `<canvas>` to `0px` width on `390x844` mobile and clips `E-STOP` off-screen (`REPO_QUALITY_AUDIT.md` `D-01`, `D-02`) `[FACT]`.
+- Python `3.10` reached EOL on `2026-10-01`; Python `3.12` is supported through `2028-10` and matches ROS 2 Jazzy (`ci.yml`) `[FACT LRS-S01]`, `[LRS-S02]`.
+- `ros2_rust` (`rclrs v0.8.0`) explicitly documents no stability guarantees yet and is absent from `rosdistro` binaries `[FACT LRS-S06]`, `[LRS-S08]`; `goroslib` is archived and `rclgo` lacks releases `[FACT LRS-S12]`, `[LRS-S13]`.
+- Plain Web/PWA introduces zero additional client binary footprint or desktop runtime license risk (`Electron`/`CEF` add `80–200+ MB` Chromium payloads; `Qt WebEngine` pulls Chromium `LGPL-2.1` duties `[FACT LRS-S21]`; `Tauri v2` Linux `webkit2gtk` WebGL behavior varies across distros `[FACT LRS-S18]`).
+
+**Trade-offs.** Retiring `/wms` and consolidating `/` + `/twin` into one task-first operator UI reduces duplicated UI surface (`9,638` lines across `3` stacks) and simplifies maintenance for two maintainers, at the cost of a one-time UI refactor (`QUALITY_ROADMAP.md` Phase 5) and settling whether the unified `/` shell keeps an optional lazy Three.js 3D view (requiring CI npm verification) or stays Vanilla SVG 2D. Raising the Python floor to `3.12` drops EOL `3.10`/`3.11` environments cleanly because Jazzy already targets `3.12`. Deferring Rust keeps build complexity low today while defining concrete benchmark triggers before adding `PyO3`/`maturin` or `socketcan-rs`.
+
+**Proposal `[REC]`.**
+1. **Language boundary:** Keep C++ (`C++17`/`C++20`) exclusively for `ros2_control` plugins, Nav2 plugins, and BehaviorTree.CPP nodes; confine Python (`>=3.12`) to tooling, tests, configuration generators, ROS lifecycle supervision, and single-host coordinator prototyping; keep `rclrs` and Go out of the ROS robot path.
+2. **UI & desktop runtime:** Standardize on **one plain Web / PWA operator UI served at `/`** (retiring `/wms` and eliminating duplicated panels/endpoints), with zero native desktop wrapper (`Electron`/`CEF`/`Tauri`/`Qt`/`Flutter`).
+3. **Measure-first migrations:** Require recorded `benchmark_fleet.py`, `run_drive_bench_check.py`, or Chrome DevTools performance baselines (`QUALITY_ROADMAP.md` Phase 7) before migrating any hot loop (`coordinator`/`pathfinding` via `PyO3`, or `valtoryn_drive` via `socketcan-rs`) to Rust.
+
+**Risks.** If consolidated `/` keeps Three.js 3D via Vite/TypeScript, failing to enforce CI rebuild checks and npm Dependabot would preserve supply-chain drift (`ADR-016` risk). Dropping Python `3.10` breaks local hosts still running Ubuntu `22.04` system Python outside containers.
+
+**Unresolved.** Whether the single consolidated `/` UI retains Three.js 3D behind a lazy toggle (kept under CI bundle checks + npm Dependabot) or reverts to dependency-free 2D SVG (`QUALITY_ROADMAP.md` Step 5.2); measured `30`-robot Python coordinator latency and physical CAN loop jitter (`issue #18`).
