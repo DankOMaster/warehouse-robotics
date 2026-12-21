@@ -56,6 +56,29 @@ ALLOWED_COMPOUND_TOKENS = frozenset(
 )
 
 
+# The workspace's own distributions are published under the project license (AGPL-3.0-only,
+# see pyproject.toml). The allowlists above are the policy for third-party dependencies and
+# deliberately do not include AGPL, so a copyleft dependency still needs a human decision.
+# A workspace package with any license other than the project's is still reported.
+PROJECT_LICENSE = "AGPL-3.0-only"
+PROJECT_DISTRIBUTIONS = frozenset(
+    {
+        "valtoryn-warehouse-robotics",
+        "valtoryn-drive",
+        "valtoryn-facility",
+        "valtoryn-lifecycle",
+        "valtoryn-safety",
+    }
+)
+
+
+def _is_dependency_allowed(name: str, license_name: str) -> bool:
+    """Policy for one installed distribution: the project's own, or an allowed third party."""
+    if name.lower().replace("_", "-") in PROJECT_DISTRIBUTIONS:
+        return license_name == PROJECT_LICENSE
+    return _is_license_allowed(license_name)
+
+
 def _meta_str(meta: importlib_metadata.PackageMetadata, key: str) -> str:
     return (meta[key] or "").strip() if key in meta else ""
 
@@ -106,7 +129,7 @@ def collect_licenses() -> list[dict[str, str]]:
                 "name": name,
                 "version": dist.version,
                 "license": lic,
-                "allowed": "true" if _is_license_allowed(lic) else "false",
+                "allowed": "true" if _is_dependency_allowed(name, lic) else "false",
             }
         )
     return records

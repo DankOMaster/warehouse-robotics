@@ -1,0 +1,289 @@
+# Smart Warehouse AI 2.0 — Expanded Multi-Aisle Digital Twin Facility
+#
+# Valid against schemas/facility-map.schema.json.
+# Designed for 1 to 24+ autonomous mobile robots with:
+#   - 4 parallel rack aisles (A: y=6, B: y=2, C: y=-2, D: y=-6)
+#   - 5 vertical cross-aisles (x = -10, -5, 0, 5, 10)
+#   - 4 West pickup stations + 2 mid-floor rack shelf stations (Shelf A–F)
+#   - 4 East outbound loading / delivery docks
+#   - 4 charging bays (north-west & south-east) for dual-side queue balance
+#   - Central speed-limit zone, pallet keep-out zone, toggleable blocked zone
+#
+# Status: implemented software simulation map. Not validated on physical hardware.
+
+schema_version: "1.0.0"
+name: "warehouse-ai-2"
+facility_map_version: 1
+frame: "map"
+default_speed: 1.2
+
+nodes:
+  # West pickup stations (Shelf A-D feed bays)
+  - id: "pick_1"
+    node_type: "station"
+    pose: { x: -13.0, y: 6.0, theta: 0.0 }
+  - id: "pick_2"
+    node_type: "station"
+    pose: { x: -13.0, y: 2.0, theta: 0.0 }
+  - id: "pick_3"
+    node_type: "station"
+    pose: { x: -13.0, y: -2.0, theta: 0.0 }
+  - id: "pick_4"
+    node_type: "station"
+    pose: { x: -13.0, y: -6.0, theta: 0.0 }
+
+  # Charging bays (North-West & South-East)
+  - id: "charge_1"
+    node_type: "charging"
+    pose: { x: -10.0, y: 9.0, theta: -1.570796 }
+  - id: "charge_2"
+    node_type: "charging"
+    pose: { x: -5.0, y: 9.0, theta: -1.570796 }
+  - id: "charge_3"
+    node_type: "charging"
+    pose: { x: 5.0, y: -9.0, theta: 1.570796 }
+  - id: "charge_4"
+    node_type: "charging"
+    pose: { x: 10.0, y: -9.0, theta: 1.570796 }
+
+  # Aisle A (North, y = 6.0)
+  - id: "a_w"
+    node_type: "junction"
+    pose: { x: -10.0, y: 6.0, theta: 0.0 }
+  - id: "a_mw"
+    node_type: "waypoint"
+    pose: { x: -5.0, y: 6.0, theta: 0.0 }
+  - id: "a_mid"
+    node_type: "waypoint"
+    pose: { x: 0.0, y: 6.0, theta: 0.0 }
+  - id: "a_me"
+    node_type: "waypoint"
+    pose: { x: 5.0, y: 6.0, theta: 0.0 }
+  - id: "a_e"
+    node_type: "junction"
+    pose: { x: 10.0, y: 6.0, theta: 0.0 }
+
+  # Aisle B (North-Central, y = 2.0)
+  - id: "b_w"
+    node_type: "junction"
+    pose: { x: -10.0, y: 2.0, theta: 0.0 }
+  - id: "b_mw"
+    node_type: "waypoint"
+    pose: { x: -5.0, y: 2.0, theta: 0.0 }
+  - id: "b_mid"
+    node_type: "station"
+    pose: { x: 0.0, y: 2.0, theta: 0.0 }
+  - id: "b_me"
+    node_type: "waypoint"
+    pose: { x: 5.0, y: 2.0, theta: 0.0 }
+  - id: "b_e"
+    node_type: "junction"
+    pose: { x: 10.0, y: 2.0, theta: 0.0 }
+
+  # Aisle C (South-Central, y = -2.0)
+  - id: "c_w"
+    node_type: "junction"
+    pose: { x: -10.0, y: -2.0, theta: 0.0 }
+  - id: "c_mw"
+    node_type: "waypoint"
+    pose: { x: -5.0, y: -2.0, theta: 0.0 }
+  - id: "c_mid"
+    node_type: "station"
+    pose: { x: 0.0, y: -2.0, theta: 0.0 }
+  - id: "c_me"
+    node_type: "waypoint"
+    pose: { x: 5.0, y: -2.0, theta: 0.0 }
+  - id: "c_e"
+    node_type: "junction"
+    pose: { x: 10.0, y: -2.0, theta: 0.0 }
+
+  # Aisle D (South, y = -6.0)
+  - id: "d_w"
+    node_type: "junction"
+    pose: { x: -10.0, y: -6.0, theta: 0.0 }
+  - id: "d_mw"
+    node_type: "waypoint"
+    pose: { x: -5.0, y: -6.0, theta: 0.0 }
+  - id: "d_mid"
+    node_type: "waypoint"
+    pose: { x: 0.0, y: -6.0, theta: 0.0 }
+  - id: "d_me"
+    node_type: "waypoint"
+    pose: { x: 5.0, y: -6.0, theta: 0.0 }
+  - id: "d_e"
+    node_type: "junction"
+    pose: { x: 10.0, y: -6.0, theta: 0.0 }
+
+  # East delivery / loading docks
+  - id: "drop_1"
+    node_type: "station"
+    pose: { x: 13.0, y: 6.0, theta: 0.0 }
+  - id: "drop_2"
+    node_type: "station"
+    pose: { x: 13.0, y: 2.0, theta: 0.0 }
+  - id: "drop_3"
+    node_type: "station"
+    pose: { x: 13.0, y: -2.0, theta: 0.0 }
+  - id: "drop_4"
+    node_type: "station"
+    pose: { x: 13.0, y: -6.0, theta: 0.0 }
+
+edges:
+  # West pickup spurs
+  - { id: "e_p1_aw", start_node: "pick_1", end_node: "a_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_p2_bw", start_node: "pick_2", end_node: "b_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_p3_cw", start_node: "pick_3", end_node: "c_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_p4_dw", start_node: "pick_4", end_node: "d_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+  # Charging spurs
+  - { id: "e_c1_aw", start_node: "charge_1", end_node: "a_w", max_velocity: 0.8, bidirectional: true, edge_type: "lane" }
+  - { id: "e_c2_amw", start_node: "charge_2", end_node: "a_mw", max_velocity: 0.8, bidirectional: true, edge_type: "lane" }
+  - { id: "e_c3_dme", start_node: "charge_3", end_node: "d_me", max_velocity: 0.8, bidirectional: true, edge_type: "lane" }
+  - { id: "e_c4_de", start_node: "charge_4", end_node: "d_e", max_velocity: 0.8, bidirectional: true, edge_type: "lane" }
+
+  # Horizontal Aisle A
+  - { id: "e_aw_amw", start_node: "a_w", end_node: "a_mw", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_amw_amid", start_node: "a_mw", end_node: "a_mid", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_amid_ame", start_node: "a_mid", end_node: "a_me", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_ame_ae", start_node: "a_me", end_node: "a_e", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+
+  # Horizontal Aisle B
+  - { id: "e_bw_bmw", start_node: "b_w", end_node: "b_mw", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bmw_bmid", start_node: "b_mw", end_node: "b_mid", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bmid_bme", start_node: "b_mid", end_node: "b_me", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bme_be", start_node: "b_me", end_node: "b_e", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+
+  # Horizontal Aisle C
+  - { id: "e_cw_cmw", start_node: "c_w", end_node: "c_mw", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cmw_cmid", start_node: "c_mw", end_node: "c_mid", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cmid_cme", start_node: "c_mid", end_node: "c_me", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cme_ce", start_node: "c_me", end_node: "c_e", max_velocity: 1.1, bidirectional: true, edge_type: "lane" }
+
+  # Horizontal Aisle D
+  - { id: "e_dw_dmw", start_node: "d_w", end_node: "d_mw", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_dmw_dmid", start_node: "d_mw", end_node: "d_mid", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_dmid_dme", start_node: "d_mid", end_node: "d_me", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+  - { id: "e_dme_de", start_node: "d_me", end_node: "d_e", max_velocity: 1.2, bidirectional: true, edge_type: "lane" }
+
+  # Vertical cross-aisles (West x=-10, Mid-West x=-5, Center x=0, Mid-East x=5, East x=10)
+  - { id: "e_aw_bw", start_node: "a_w", end_node: "b_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bw_cw", start_node: "b_w", end_node: "c_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cw_dw", start_node: "c_w", end_node: "d_w", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_amw_bmw", start_node: "a_mw", end_node: "b_mw", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bmw_cmw", start_node: "b_mw", end_node: "c_mw", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cmw_dmw", start_node: "c_mw", end_node: "d_mw", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_amid_bmid", start_node: "a_mid", end_node: "b_mid", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bmid_cmid", start_node: "b_mid", end_node: "c_mid", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cmid_dmid", start_node: "c_mid", end_node: "d_mid", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_ame_bme", start_node: "a_me", end_node: "b_me", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_bme_cme", start_node: "b_me", end_node: "c_me", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cme_dme", start_node: "c_me", end_node: "d_me", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_ae_be", start_node: "a_e", end_node: "b_e", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_be_ce", start_node: "b_e", end_node: "c_e", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_ce_de", start_node: "c_e", end_node: "d_e", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+  # East delivery spurs
+  - { id: "e_ae_d1", start_node: "a_e", end_node: "drop_1", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_be_d2", start_node: "b_e", end_node: "drop_2", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_ce_d3", start_node: "c_e", end_node: "drop_3", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_de_d4", start_node: "d_e", end_node: "drop_4", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+zones:
+  # Central speed-limit zone (shared human/AMR crossing corridor)
+  - id: "zone_central_slow"
+    zone_type: "speed_limit"
+    polygon: [[-4.8, -3.0], [4.8, -3.0], [4.8, 3.0], [-4.8, 3.0]]
+    speed_limit: 0.7
+    active: true
+
+  # Staging pillar keep-out between central rack bays (clear of all route edges)
+  - id: "zone_staging_keepout"
+    zone_type: "keep_out"
+    polygon: [[-3.3, 3.4], [-1.7, 3.4], [-1.7, 4.6], [-3.3, 4.6]]
+    active: true
+
+  # Toggleable maintenance corridor in Aisle A (inactive by default)
+  - id: "zone_aisle_a_maint"
+    zone_type: "blocked"
+    polygon: [[-2.0, 5.5], [2.0, 5.5], [2.0, 6.5], [-2.0, 6.5]]
+    active: false
+
+assets:
+  - id: "pick_station_a"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: -13.0, y: 6.0, theta: 0.0 }
+    parent_node: "pick_1"
+  - id: "pick_station_b"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: -13.0, y: 2.0, theta: 0.0 }
+    parent_node: "pick_2"
+  - id: "pick_station_c"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: -13.0, y: -2.0, theta: 0.0 }
+    parent_node: "pick_3"
+  - id: "pick_station_d"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: -13.0, y: -6.0, theta: 0.0 }
+    parent_node: "pick_4"
+  - id: "shelf_station_e"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: 0.0, y: 2.0, theta: 0.0 }
+    parent_node: "b_mid"
+  - id: "shelf_station_f"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: 0.0, y: -2.0, theta: 0.0 }
+    parent_node: "c_mid"
+  - id: "drop_dock_1"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 13.0, y: 6.0, theta: 0.0 }
+    parent_node: "drop_1"
+  - id: "drop_dock_2"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 13.0, y: 2.0, theta: 0.0 }
+    parent_node: "drop_2"
+  - id: "drop_dock_3"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 13.0, y: -2.0, theta: 0.0 }
+    parent_node: "drop_3"
+  - id: "drop_dock_4"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 13.0, y: -6.0, theta: 0.0 }
+    parent_node: "drop_4"
+  - id: "charger_1"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: -10.0, y: 9.0, theta: -1.570796 }
+    parent_node: "charge_1"
+    available: true
+  - id: "charger_2"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: -5.0, y: 9.0, theta: -1.570796 }
+    parent_node: "charge_2"
+    available: true
+  - id: "charger_3"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: 5.0, y: -9.0, theta: 1.570796 }
+    parent_node: "charge_3"
+    available: true
+  - id: "charger_4"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: 10.0, y: -9.0, theta: 1.570796 }
+    parent_node: "charge_4"
+    available: true

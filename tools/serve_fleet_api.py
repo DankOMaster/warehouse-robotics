@@ -145,9 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--robots",
         type=int,
-        choices=(2, 3),
         default=None,
-        help="number of robots in the initial fleet (default: 3 when facility has >1 charging stations, else 2)",
+        help="number of robots in the initial fleet (1..30; defaults to 6 on warehouse-ai-2, 3 on dual-charger, else 2)",
     )
     parser.add_argument(
         "--avoid-occupied",
@@ -205,24 +204,49 @@ def main(argv: list[str] | None = None) -> int:
         fleet = build_fleet()
         num_robots = args.robots
         if num_robots is None:
-            num_robots = (
-                3 if len(facility.assets_of_type("charging_station")) > 1 else 2
-            )
+            if facility.name == "warehouse-ai-2":
+                num_robots = 6
+            else:
+                num_robots = (
+                    3 if len(facility.assets_of_type("charging_station")) > 1 else 2
+                )
+        if not 1 <= num_robots <= 30:
+            print("ERROR: --robots must be between 1 and 30", file=sys.stderr)
+            return 1
         avoid_occupied = args.avoid_occupied or num_robots >= 3
-        if num_robots == 3:
+        if num_robots >= 3:
             from valtoryn_facility.coordinator import RobotState
 
-            start_node = (
-                "charge_east"
-                if "charge_east" in facility.nodes
-                else ("east_c" if "east_c" in facility.nodes else next(iter(facility.nodes)))
-            )
-            fleet["amr_03"] = RobotState(
-                robot_id="amr_03",
-                at_node=start_node,
-                capabilities=dict(fleet["amr_02"].capabilities),
-                battery=0.92,
-            )
+            if "amr_03" not in fleet and num_robots == 3:
+                start_node = (
+                    "charge_east"
+                    if "charge_east" in facility.nodes
+                    else ("east_c" if "east_c" in facility.nodes else next(iter(facility.nodes)))
+                )
+                fleet["amr_03"] = RobotState(
+                    robot_id="amr_03",
+                    at_node=start_node,
+                    capabilities=dict(fleet["amr_02"].capabilities),
+                    battery=0.92,
+                )
+            elif num_robots > 3:
+                caps = dict(fleet["amr_01"].capabilities)
+                spawn_nodes = sorted(
+                    facility.nodes.values(),
+                    key=lambda n: (
+                        0 if n.node_type == "charging" else (1 if n.node_type == "junction" else 2),
+                        n.id,
+                    ),
+                )
+                fleet = {
+                    f"amr_{i + 1:02d}": RobotState(
+                        robot_id=f"amr_{i + 1:02d}",
+                        at_node=spawn_nodes[i % len(spawn_nodes)].id,
+                        capabilities=dict(caps),
+                        battery=round(0.75 + 0.25 * ((i % 5) / 4.0), 2),
+                    )
+                    for i in range(num_robots)
+                }
         coordinator = FleetCoordinator(
             facility, fleet, avoid_occupied_nodes=avoid_occupied
         )
@@ -274,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
     scheme = "https" if args.cert else "http"
     print(f"listening: {scheme}://{host}:{port}{API_PREFIX}")
     print(f"dashboard: {scheme}://{host}:{port}/")
+    print(f"3d twin  : {scheme}://{host}:{port}/twin")
+    print(f"wms      : {scheme}://{host}:{port}/wms")
     if sim_controller is not None:
         print(f"sim      : enabled (speed={args.sim_speed}x, dt={sim_controller.simulator.dt}s)")
     if credentials:

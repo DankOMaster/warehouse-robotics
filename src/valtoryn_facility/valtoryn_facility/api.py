@@ -103,6 +103,7 @@ API_PREFIX = "/api/v1"
 API_VERSION = "v1"
 MAX_BODY_BYTES = 1 << 20
 DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
+TWIN_DIST_DIR = Path(__file__).resolve().parent / "digital_twin"
 WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashboard.html"
 DASHBOARD_ASSETS: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -216,7 +217,48 @@ ROUTE_SCOPES = {
     "post_clear_hold": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
+    # ---- Warehouse Robotics AI 2.0 digital twin (/v2) ----
+    # Control plane: emergency stop, fleet size, simulation, plant model, scenarios,
+    # maintenance, snapshots and the assistant (which can issue all of the above).
+    # Same scope as post_sim_control; a robot gateway credential must never reach these.
+    "post_v2_sim_reset": (OPERATOR_SCOPE,),
+    "post_v2_robot_add": (OPERATOR_SCOPE,),
+    "post_v2_robot_remove": (OPERATOR_SCOPE,),
+    "post_v2_robot_estop": (OPERATOR_SCOPE,),
+    "post_v2_estop": (OPERATOR_SCOPE,),
+    "post_v2_estop_release": (OPERATOR_SCOPE,),
+    "post_v2_tasks_clear": (OPERATOR_SCOPE,),
+    "post_v2_routing_algorithm": (OPERATOR_SCOPE,),
+    "post_v2_obstacle_add": (OPERATOR_SCOPE,),
+    "delete_v2_obstacle": (OPERATOR_SCOPE,),
+    "post_v2_scenario_run": (OPERATOR_SCOPE,),
+    "post_v2_snapshot_save": (OPERATOR_SCOPE,),
+    "post_v2_snapshot_restore": (OPERATOR_SCOPE,),
+    "delete_v2_snapshot": (OPERATOR_SCOPE,),
+    "post_v2_coordination_reassign": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_fault": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_schedule": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_start": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_complete": (OPERATOR_SCOPE,),
+    "post_v2_optimization_apply": (OPERATOR_SCOPE,),
+    "post_v2_builder_save": (OPERATOR_SCOPE,),
+    "post_v2_builder_run": (OPERATOR_SCOPE,),
+    "delete_v2_builder_item": (OPERATOR_SCOPE,),
+    "post_v2_assistant": (OPERATOR_SCOPE,),
+    # Order and inventory flow: the same audience as post_order / post_cancel_order,
+    # plus operators.
+    "post_v2_auto_assign": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_task_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_tasks_generate": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_inventory_add": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_inventory_replenish": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
 }
+# State-changing routes that deliberately need no scope: they only compute an answer.
+# tests/test_v2_authorization.py fails if any other POST/DELETE route lacks a scope.
+UNSCOPED_COMPUTE_ROUTES = frozenset({"post_v2_routing_compare"})
 ROBOT_GATEWAY_ROUTES = {
     "post_position",
     "post_progress",
@@ -248,6 +290,44 @@ class ApiError(Exception):
 
     def payload(self) -> dict[str, Any]:
         return {"error": {"code": self.code, "detail": self.detail}}
+
+
+def _bad_request(detail: str) -> ApiError:
+    return ApiError(400, "INVALID_REQUEST", detail)
+
+
+def _int_value(value: Any, name: str, *, low: int | None = None, high: int | None = None) -> int:
+    """Coerce an untrusted JSON/query value to an int or raise a 400."""
+    if isinstance(value, bool) or isinstance(value, (list, dict)) or value is None:
+        raise _bad_request(f"'{name}' must be a whole number")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise _bad_request(f"'{name}' must be a whole number") from None
+    if (low is not None and number < low) or (high is not None and number > high):
+        raise _bad_request(f"'{name}' must be between {low} and {high}")
+    return number
+
+
+def _float_value(value: Any, name: str) -> float:
+    """Coerce an untrusted JSON/query value to a finite float or raise a 400."""
+    if isinstance(value, bool) or isinstance(value, (list, dict)) or value is None:
+        raise _bad_request(f"'{name}' must be a number")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise _bad_request(f"'{name}' must be a number") from None
+    if not math.isfinite(number):
+        raise _bad_request(f"'{name}' must be a finite number")
+    return number
+
+
+def _optional_text(value: Any, name: str) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise _bad_request(f"'{name}' must be a string")
+    return value
 
 
 def _is_number(value: Any) -> bool:
@@ -331,12 +411,21 @@ class OrderService:
         self.recorder = ShiftRecorder(history_db)
         self._lock = threading.RLock()
         self._order_seq = 0
+        self._twin: Any = None
         # Rebuild the key index from the coordinator so a service restored
         # from a state file still recognises idempotent replays.
         self._keys: dict[str, str] = {
             order.idempotency_key: order.order_id
             for order in coordinator.orders
         }
+
+    @property
+    def twin(self) -> Any:
+        if self._twin is None:
+            from .twin_engine import TwinEngine
+
+            self._twin = TwinEngine(self)
+        return self._twin
 
     def _persist(self) -> None:
         if self.max_terminal_orders is not None:
@@ -1102,6 +1191,55 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("GET", rf"{_PREFIX}/history/export$", "get_history_export"),
         ("GET", rf"{_PREFIX}/audit$", "get_audit"),
         ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
+        # ---- Warehouse Robotics AI 2.0 Digital Twin routes ----
+        ("GET", rf"{_PREFIX}/v2/state$", "get_v2_state"),
+        ("GET", rf"{_PREFIX}/v2/analytics$", "get_v2_analytics"),
+        ("POST", rf"{_PREFIX}/v2/sim/reset$", "post_v2_sim_reset"),
+        ("POST", rf"{_PREFIX}/v2/auto-assign$", "post_v2_auto_assign"),
+        ("POST", rf"{_PREFIX}/v2/robots/add$", "post_v2_robot_add"),
+        ("POST", rf"{_PREFIX}/v2/robots/remove$", "post_v2_robot_remove"),
+        ("POST", rf"{_PREFIX}/v2/robots/(?P<robot_id>[^/]+)/estop$", "post_v2_robot_estop"),
+        ("POST", rf"{_PREFIX}/v2/estop$", "post_v2_estop"),
+        ("POST", rf"{_PREFIX}/v2/estop/release$", "post_v2_estop_release"),
+        ("POST", rf"{_PREFIX}/v2/tasks$", "post_v2_task_create"),
+        ("POST", rf"{_PREFIX}/v2/tasks/generate$", "post_v2_tasks_generate"),
+        ("POST", rf"{_PREFIX}/v2/tasks/clear$", "post_v2_tasks_clear"),
+        ("POST", rf"{_PREFIX}/v2/routing/algorithm$", "post_v2_routing_algorithm"),
+        ("POST", rf"{_PREFIX}/v2/routing/compare$", "post_v2_routing_compare"),
+        ("GET", rf"{_PREFIX}/v2/obstacles$", "get_v2_obstacles"),
+        ("POST", rf"{_PREFIX}/v2/obstacles$", "post_v2_obstacle_add"),
+        ("DELETE", rf"{_PREFIX}/v2/obstacles/(?P<obstacle_id>[^/]+)$", "delete_v2_obstacle"),
+        ("GET", rf"{_PREFIX}/v2/inventory$", "get_v2_inventory"),
+        ("POST", rf"{_PREFIX}/v2/inventory/items$", "post_v2_inventory_add"),
+        ("POST", rf"{_PREFIX}/v2/inventory/replenish$", "post_v2_inventory_replenish"),
+        ("GET", rf"{_PREFIX}/v2/inventory/movements$", "get_v2_inventory_movements"),
+        ("POST", rf"{_PREFIX}/v2/assistant$", "post_v2_assistant"),
+        ("GET", rf"{_PREFIX}/v2/scenarios$", "get_v2_scenarios"),
+        ("POST", rf"{_PREFIX}/v2/scenarios/run$", "post_v2_scenario_run"),
+        # ---- Phases 6-12: Advanced Warehouse Robotics AI routes ----
+        ("GET", rf"{_PREFIX}/v2/analytics/export$", "get_v2_analytics_export"),
+        ("GET", rf"{_PREFIX}/v2/replay/frames$", "get_v2_replay_frames"),
+        ("GET", rf"{_PREFIX}/v2/snapshots$", "get_v2_snapshots"),
+        ("POST", rf"{_PREFIX}/v2/snapshots$", "post_v2_snapshot_save"),
+        ("POST", rf"{_PREFIX}/v2/snapshots/(?P<snapshot_id>[^/]+)/restore$", "post_v2_snapshot_restore"),
+        ("DELETE", rf"{_PREFIX}/v2/snapshots/(?P<snapshot_id>[^/]+)$", "delete_v2_snapshot"),
+        ("GET", rf"{_PREFIX}/v2/coordination$", "get_v2_coordination"),
+        ("POST", rf"{_PREFIX}/v2/coordination/reassign$", "post_v2_coordination_reassign"),
+        ("GET", rf"{_PREFIX}/v2/maintenance$", "get_v2_maintenance"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/fault$", "post_v2_maintenance_fault"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/schedule$", "post_v2_maintenance_schedule"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/(?P<robot_id>[^/]+)/start$", "post_v2_maintenance_start"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/(?P<robot_id>[^/]+)/complete$", "post_v2_maintenance_complete"),
+        ("GET", rf"{_PREFIX}/v2/optimization$", "get_v2_optimization"),
+        ("POST", rf"{_PREFIX}/v2/optimization/apply-priority$", "post_v2_optimization_apply"),
+        ("GET", rf"{_PREFIX}/v2/oms/orders$", "get_v2_oms_orders"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders$", "post_v2_oms_create"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/cancel$", "post_v2_oms_cancel"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/retry$", "post_v2_oms_retry"),
+        ("GET", rf"{_PREFIX}/v2/builder/scenarios$", "get_v2_builder_list"),
+        ("POST", rf"{_PREFIX}/v2/builder/scenarios$", "post_v2_builder_save"),
+        ("POST", rf"{_PREFIX}/v2/builder/run$", "post_v2_builder_run"),
+        ("DELETE", rf"{_PREFIX}/v2/builder/scenarios/(?P<sid>[^/]+)$", "delete_v2_builder_item"),
         ("GET", rf"{_PREFIX}/orders$", "get_orders"),
         ("POST", rf"{_PREFIX}/orders$", "post_order"),
         ("GET", rf"{_PREFIX}/orders/(?P<order_id>[^/]+)$", "get_order"),
@@ -1329,6 +1467,47 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             )
         return document
 
+    def _send_twin_static(self, raw_path: str) -> bool:
+        if not TWIN_DIST_DIR.is_dir():
+            return False
+        rel = raw_path[len("/twin"):].lstrip("/")
+        if not rel or rel == "/":
+            rel = "index.html"
+        target = (TWIN_DIST_DIR / rel).resolve()
+        try:
+            target.relative_to(TWIN_DIST_DIR.resolve())
+        except ValueError:
+            return False
+        if not target.is_file():
+            # SPA fallback for client routes under /twin/*
+            target = (TWIN_DIST_DIR / "index.html").resolve()
+            if not target.is_file():
+                return False
+        ext = target.suffix.lower()
+        mime_map = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".mjs": "application/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".woff2": "font/woff2",
+        }
+        data = target.read_bytes()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", mime_map.get(ext, "application/octet-stream"))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache" if ext == ".html" else "public, max-age=3600")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
+
     def _send_static(self, asset_name: str, content_type: str) -> bool:
         asset_path = (DASHBOARD_DIR / asset_name).resolve()
         try:
@@ -1368,6 +1547,9 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             )
             return
         raw_path = urlparse(self.path).path
+        if method == "GET" and (raw_path in ("/twin", "/twin/") or raw_path.startswith("/twin/")):
+            if self._send_twin_static(raw_path):
+                return
         if method == "GET" and raw_path in ("/wms", "/wms_dashboard.html"):
             if WMS_DASHBOARD_FILE.is_file():
                 data = WMS_DASHBOARD_FILE.read_bytes()
@@ -1620,6 +1802,312 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.sim_control(body)
+
+    # ---- Warehouse Robotics AI 2.0 handlers ----------------------------
+    def get_v2_state(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.v2_state()
+
+    def get_v2_analytics(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.v2_analytics()
+
+    def post_v2_sim_reset(self, match, body, query) -> dict[str, Any]:
+        count = _int_value(body.get("robot_count", len(self.service.coordinator.robots)), "robot_count", low=1, high=24)
+        return self.service.twin.reset_simulation(robot_count=count)
+
+    def post_v2_auto_assign(self, match, body, query) -> dict[str, Any]:
+        self.service.twin.auto_assign = bool(body.get("enabled", True))
+        return {"auto_assign": self.service.twin.auto_assign}
+
+    def post_v2_robot_add(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.add_v2_robot(
+                robot_id=body.get("robot_id") or None,
+                at_node=body.get("at_node") or None,
+                battery=_float_value(body.get("battery", 0.95), "battery"),
+            )
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_robot_remove(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.remove_v2_robot(body.get("robot_id") or None)
+        except KeyError as exc:
+            raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_robot_estop(self, match, body, query) -> dict[str, Any]:
+        rid = self._param(match, "robot_id")
+        try:
+            return self.service.twin.set_robot_estop(rid, bool(body.get("active", True)))
+        except KeyError as exc:
+            raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+
+    def post_v2_estop(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.trigger_estop(str(body.get("reason") or "Operator Emergency Stop"))
+
+    def post_v2_estop_release(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.release_estop()
+
+    def post_v2_task_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            order = self.service.twin.create_v2_task(
+                pickup_node=str(body["pickup_node"]),
+                dropoff_node=str(body["dropoff_node"]),
+                priority=int(body.get("priority", 1)),
+                robot_id=body.get("robot_id") or None,
+                sku=body.get("sku") or None,
+                task_type=str(body.get("task_type") or "move_pallet"),
+                auto_dispatch=body.get("auto_dispatch"),
+            )
+            return 201, {"order": order}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_tasks_generate(self, match, body, query) -> dict[str, Any]:
+        count = _int_value(body.get("count", 5), "count", low=1, high=50)
+        created = self.service.twin.generate_tasks(count)
+        return {"created": created, "count": len(created)}
+
+    def post_v2_tasks_clear(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.clear_pending_tasks()
+
+    def post_v2_routing_algorithm(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.set_routing_algorithm(str(body.get("algorithm", "astar")))
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_routing_compare(self, match, body, query) -> dict[str, Any]:
+        nodes = sorted(self.service.facility.nodes)
+        start = str(body.get("start") or ("pick_1" if "pick_1" in self.service.facility.nodes else nodes[0]))
+        goal = str(body.get("goal") or ("drop_4" if "drop_4" in self.service.facility.nodes else nodes[-1]))
+        try:
+            return self.service.twin.compare_routes(start, goal)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def get_v2_obstacles(self, match, body, query) -> dict[str, Any]:
+        items = self.service.twin.obstacles.list()
+        return {"obstacles": items, "count": len(items)}
+
+    def post_v2_obstacle_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            obs = self.service.twin.add_obstacle(body)
+            return 201, {"obstacle": obs}
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def delete_v2_obstacle(self, match, body, query) -> dict[str, Any]:
+        oid = self._param(match, "obstacle_id")
+        if not self.service.twin.remove_obstacle(oid):
+            raise ApiError(404, "NOT_FOUND", f"unknown obstacle {oid!r}")
+        return {"deleted": oid}
+
+    def get_v2_inventory(self, match, body, query) -> dict[str, Any]:
+        search = query.get("search", [""])[0]
+        category = query.get("category", [""])[0]
+        low_only = query.get("low_stock", ["false"])[0].lower() in ("1", "true", "yes")
+        items = self.service.twin.inventory.list_items(
+            search=search, category=category, low_stock_only=low_only
+        )
+        return {
+            "items": items,
+            "summary": self.service.twin.inventory.summary(),
+            "alerts": self.service.twin.inventory.low_stock_alerts(),
+            "movements": self.service.twin.inventory.recent_movements(50),
+        }
+
+    def post_v2_inventory_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            item = self.service.twin.inventory.add_item(
+                sku=str(body["sku"]),
+                name=str(body.get("name", body["sku"])),
+                category=str(body.get("category", "General")),
+                location_node=str(body.get("location_node", "pick_1")),
+                shelf_code=str(body.get("shelf_code", "Shelf A1")),
+                quantity=_int_value(body.get("quantity", 20), "quantity"),
+                min_threshold=_int_value(body.get("min_threshold", 8), "min_threshold"),
+                max_capacity=_int_value(body.get("max_capacity", 100), "max_capacity"),
+                unit_weight_kg=_float_value(body.get("unit_weight_kg", 2.5), "unit_weight_kg"),
+                barcode=_optional_text(body.get("barcode"), "barcode"),
+                timestamp=self.service.twin.now(),
+            )
+            return 201, {"item": item}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_inventory_replenish(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.inventory.replenish(
+                sku=str(body["sku"]),
+                quantity=_int_value(body.get("quantity", 20), "quantity"),
+                timestamp=self.service.twin.now(),
+                note=str(body.get("note") or "Operator replenishment"),
+            )
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def get_v2_inventory_movements(self, match, body, query) -> dict[str, Any]:
+        limit = min(200, max(1, _int_value(query.get("limit", ["60"])[0], "limit")))
+        return {"movements": self.service.twin.inventory.recent_movements(limit)}
+
+    def post_v2_assistant(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.assistant.handle(str(body.get("prompt") or body.get("message") or ""))
+
+    def get_v2_scenarios(self, match, body, query) -> dict[str, Any]:
+        from .scenarios import list_scenarios
+
+        return {"scenarios": list_scenarios(), "active": self.service.twin.active_scenario}
+
+    def post_v2_scenario_run(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.run_scenario(str(body.get("scenario_id") or "normal"))
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    # ---- Phases 6-12 handlers ------------------------------------------
+    def get_v2_analytics_export(self, match, body, query) -> None:
+        data = self.service.twin.export_analytics_csv()
+        self._send_raw(
+            200,
+            data,
+            "text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="warehouse_analytics.csv"'},
+        )
+        return None
+
+    def get_v2_replay_frames(self, match, body, query) -> dict[str, Any]:
+        raw_limit = query.get("limit", ["180"])[0]
+        limit = min(360, max(1, int(raw_limit))) if raw_limit.isdigit() else 180
+        from_t = _float_value(query["from_t"][0], "from_t") if "from_t" in query else None
+        to_t = _float_value(query["to_t"][0], "to_t") if "to_t" in query else None
+        frames = self.service.twin.snapshots.get_frames(limit=limit, from_t=from_t, to_t=to_t)
+        return {"frames": frames, "count": len(frames)}
+
+    def get_v2_snapshots(self, match, body, query) -> dict[str, Any]:
+        items = self.service.twin.snapshots.list_snapshots()
+        return {"snapshots": items, "count": len(items)}
+
+    def post_v2_snapshot_save(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        meta = self.service.twin.save_snapshot(str(body.get("name") or ""))
+        return 201, {"snapshot": meta}
+
+    def post_v2_snapshot_restore(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "snapshot_id")
+        try:
+            return self.service.twin.restore_snapshot(sid)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def delete_v2_snapshot(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "snapshot_id")
+        if not self.service.twin.snapshots.delete_snapshot(sid):
+            raise ApiError(404, "NOT_FOUND", f"unknown snapshot {sid!r}")
+        return {"deleted": sid}
+
+    def get_v2_coordination(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.coordination.snapshot()
+
+    def post_v2_coordination_reassign(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.reassign_stalled_tasks()
+
+    def get_v2_maintenance(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.maintenance_snapshot()
+
+    def post_v2_maintenance_fault(self, match, body, query) -> dict[str, Any]:
+        try:
+            rid = str(body["robot_id"])
+            kind = str(body.get("fault_kind") or "motor_overtemp")
+            prof = self.service.twin.maintenance.simulate_fault(rid, kind, self.service.twin.now())
+            self.service.twin.coordination.emit_maintenance_alert(self.service.twin.now(), rid, f"Simulated fault: {kind}")
+            return {"profile": prof}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_maintenance_schedule(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            job = self.service.twin.maintenance.schedule_service(
+                str(body["robot_id"]),
+                str(body.get("task_type") or "preventive_inspection"),
+                str(body.get("note") or ""),
+                self.service.twin.now(),
+            )
+            return 201, {"job": job}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_maintenance_start(self, match, body, query) -> dict[str, Any]:
+        rid = self._param(match, "robot_id")
+        try:
+            return {"profile": self.service.twin.start_robot_maintenance(rid)}
+        except KeyError as exc:
+            raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+
+    def post_v2_maintenance_complete(self, match, body, query) -> dict[str, Any]:
+        rid = self._param(match, "robot_id")
+        try:
+            return {"profile": self.service.twin.complete_robot_maintenance(rid)}
+        except KeyError as exc:
+            raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+
+    def get_v2_optimization(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.optimization_report()
+
+    def post_v2_optimization_apply(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.apply_priority_optimization()
+
+    def get_v2_oms_orders(self, match, body, query) -> dict[str, Any]:
+        st = query.get("status", [""])[0]
+        return {
+            "orders": self.service.twin.oms.list_orders(st),
+            "summary": self.service.twin.oms.summary(),
+        }
+
+    def post_v2_oms_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            co = self.service.twin.create_customer_order(body)
+            return 201, {"order": co}
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_oms_cancel(self, match, body, query) -> dict[str, Any]:
+        coid = self._param(match, "coid")
+        try:
+            return {"order": self.service.twin.cancel_customer_order(coid)}
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def post_v2_oms_retry(self, match, body, query) -> dict[str, Any]:
+        coid = self._param(match, "coid")
+        try:
+            return {"order": self.service.twin.retry_customer_order(coid)}
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_builder_list(self, match, body, query) -> dict[str, Any]:
+        return {"scenarios": self.service.twin.builder.list()}
+
+    def post_v2_builder_save(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        try:
+            saved = self.service.twin.builder.save(body)
+            return 201, {"scenario": saved}
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_builder_run(self, match, body, query) -> dict[str, Any]:
+        try:
+            return self.service.twin.run_custom_scenario(body)
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def delete_v2_builder_item(self, match, body, query) -> dict[str, Any]:
+        sid = self._param(match, "sid")
+        if not self.service.twin.builder.delete(sid):
+            raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
+        return {"deleted": sid}
 
     def get_orders(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]

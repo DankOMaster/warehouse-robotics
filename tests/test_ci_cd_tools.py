@@ -22,6 +22,29 @@ class AuditDepsTests(unittest.TestCase):
             with self.subTest(license=bad):
                 self.assertFalse(audit_deps._is_license_allowed(bad))
 
+    def test_the_projects_own_packages_pass_only_under_the_project_license(self):
+        for name in ("valtoryn-facility", "valtoryn_drive", "Valtoryn-Warehouse-Robotics"):
+            with self.subTest(name=name):
+                self.assertTrue(audit_deps._is_dependency_allowed(name, "AGPL-3.0-only"))
+                # Metadata drift in a workspace package is still reported.
+                for drifted in ("UNKNOWN", "Apache-2.0", "AGPL-3.0-or-later", "GPL-3.0"):
+                    self.assertFalse(audit_deps._is_dependency_allowed(name, drifted), drifted)
+
+    def test_a_third_party_agpl_dependency_is_still_flagged(self):
+        self.assertFalse(audit_deps._is_dependency_allowed("some-library", "AGPL-3.0-only"))
+        self.assertFalse(audit_deps._is_dependency_allowed("valtoryn-lookalike", "AGPL-3.0-only"))
+        self.assertTrue(audit_deps._is_dependency_allowed("some-library", "MIT"))
+
+    def test_the_project_license_matches_pyproject(self):
+        try:
+            import tomllib
+        except ModuleNotFoundError:  # Python 3.10
+            self.skipTest("tomllib needs Python 3.11+")
+
+        root = Path(__file__).resolve().parent.parent
+        declared = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        self.assertEqual(declared["license"]["text"], audit_deps.PROJECT_LICENSE)
+
     def test_main_writes_reports_and_fails_on_disallowed_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)

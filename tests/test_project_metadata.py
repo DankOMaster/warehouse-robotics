@@ -68,6 +68,9 @@ class PyprojectTests(unittest.TestCase):
         dashboards = (
             "tools/wms_dashboard.html",
             "src/valtoryn_facility/valtoryn_facility/dashboard/index.html",
+            # The 3D digital twin: the committed build output and the source it comes from.
+            "src/valtoryn_facility/valtoryn_facility/digital_twin/index.html",
+            "frontend/index.html",
         )
         for path in dashboards:
             html = read(path)

@@ -214,6 +214,11 @@ class LiveSimController:
         self._thread: threading.Thread | None = None
         self._last_progress_index: dict[str, tuple[tuple[str, ...], int]] = {}
         self._demo_seq = 0
+        self._tick_count = 0
+        # Robots paused by the dynamic-obstacle hold below, so that block only ever
+        # releases its own pauses. An operator pause or a VDA 5050 startPause (both
+        # live in coordinator.paused) must survive until that same party resumes.
+        self._obstacle_paused: set[str] = set()
 
     def attach_service(self, service: Any) -> None:
         self.service = service
@@ -274,6 +279,26 @@ class LiveSimController:
             total += rem / speed
         return total
 
+    def _hold_robots_before_blocked_edges(self, blocked_edges, twin) -> None:
+        """Pause robots about to enter a blocked edge; release only the ones paused here."""
+        coord = self.coordinator
+        for rid, edge_ids in list(coord.route_edges.items()):
+            idx = coord.route_index.get(rid, 0)
+            ahead_blocked = idx < len(edge_ids) and edge_ids[idx] in blocked_edges
+            if ahead_blocked and rid not in coord.paused:
+                coord.paused.add(rid)
+                self._obstacle_paused.add(rid)
+        for rid in list(self._obstacle_paused):
+            held_edges = coord.route_edges.get(rid) or ()
+            held_idx = coord.route_index.get(rid, 0)
+            still_blocked = held_idx < len(held_edges) and held_edges[held_idx] in blocked_edges
+            if still_blocked:
+                continue
+            self._obstacle_paused.discard(rid)
+            # An e-stop that arrived meanwhile owns the pause now; leave it in place.
+            if not twin.global_estop and rid not in twin.robot_estops:
+                coord.paused.discard(rid)
+
     def step_once(self) -> None:
         lock = self.service._lock if self.service is not None else threading.RLock()
         with lock:
@@ -285,7 +310,27 @@ class LiveSimController:
                 self._last_progress_index.pop(rid, None)
 
             before = self._discrete_signature()
-            self.simulator.step()
+            self._tick_count += 1
+            twin = getattr(self.service, "twin", None) if self.service is not None else None
+            # Honor V2 dynamic obstacles before stepping: hold a robot whose next edge is
+            # blocked and release it once that edge is clear (or it has no route). Only
+            # robots held here are ever released here.
+            if twin is not None:
+                self._hold_robots_before_blocked_edges(twin.obstacles.active_blocked_edges(), twin)
+            # Throttle expensive O(R*O) deadlock scans on large fleets (12-30 AMRs)
+            # while still running them cleanly every ~1s of simulated time.
+            if len(self.coordinator.robots) > 6 and self.simulator.resolve_deadlocks:
+                orig_rd = self.simulator.resolve_deadlocks
+                if self._tick_count % 4 != 1:
+                    self.simulator.resolve_deadlocks = False
+                try:
+                    self.simulator.step()
+                finally:
+                    self.simulator.resolve_deadlocks = orig_rd
+            else:
+                self.simulator.step()
+            if twin is not None:
+                twin.on_tick(self.simulator.dt)
 
             for rid, mover in self.simulator.movers.items():
                 if rid not in self.coordinator.routes or mover.finished:
