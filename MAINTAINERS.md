@@ -1,62 +1,82 @@
-# Project Ownership and Maintainership
+# Project Ownership, Copyright and Maintainership
 
-## Project identity
+## Project identity and stewardship
 
-**Project:** Valtoryn Warehouse Robotics  
-**Official repository:** https://github.com/valtoryn/warehouse-robotics  
-**Project owner and steward:** Valtoryn
+- **Project:** Valtoryn Warehouse Robotics
+- **Official repository:** https://github.com/valtoryn/warehouse-robotics
+- **Project owner and steward:** Valtoryn
+- **Copyright holders identified for the project-authored work:** Valtoryn, Ram Bhogesara, and Pandit Bhavik
+- **License:** GNU Affero General Public License, Version 3 only (`AGPL-3.0-only`)
 
-Valtoryn is the project steward and is responsible for the official project
-identity, roadmap, repository administration, and release coordination.
+Valtoryn is the project's owner and steward. It is responsible for the official
+project identity, roadmap, repository administration, release coordination,
+and project-level governance.
 
 ## Project maintainers
-
-The following people are the designated project maintainers:
 
 - **Ram Bhogesara** — Project Maintainer
 - **Pandit Bhavik** — Project Maintainer
 
-Maintainers coordinate development, review and triage contributions, maintain
-project documentation, and help ensure that changes follow the project's
-engineering, validation, security, and safety standards.
+The maintainers coordinate engineering work, review and triage contributions,
+maintain project documentation, and help ensure that changes follow the
+project's engineering, validation, security, and safety standards.
 
-A maintainer designation describes project responsibilities. It does not
-automatically confer copyright ownership, authorship of every part of the
-repository, or ownership of the Valtoryn name or marks.
+Maintainer status describes project responsibilities. It does not, by itself,
+assign or transfer copyright, grant trademark rights, or make a maintainer the
+author of every individual file.
 
-## Copyright and contributions
+## Copyright and authorship
 
-Copyright remains with the respective authors and rights holders unless
-expressly assigned in writing. Contributors retain the rights they hold in
-their own contributions and grant the rights specified by the applicable
-project license when submitting those contributions.
+The project records Valtoryn, Ram Bhogesara, and Pandit Bhavik as the copyright
+holders for the project-authored work, based on the ownership confirmation
+provided by the project team. This attribution must not be read as a claim over
+third-party dependencies, standards, specifications, external datasets,
+images, or other materials owned by others.
+
+The named copyright holders should maintain written records of their ownership
+arrangement, including the identity and legal status of Valtoryn and any
+agreement governing the holders' respective rights. This repository document
+is an attribution notice, not a substitute for that underlying agreement.
+
+## License and contribution policy
+
+The project-authored work is licensed under the **GNU Affero General Public
+License, Version 3 only (AGPL-3.0-only)**. The complete, unmodified license
+text is in [LICENSE](LICENSE). The license is a standard open-source license;
+it permits commercial use, but requires compliance with its copyleft,
+corresponding-source, and network-interaction provisions.
 
 Unless a separate written agreement says otherwise, contributions submitted
-for inclusion in this repository are made available under the **Apache License,
-Version 2.0**. No contributor is required by this document to assign copyright
-to Valtoryn.
+for inclusion are offered under AGPL-3.0-only. Contributors retain copyright
+in their own contributions; no copyright assignment is required merely by
+submitting a pull request. By submitting a contribution, a contributor
+represents that they have the right to submit it under these terms and agrees
+that the contribution may be distributed as part of the project under
+AGPL-3.0-only.
 
-The project does not claim ownership of third-party dependencies, standards,
-brands, or materials. Their respective licenses and terms continue to apply;
-see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [TRADEMARKS.md](TRADEMARKS.md).
+Third-party components retain their own licenses. A dependency's license is
+not changed by the project's license. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Project name and marks
+## Historical license transition
 
-The Apache License 2.0 grants copyright and patent permissions for the
-licensed work; it does not grant a general right to use Valtoryn's name, logos,
-or other project marks as branding for another product or organization.
-Refer to [TRADEMARKS.md](TRADEMARKS.md). Nominative use to identify the
-origin of the project is distinct from implying endorsement or affiliation.
+Earlier published versions of this repository were made available under the
+Apache License, Version 2.0. The project cannot revoke or withdraw permissions
+already granted for those earlier copies. The current licensing policy applies
+to the current repository version and future distributions authorized under
+AGPL-3.0-only. See [RELICENSING.md](RELICENSING.md) for the transition details.
 
-## License policy
+## Project name, logos and trademarks
 
-This repository currently uses the standard **Apache License 2.0**. The
-license text in [LICENSE](LICENSE) governs use, modification, and
-redistribution of the covered work. This governance document and the
-[NOTICE](NOTICE) file provide project attribution and stewardship information;
-they do not add restrictions to, or modify, the Apache License.
+The AGPL-3.0-only license grants copyright permissions; it does not grant a
+general right to use Valtoryn's name, logos, or other project marks as branding
+for another product or organization. Refer to [TRADEMARKS.md](TRADEMARKS.md).
+Nominative use to identify the origin of the project is distinct from implying
+endorsement, sponsorship, or affiliation.
 
-Any future change to the license for existing contributions must respect the
-rights already granted by their respective copyright holders. A project
-maintainer cannot unilaterally revoke or narrow permissions already granted
-under an earlier license.
+## Governance changes
+
+Changes to project ownership, copyright attribution, license policy, or
+maintainer appointments should be documented by the project team and reflected
+in the repository. No governance document can retroactively narrow rights
+already granted to recipients under an earlier license.
