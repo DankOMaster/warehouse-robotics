@@ -65,6 +65,11 @@ limitations are maintained in `docs/engineering/IMPLEMENTATION_STATUS.md`. In pa
 402 drive adapter and physical safety channel are not complete. Do not describe the generated physical backend or
 C++ daemon client as proof of a working physical drive path.
 
+## Current priority
+
+Cleanup comes before new features. The plan and the quality bar for prose, code, interface and media are in
+`docs/engineering/CLEANUP_ROADMAP.md`; feature work waits for its exit criteria unless the owner says otherwise.
+
 ## Repository conventions
 
 - Documentation lives under `docs/` (`research/`, `architecture/`, `engineering/`, `references/`). Do not create

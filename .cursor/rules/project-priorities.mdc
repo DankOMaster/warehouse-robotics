@@ -1,0 +1,14 @@
+---
+description: Current project priority and quality bar
+alwaysApply: true
+---
+
+Cleanup comes before new features. Read `docs/engineering/CLEANUP_ROADMAP.md` for the plan and the quality bar
+(prose, code, interface, media). The audit and language-research prompts are in
+`docs/engineering/AUDIT_PROMPTS.md`.
+
+- Evidence rules and status tags are in `CLAUDE.md`. Every claim and number needs a source, a command, or a
+  calculation. Do not describe a feature as implemented unless it is.
+- Before committing, run `bash .github/scripts/python-checks.sh`.
+- Write plainly. Names describe function. No adjectives that need proof. Comments explain why, not what.
+- Do not add dependencies, frameworks or languages without an ADR.

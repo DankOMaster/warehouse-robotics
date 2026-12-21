@@ -2,6 +2,8 @@
 
 > **Status:** Active. This roadmap reflects the current repository state as of 12 December 2026. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
 
+> **Order of work:** cleanup comes before new phases. See [CLEANUP_ROADMAP.md](CLEANUP_ROADMAP.md).
+
 ## Phase 0 — Research, requirements and architecture
 
 **Objective:** establish requirements, evidence discipline, interface boundaries, and a modular platform architecture.
