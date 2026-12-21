@@ -28,6 +28,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -199,7 +200,7 @@ def run_fleet_orders(setup: Path) -> bool:
         "--robot amr_02:pick_2:/amr02 "
         f"--state-out {ROOT}/generated/vehicle_states.json"
     )
-    popen_kwargs = {"start_new_session": True} if hasattr(os, "setsid") else {}
+    popen_kwargs: dict[str, Any] = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(bridge_log, "w", encoding="utf-8") as bf:
         bridge = subprocess.Popen(
             bridge_cmd, shell=True, executable="/bin/bash",
@@ -339,7 +340,7 @@ def main() -> int:
         f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}"
     )
     print("Launching fleet simulation (this takes a few minutes)...")
-    popen_kwargs = {"start_new_session": True} if hasattr(os, "setsid") else {}
+    popen_kwargs: dict[str, Any] = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(log, "w", encoding="utf-8") as lf:
         proc = subprocess.Popen(
             launch, shell=True, executable="/bin/bash",
