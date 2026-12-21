@@ -2,6 +2,10 @@
 
 > **Status:** Active. This roadmap reflects the current repository state as of 12 December 2026. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
 
+## Current priority — Quality-debt remediation
+
+Removing accumulated quality debt takes precedence over new capability development (bug fixes and safety/security patches excepted). The sequenced remediation plan, file-size and word-count targets `[REC]`, and phase exit criteria live in the [Quality roadmap](QUALITY_ROADMAP.md), backed by the baseline [Repository quality audit](REPO_QUALITY_AUDIT.md).
+
 ## Phase 0 — Research, requirements and architecture
 
 **Objective:** establish requirements, evidence discipline, interface boundaries, and a modular platform architecture.

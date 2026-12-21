@@ -283,6 +283,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | Document | Purpose |
 |---|---|
 | [Implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) | Authoritative current implementation and evidence summary |
+| [Quality roadmap](docs/engineering/QUALITY_ROADMAP.md) | Current priority: sequenced quality-debt remediation, targets, and exit criteria |
 | [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Phases, dependencies, acceptance criteria, and remaining work |
 | [Validation strategy](docs/engineering/VALIDATION_STRATEGY.md) | E0–E4 engineering evidence and separate L0–L4 safety evidence |
 | [Fault-reaction matrix](docs/engineering/FAULT_REACTION_MATRIX.md) | What software does on each fault today, and the hardware reactions still undefined |
