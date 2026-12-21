@@ -1,6 +1,8 @@
 # Third-party notices
 
-This file lists the third-party software this repository depends on and its license. The dependency and license audit is still a release task; entries below reflect the dependencies named in the repository today. Versions are pinned where the repository pins them.
+This file lists third-party software used by the repository and the licenses identified for those components. It is not the license notice for Valtoryn-authored code: project-authored material is licensed under GNU AGPL-3.0-only; see LICENSE, NOTICE, and COPYRIGHT.md. Third-party dependencies are not relicensed by the project's AGPL license and remain subject to their own terms.
+
+The dependency and license audit is still a release task; entries below reflect the dependencies named in the repository today. Versions are pinned where the repository pins them. Review license compatibility and redistribution obligations for the exact dependency versions and distribution model before shipping a combined product.
 
 ## Python (offline tools and tests)
 
