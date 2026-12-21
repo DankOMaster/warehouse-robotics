@@ -88,5 +88,21 @@ class WaitReadyAndGoalTests(unittest.TestCase):
         self.assertTrue(ok)
 
 
+class StopProcessGroupTests(unittest.TestCase):
+    def test_graceful_terminate_then_kill_on_timeout(self):
+        proc = mock.MagicMock()
+        proc.poll.return_value = None
+        proc.pid = 4242
+        proc.wait.side_effect = [subprocess.TimeoutExpired("cmd", 1.0), 0]
+        with (
+            mock.patch.object(check.os, "killpg", create=True) as killpg,
+            mock.patch.object(check.os, "getpgid", return_value=4242, create=True),
+            mock.patch.object(check.signal, "SIGKILL", 9, create=True),
+        ):
+            check._stop_process_group(proc, timeout=1.0)
+        self.assertEqual(proc.wait.call_count, 2)
+        self.assertEqual(killpg.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

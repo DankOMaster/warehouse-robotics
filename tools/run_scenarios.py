@@ -96,6 +96,16 @@ def generate_artifacts() -> bool:
     return True
 
 
+def _run_bounded(cmd: list[str], timeout: float = 15.0) -> subprocess.CompletedProcess:
+    """Run a subprocess with a hard timeout so stalled ROS CLI calls cannot hang CI."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        err = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return subprocess.CompletedProcess(cmd, 124, out, err + f"[timed out after {timeout:g} s]")
+
+
 def reset_robot_pose(
     setup_file: Path,
     x: float = -7.0,
@@ -142,7 +152,7 @@ def reset_robot_pose(
         f"'{{header: {{frame_id: \"map\"}}, pose: {{pose: {{position: {{x: {x}, y: {y}, z: 0.0}}, orientation: {{z: {qz:.7f}, w: {qw:.7f}}}}}}}' "
         f"> /dev/null 2>&1"
     )
-    subprocess.run(["bash", "-c", init_cmd], capture_output=True, text=True)
+    _run_bounded(["bash", "-c", init_cmd], timeout=15.0)
 
     # Allow simulation physics, controllers, and AMCL particle cloud to settle
     time.sleep(2.5)
@@ -166,17 +176,16 @@ def start_simulation(
     if safety_gate:
         print("Safety gate ON: monitor, fail-closed velocity gate, simulated status source.")
         launch_cmd += " safety_gate:=True"
-    sim_log_f = open(sim_log, "a" if append_log else "w", encoding="utf-8")
-
     kwargs = {}
     if hasattr(os, "setsid"):
         kwargs["start_new_session"] = True
 
-    sim_proc = subprocess.Popen(
-        launch_cmd, shell=True, executable="/bin/bash",
-        stdout=sim_log_f, stderr=subprocess.STDOUT, text=True,
-        **kwargs,
-    )
+    with open(sim_log, "a" if append_log else "w", encoding="utf-8") as sim_log_f:
+        sim_proc = subprocess.Popen(
+            launch_cmd, shell=True, executable="/bin/bash",
+            stdout=sim_log_f, stderr=subprocess.STDOUT, text=True,
+            **kwargs,
+        )
 
     print("Waiting for Nav2 /navigate_to_pose action server and sensors (max 90s)...")
     ready = False
@@ -190,13 +199,13 @@ def start_simulation(
                 print("--- END SIMULATION LAUNCH LOG ---")
             return None, False
 
-        act_check = subprocess.run(
+        act_check = _run_bounded(
             ["bash", "-c", f"source {setup_file} && ros2 action list"],
-            capture_output=True, text=True,
+            timeout=15.0,
         )
-        lc_check = subprocess.run(
+        lc_check = _run_bounded(
             ["bash", "-c", f"source {setup_file} && ros2 lifecycle get /bt_navigator 2>/dev/null"],
-            capture_output=True, text=True,
+            timeout=15.0,
         )
         is_active = "active" in lc_check.stdout.lower()
         if "/navigate_to_pose" in act_check.stdout and is_active:
@@ -236,11 +245,20 @@ def stop_simulation(sim_proc: subprocess.Popen | None):
                     sim_proc.kill()
             except Exception:
                 pass
-    subprocess.run(["pkill", "-9", "-f", "gz sim"], capture_output=True)
-    subprocess.run(["pkill", "-9", "-f", "ros_gz_bridge"], capture_output=True)
-    subprocess.run(["pkill", "-9", "-f", "nav2_container"], capture_output=True)
-    subprocess.run(["pkill", "-9", "-f", "robot_state_publisher"], capture_output=True)
+    cleanup_pats = (
+        "gz sim",
+        "ros_gz_bridge",
+        "nav2_container",
+        "robot_state_publisher",
+        "fleet_ros_bridge",
+    )
+    for pat in cleanup_pats:
+        _run_bounded(["pkill", "-TERM", "-f", pat], timeout=5.0)
     time.sleep(1.5)
+    for pat in cleanup_pats:
+        pg = _run_bounded(["pgrep", "-f", pat], timeout=5.0)
+        if pg.returncode == 0 and pg.stdout.strip():
+            _run_bounded(["pkill", "-9", "-f", pat], timeout=5.0)
 
 
 def simulation_is_ready(setup_file: Path) -> bool:
@@ -277,9 +295,9 @@ def run_scenarios(
     metrics_file = gen_dir / "scenario_metrics.json"
 
     # Reuse an external simulation only when it is still alive and active
-    check_act = subprocess.run(
+    check_act = _run_bounded(
         ["bash", "-c", f"source {setup_file} && ros2 action list"],
-        capture_output=True, text=True,
+        timeout=15.0,
     )
     action_listed = "/navigate_to_pose" in check_act.stdout
     sim_already_running = action_listed and simulation_is_ready(setup_file)

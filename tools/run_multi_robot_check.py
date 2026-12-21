@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -162,21 +164,47 @@ def service_call(setup: Path, svc: str, srv_type: str, request: str,
     return res.stdout + res.stderr
 
 
+def _stop_process_group(proc: subprocess.Popen | None, timeout: float = 10.0) -> None:
+    """Terminate a spawned shell command and all child processes cleanly."""
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        if hasattr(os, "killpg") and hasattr(os, "getpgid"):
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        else:
+            proc.terminate()
+        proc.wait(timeout=timeout)
+    except (ProcessLookupError, OSError):
+        pass
+    except subprocess.TimeoutExpired:
+        try:
+            if hasattr(os, "killpg") and hasattr(os, "getpgid"):
+                kill_sig = getattr(signal, "SIGKILL", signal.SIGTERM)
+                os.killpg(os.getpgid(proc.pid), kill_sig)
+            else:
+                proc.kill()
+            proc.wait(timeout=5.0)
+        except (ProcessLookupError, OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def run_fleet_orders(setup: Path) -> bool:
     """Drive two facility orders through the ROS fleet bridge to COMPLETED."""
     print("  [fleet] starting fleet_ros_bridge...")
     bridge_log = ROOT / "generated" / "fleet_bridge.log"
     bridge_cmd = (
         f"source {setup} && cd {ROOT} && "
-        "python3 tools/fleet_ros_bridge.py "
+        "exec python3 tools/fleet_ros_bridge.py "
         "--robot amr_01:pick_1:/ "
         "--robot amr_02:pick_2:/amr02 "
         f"--state-out {ROOT}/generated/vehicle_states.json"
     )
+    popen_kwargs = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(bridge_log, "w", encoding="utf-8") as bf:
         bridge = subprocess.Popen(
             bridge_cmd, shell=True, executable="/bin/bash",
             stdout=bf, stderr=subprocess.STDOUT,
+            **popen_kwargs,
         )
     try:
         # Wait for the order services to appear.
@@ -271,12 +299,7 @@ def run_fleet_orders(setup: Path) -> bool:
                   f"stateOfCharge={soc}")
         return orders_ok and telemetry_ok
     finally:
-        if bridge.poll() is None:
-            bridge.terminate()
-            try:
-                bridge.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                bridge.kill()
+        _stop_process_group(bridge, timeout=10.0)
 
 
 def main() -> int:
@@ -316,10 +339,12 @@ def main() -> int:
         f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}"
     )
     print("Launching fleet simulation (this takes a few minutes)...")
+    popen_kwargs = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(log, "w", encoding="utf-8") as lf:
         proc = subprocess.Popen(
             launch, shell=True, executable="/bin/bash",
             stdout=lf, stderr=subprocess.STDOUT,
+            **popen_kwargs,
         )
     try:
         ok, msg = wait_ready(setup, timeout=args.timeout)
@@ -378,14 +403,21 @@ def main() -> int:
         print(f"Fleet sim log: {log}")
         return EXIT_SUCCESS if all_ok else EXIT_CHECK_FAILED
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        for pat in ("gz sim", "ros_gz_bridge", "nav2_container", "robot_state_publisher"):
-            subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
+        _stop_process_group(proc, timeout=10.0)
+        cleanup_pats = (
+            "gz sim",
+            "ros_gz_bridge",
+            "nav2_container",
+            "robot_state_publisher",
+            "fleet_ros_bridge",
+        )
+        for pat in cleanup_pats:
+            sh(["pkill", "-TERM", "-f", pat], timeout=5.0)
+        time.sleep(1.5)
+        for pat in cleanup_pats:
+            pg = sh(["pgrep", "-f", pat], timeout=5.0)
+            if pg.returncode == 0 and pg.stdout.strip():
+                sh(["pkill", "-9", "-f", pat], timeout=5.0)
 
 
 if __name__ == "__main__":

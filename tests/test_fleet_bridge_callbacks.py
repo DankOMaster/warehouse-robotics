@@ -387,6 +387,11 @@ class BridgeSimClockAndSafetyTests(unittest.TestCase):
                 handle.result_future.complete()
         self.assertNotIn(rid, b.coordinator.yield_tasks)
         self.assertTrue(b.coordinator.robots[rid].available)
+        # Cooldown prevents immediate yield/give-up livelock on the next tick.
+        with mock.patch.object(
+            bridge.time, "monotonic", return_value=100.0 + 1000.0 * (tracker.max_failures - 1) + 2.0
+        ):
+            self.assertIsNone(b.coordinator.yield_to_siding(rid, avoid_nodes=set(), t=b._now()))
 
 
 if __name__ == "__main__":
