@@ -106,6 +106,8 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |
 | [Work progress](docs/WORK_PROGRESS.md) | Chronological engineering log; older entries are historical snapshots |
 | [Contributing](CONTRIBUTING.md) | Development workflow and evidence standards |
+| [Copyright](COPYRIGHT.md) | Copyright holders, scope, third-party exclusions and license summary |
+| [Relicensing record](RELICENSING.md) | Apache-2.0 historical permissions and current AGPL-3.0-only policy |
 | [Security policy](SECURITY.md) | Vulnerability reporting and safety disclaimer |
 | [License](LICENSE) | GNU Affero General Public License v3.0 (AGPL-3.0-only) |
 
