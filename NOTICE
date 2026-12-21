@@ -1,20 +1,26 @@
 Valtoryn Warehouse Robotics
+Copyright (C) 2024-2026 Valtoryn, Ram Bhogesara, and Pandit Bhavik.
+
 Project owner and steward: Valtoryn
 Project maintainers: Ram Bhogesara and Pandit Bhavik
+Official repository: https://github.com/valtoryn/warehouse-robotics
 
-Valtoryn is responsible for stewardship of the official project repository,
-project direction, and release coordination. The maintainers coordinate
-engineering work and repository maintenance.
+The project-authored software, documentation, configuration, and other
+copyrightable materials in this repository are licensed under the GNU Affero
+General Public License, Version 3 only (AGPL-3.0-only), unless a file or
+component carries a separate license notice.
 
-Copyright in the software and other contributions remains with the respective
-authors and rights holders unless expressly assigned in writing. The project
-ownership and maintainer designations above do not, by themselves, transfer
-copyright ownership.
+The copyright holders retain their respective copyrights. This notice records
+the project's stated copyright attribution; it does not change the ownership
+shares or create an assignment beyond any agreement among the named holders.
 
-This product includes software developed as part of Valtoryn Warehouse Robotics:
-  https://github.com/valtoryn/warehouse-robotics
+Third-party software, standards, specifications, data, images, and other
+materials are not relicensed by this notice. Their respective rights and
+license terms continue to apply. See THIRD_PARTY_NOTICES.md and TRADEMARKS.md.
 
-This product includes third-party software. See THIRD_PARTY_NOTICES.md
-for the list of dependencies and their respective licenses.
+The repository was previously published under Apache License 2.0. Copies and
+versions distributed under Apache-2.0 remain subject to the rights and
+permissions already granted under that license. The current project licensing
+policy is documented in RELICENSING.md.
 
-Licensed under the Apache License, Version 2.0. See LICENSE.
+The GNU Affero General Public License text is provided in LICENSE.
