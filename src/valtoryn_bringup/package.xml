@@ -9,7 +9,7 @@
     ros2_control activation, SLAM mapping, and Nav2 navigation pipelines.
   </description>
   <maintainer email="bhogesara.ram23@gmail.com">Ram Bhogesara</maintainer>
-  <license>Apache-2.0</license>
+  <license>AGPL-3.0-only</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

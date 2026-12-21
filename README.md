@@ -6,6 +6,17 @@
 
 > **Honesty & Safety Disclaimer:** All Warehouse Robotics AI 2.0 features run as a **deterministic software simulation**. Path planning algorithms (`A*`, `Dijkstra`, `Congestion-Aware A*`) are classical graph-search algorithms (not ML/AI-trained models). The warehouse assistant uses a deterministic local rule-based command parser when no external LLM API is configured. This project has **no physical robot validation**, **no safety certification**, and **no production deployment claim**.
 
+## Project ownership and maintainership
+
+- **Project owner and steward:** Valtoryn
+- **Project maintainers:** Ram Bhogesara and Pandit Bhavik
+
+Valtoryn is the project owner and steward. **Copyright holders:** Valtoryn, Ram Bhogesara, and Pandit Bhavik. **Project maintainers:** Ram Bhogesara and Pandit Bhavik. The maintainers coordinate development, review contributions, maintain project documentation, and uphold the project's engineering, security, validation, and safety standards.
+
+The project-authored work in this repository is licensed under the **GNU Affero General Public License, version 3 only (AGPL-3.0-only)**. The license permits use, study, modification, and redistribution, including commercial use, subject to its copyleft and network-source obligations. Third-party components remain under their own licenses. See [COPYRIGHT.md](COPYRIGHT.md), [RELICENSING.md](RELICENSING.md), and [MAINTAINERS.md](MAINTAINERS.md) for ownership, transition, and governance details.
+
+> **Project status — 12 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
+
 ## What's New in Warehouse Robotics AI 2.0
 
 | Subsystem | Location | Capabilities |
@@ -104,6 +115,8 @@ warehouse-robotics/
 
 ### 1. Install Python packages (editable)
 
+**Requirements:** Python 3.10 or newer for the offline tools and tests (CI uses 3.12; ROS 2 Jazzy ships 3.12). `pyproject.toml` declares that floor and dependency ranges; `requirements.txt` and `requirements-ci.txt` pin exact versions.
+
 ```bash
 pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
   -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
@@ -183,6 +196,11 @@ Existing `/api/v1/*` endpoints, bearer-token authentication scopes, audit loggin
 - [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
 - [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md)
 - [Validation strategy](docs/engineering/VALIDATION_STRATEGY.md)
+- [Copyright](COPYRIGHT.md)
+- [Relicensing record](RELICENSING.md)
+- [Maintainers](MAINTAINERS.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 - [Safety disclaimer](SAFETY_DISCLAIMER.md)
 
 ## Future Roadmap
@@ -194,4 +212,4 @@ Existing `/api/v1/*` endpoints, bearer-token authentication scopes, audit loggin
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Safety disclaimer: [SAFETY_DISCLAIMER.md](SAFETY_DISCLAIMER.md).
+GNU Affero General Public License v3.0 only (SPDX: `AGPL-3.0-only`). See [LICENSE](LICENSE), [NOTICE](NOTICE), [COPYRIGHT.md](COPYRIGHT.md), and [RELICENSING.md](RELICENSING.md). This is a strong copyleft open-source license: distributed modified versions and modified network-accessible versions must provide the corresponding source under the license's terms. Commercial use is permitted; AGPL does not prohibit it. Third-party dependencies and incorporated materials retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Safety and hardware liability: see [SAFETY_DISCLAIMER.md](SAFETY_DISCLAIMER.md).

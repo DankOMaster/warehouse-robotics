@@ -11,13 +11,14 @@ abstract: >-
   simulation; no physical robot validation, safety certification, or
   production deployment is claimed.
 authors:
+  - name: "Valtoryn"
   - family-names: "Bhogesara"
     given-names: "Ram"
     alias: "bhogesararam23"
   - family-names: "Pandit"
     given-names: "Bhavik"
 repository-code: "https://github.com/valtoryn/warehouse-robotics"
-license: Apache-2.0
+license: AGPL-3.0-only
 keywords:
   - robotics
   - warehouse automation

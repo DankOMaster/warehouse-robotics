@@ -47,7 +47,35 @@ class PyprojectTests(unittest.TestCase):
     def test_declares_name_version_and_license(self):
         self.assertEqual(self.data["name"], "valtoryn-warehouse-robotics")
         self.assertTrue(self.data["version"])
-        self.assertEqual(self.data["license"]["text"], "Apache-2.0")
+        self.assertEqual(self.data["license"]["text"], "AGPL-3.0-only")
+
+    def test_all_ros_packages_declare_the_project_license(self):
+        package_manifests = (
+            "src/valtoryn_drive/package.xml",
+            "src/valtoryn_safety/package.xml",
+            "src/valtoryn_task_bt/package.xml",
+            "src/valtoryn_bringup/package.xml",
+            "src/valtoryn_facility/package.xml",
+            "src/valtoryn_lifecycle/package.xml",
+            "src/valtoryn_interfaces/package.xml",
+            "src/valtoryn_diff_drive/package.xml",
+        )
+        for path in package_manifests:
+            with self.subTest(manifest=path):
+                self.assertIn("<license>AGPL-3.0-only</license>", read(path))
+
+    def test_interactive_dashboards_show_agpl_legal_notices_and_source_links(self):
+        dashboards = (
+            "tools/wms_dashboard.html",
+            "src/valtoryn_facility/valtoryn_facility/dashboard/index.html",
+        )
+        for path in dashboards:
+            html = read(path)
+            with self.subTest(dashboard=path):
+                self.assertIn("GNU AGPL v3.0-only", html)
+                self.assertIn("Copyright © 2024–2026 Valtoryn", html)
+                self.assertIn("/blob/main/LICENSE", html)
+                self.assertIn("warehouse-robotics", html)
 
     def test_runtime_dependencies_match_the_package_manifest(self):
         deps = " ".join(self.data["dependencies"]).lower()

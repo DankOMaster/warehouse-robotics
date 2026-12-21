@@ -22,4 +22,4 @@ The drive layer can talk to a real CAN bus (SocketCAN / CiA 402). Running it on 
 
 If you run this code on physical hardware, you take full responsibility for safety. You must perform a documented risk assessment, use suitable safety-rated hardware, validate physically, and obtain any required conformity assessment under the regulations of your jurisdiction.
 
-Do not use this repository alone to operate a robot around people or property. The software is provided "AS IS" without warranty, as stated in the Apache License 2.0 (see LICENSE).
+Do not use this repository alone to operate a robot around people or property. The software is provided "AS IS" without warranty, as stated in the GNU Affero General Public License v3.0 (see LICENSE).

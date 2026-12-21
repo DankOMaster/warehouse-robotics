@@ -1,14 +1,26 @@
 Valtoryn Warehouse Robotics
-Copyright 2024-2025 Ram Bhogesara and contributors (upstream project)
-Copyright 2025 Bhavik Pandit (fork maintainer)
+Copyright (C) 2024-2026 Valtoryn, Ram Bhogesara, and Pandit Bhavik.
 
-This product includes software developed by Valtoryn Warehouse Robotics:
-  https://github.com/valtoryn/warehouse-robotics
+Project owner and steward: Valtoryn
+Project maintainers: Ram Bhogesara and Pandit Bhavik
+Official repository: https://github.com/valtoryn/warehouse-robotics
 
-This repository is a fork of that project. Modifications made in this fork
-are tracked in the git history of https://github.com/panditbhavik15/warehouse-robotics.
+The project-authored software, documentation, configuration, and other
+copyrightable materials in this repository are licensed under the GNU Affero
+General Public License, Version 3 only (AGPL-3.0-only), unless a file or
+component carries a separate license notice.
 
-This product includes third-party software. See THIRD_PARTY_NOTICES.md
-for the list of dependencies and their licenses.
+The copyright holders retain their respective copyrights. This notice records
+the project's stated copyright attribution; it does not change the ownership
+shares or create an assignment beyond any agreement among the named holders.
 
-Licensed under the Apache License, Version 2.0. See LICENSE.
+Third-party software, standards, specifications, data, images, and other
+materials are not relicensed by this notice. Their respective rights and
+license terms continue to apply. See THIRD_PARTY_NOTICES.md and TRADEMARKS.md.
+
+The repository was previously published under Apache License 2.0. Copies and
+versions distributed under Apache-2.0 remain subject to the rights and
+permissions already granted under that license. The current project licensing
+policy is documented in RELICENSING.md.
+
+The GNU Affero General Public License text is provided in LICENSE.

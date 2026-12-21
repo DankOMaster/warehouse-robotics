@@ -23,6 +23,6 @@ setup(
     maintainer="Ram Bhogesara",
     maintainer_email="bhogesara.ram23@gmail.com",
     description="Valtoryn facility model, exporters, and fleet-coordination baseline.",
-    license="Apache-2.0",
+    license="AGPL-3.0-only",
     tests_require=["pytest"],
 )

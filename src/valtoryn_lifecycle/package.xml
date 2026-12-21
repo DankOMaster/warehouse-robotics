@@ -9,7 +9,7 @@
     per docs/architecture/SYSTEM_ARCHITECTURE.md section 6.
   </description>
   <maintainer email="bhogesara.ram23@gmail.com">Ram Bhogesara</maintainer>
-  <license>Apache-2.0</license>
+  <license>AGPL-3.0-only</license>
 
   <depend>rclpy</depend>
   <depend>lifecycle_msgs</depend>

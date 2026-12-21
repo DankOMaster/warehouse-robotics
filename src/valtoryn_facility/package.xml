@@ -13,7 +13,7 @@
     and no capability is validated on physical hardware.
   </description>
   <maintainer email="bhogesara.ram23@gmail.com">Ram Bhogesara</maintainer>
-  <license>Apache-2.0</license>
+  <license>AGPL-3.0-only</license>
 
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-jsonschema</exec_depend>

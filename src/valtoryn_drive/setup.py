@@ -26,6 +26,6 @@ setup(
     maintainer="Ram Bhogesara",
     maintainer_email="bhogesara.ram23@gmail.com",
     description="Valtoryn drive layer: CiA 402/CANopen codec, virtual drives, and drive daemon.",
-    license="Apache-2.0",
+    license="AGPL-3.0-only",
     tests_require=["pytest"],
 )

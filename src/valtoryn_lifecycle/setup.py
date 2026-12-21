@@ -16,7 +16,7 @@ setup(
     maintainer="Ram Bhogesara",
     maintainer_email="bhogesara.ram23@gmail.com",
     description="Valtoryn subsystem lifecycle manager and diagnostics supervisor.",
-    license="Apache-2.0",
+    license="AGPL-3.0-only",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

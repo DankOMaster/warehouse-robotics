@@ -2,6 +2,26 @@
 
 Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contributions are welcome through issues and pull requests. The repository is an active engineering prototype; the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) is the current reference for what exists and what remains unvalidated.
 
+## License for contributions
+
+The project-authored work is distributed under the GNU Affero General Public
+License, Version 3 only (AGPL-3.0-only). By submitting a pull request or other
+contribution for inclusion, you confirm that you have the right to submit the
+material and agree that the contribution may be distributed as part of this
+project under AGPL-3.0-only, unless a separate written agreement explicitly
+states otherwise. You retain copyright in your contribution; this project
+does not require a copyright assignment merely for contribution.
+
+Do not submit third-party code, datasets, images, specifications, or other
+materials unless you have verified that their licenses and terms permit the
+proposed inclusion and distribution. Identify the source and license of
+third-party material in the relevant change and update
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) where appropriate. The
+project's AGPL license does not override or relicense third-party materials.
+
+See [LICENSE](LICENSE), [COPYRIGHT.md](COPYRIGHT.md), and
+[RELICENSING.md](RELICENSING.md).
+
 ## Development baseline
 
 The maintained CI baseline is ROS 2 Jazzy on Ubuntu 24.04 with Gazebo Harmonic. The static/offline checks use Python 3.12 in CI. ROS/Gazebo integration work should be tested in the same supported environment where possible.

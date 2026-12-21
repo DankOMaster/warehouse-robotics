@@ -5,14 +5,14 @@ FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda
 LABEL org.opencontainers.image.title="Valtoryn Warehouse Robotics Fleet API" \
       org.opencontainers.image.description="Fleet coordination API, WMS order builder, 2D control room, and VDA 5050 bridge tooling (simulation/dev surface, not safety-certified)." \
       org.opencontainers.image.source="https://github.com/valtoryn/warehouse-robotics" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-COPY requirements.txt pyproject.toml README.md LICENSE NOTICE ./
+COPY requirements.txt pyproject.toml README.md LICENSE NOTICE COPYRIGHT.md RELICENSING.md ./
 COPY src/valtoryn_facility ./src/valtoryn_facility
 COPY src/valtoryn_drive ./src/valtoryn_drive
 COPY src/valtoryn_lifecycle ./src/valtoryn_lifecycle
