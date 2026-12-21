@@ -9,9 +9,9 @@ Valtoryn Warehouse Robotics is an open engineering project for a modular autonom
 - **Project owner and steward:** Valtoryn
 - **Project maintainers:** Ram Bhogesara and Pandit Bhavik
 
-Valtoryn stewards the project, its roadmap, and the official repository. The maintainers coordinate development, review contributions, maintain project documentation, and help preserve the project's engineering and safety standards. Maintainer status does not by itself transfer copyright ownership in code or other contributions.
+Valtoryn is the project owner and steward. **Copyright holders:** Valtoryn, Ram Bhogesara, and Pandit Bhavik. **Project maintainers:** Ram Bhogesara and Pandit Bhavik. The maintainers coordinate development, review contributions, maintain project documentation, and uphold the project's engineering, security, validation, and safety standards.
 
-Copyright remains with the respective authors and rights holders unless they have expressly assigned or licensed those rights. Contributions are accepted under the repository's Apache License 2.0 unless a separate written agreement states otherwise. See [MAINTAINERS.md](MAINTAINERS.md) for the project governance and attribution policy.
+The project-authored work in this repository is licensed under the **GNU Affero General Public License, version 3 only (AGPL-3.0-only)**. The license permits use, study, modification, and redistribution, including commercial use, subject to its copyleft and network-source obligations. Third-party components remain under their own licenses. See [COPYRIGHT.md](COPYRIGHT.md), [RELICENSING.md](RELICENSING.md), and [MAINTAINERS.md](MAINTAINERS.md) for ownership, transition, and governance details.
 
 > **Project status — 12 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
 
@@ -107,7 +107,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Work progress](docs/WORK_PROGRESS.md) | Chronological engineering log; older entries are historical snapshots |
 | [Contributing](CONTRIBUTING.md) | Development workflow and evidence standards |
 | [Security policy](SECURITY.md) | Vulnerability reporting and safety disclaimer |
-| [License](LICENSE) | Apache License 2.0 |
+| [License](LICENSE) | GNU Affero General Public License v3.0 (AGPL-3.0-only) |
 
 ## Local checks
 
@@ -135,4 +135,4 @@ The ROS 2 Jazzy and Gazebo Harmonic integration suites require a compatible Linu
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The dependency/license audit remains a release task. Safety and hardware liability: see [SAFETY_DISCLAIMER.md](SAFETY_DISCLAIMER.md).
+GNU Affero General Public License v3.0 only (SPDX: `AGPL-3.0-only`). See [LICENSE](LICENSE), [NOTICE](NOTICE), [COPYRIGHT.md](COPYRIGHT.md), and [RELICENSING.md](RELICENSING.md). This is a strong copyleft open-source license: distributed modified versions and modified network-accessible versions must provide the corresponding source under the license's terms. Commercial use is permitted; AGPL does not prohibit it. Third-party dependencies and incorporated materials retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Safety and hardware liability: see [SAFETY_DISCLAIMER.md](SAFETY_DISCLAIMER.md).
