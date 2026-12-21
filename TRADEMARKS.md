@@ -8,4 +8,4 @@ This project references third-party standards, platforms and products. Their nam
 - Gazebo and Nav2 are projects of Open Robotics / the ROS community.
 - Apache, Apache License, and the Apache feather logo are trademarks of the Apache Software Foundation.
 
-"Valtoryn" and the project logos and names identify the official project and its steward. Their use does not imply endorsement, sponsorship, or affiliation. No trademark license is granted by this file or by the Apache License 2.0 beyond what that license provides.
+"Valtoryn" and the project logos and names identify the official project and its steward. Their use does not imply endorsement, sponsorship, or affiliation. No trademark license is granted by the GNU Affero General Public License or this file. Trademark rights are separate from the copyright permissions granted by AGPL-3.0-only.
