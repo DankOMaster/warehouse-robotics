@@ -214,6 +214,7 @@ class LiveSimController:
         self._thread: threading.Thread | None = None
         self._last_progress_index: dict[str, tuple[tuple[str, ...], int]] = {}
         self._demo_seq = 0
+        self._tick_count = 0
 
     def attach_service(self, service: Any) -> None:
         self.service = service
@@ -285,7 +286,37 @@ class LiveSimController:
                 self._last_progress_index.pop(rid, None)
 
             before = self._discrete_signature()
-            self.simulator.step()
+            self._tick_count += 1
+            twin = getattr(self.service, "twin", None) if self.service is not None else None
+            # Honor V2 dynamic obstacles before stepping.
+            if twin is not None:
+                blocked_edges = twin.obstacles.active_blocked_edges()
+                if blocked_edges:
+                    for rid, edge_ids in list(self.coordinator.route_edges.items()):
+                        if rid in self.coordinator.paused:
+                            continue
+                        r_idx = self.coordinator.route_index.get(rid, 0)
+                        if r_idx < len(edge_ids) and edge_ids[r_idx] in blocked_edges:
+                            self.coordinator.paused.add(rid)
+                else:
+                    for rid in list(self.coordinator.paused):
+                        if not twin.global_estop and rid not in twin.robot_estops:
+                            if rid in self.coordinator.route_edges:
+                                self.coordinator.paused.discard(rid)
+            # Throttle expensive O(R*O) deadlock scans on large fleets (12-30 AMRs)
+            # while still running them cleanly every ~1s of simulated time.
+            if len(self.coordinator.robots) > 6 and self.simulator.resolve_deadlocks:
+                orig_rd = self.simulator.resolve_deadlocks
+                if self._tick_count % 4 != 1:
+                    self.simulator.resolve_deadlocks = False
+                try:
+                    self.simulator.step()
+                finally:
+                    self.simulator.resolve_deadlocks = orig_rd
+            else:
+                self.simulator.step()
+            if twin is not None:
+                twin.on_tick(self.simulator.dt)
 
             for rid, mover in self.simulator.movers.items():
                 if rid not in self.coordinator.routes or mover.finished:

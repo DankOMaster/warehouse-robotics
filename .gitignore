@@ -37,3 +37,6 @@ generated/
 build/
 install/
 log/
+
+# Frontend dependencies
+node_modules/
