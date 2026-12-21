@@ -16,7 +16,7 @@ from __future__ import annotations
 import heapq
 import math
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any, Iterable, Literal
 
 from .facility_model import FacilityMap, Route
@@ -320,7 +320,7 @@ def compare_algorithms(
     baseline = results["dijkstra"].route
     best_len = baseline.length if baseline else 0.0
     enriched: dict[str, dict[str, Any]] = {}
-    for alg, res in results.items():
+    for alg_name, res in results.items():
         data = res.to_dict()
         if res.route and res.route.length > 0 and best_len > 0:
             data["efficiency_pct"] = round(min(100.0, (best_len / res.route.length) * 100.0), 2)
@@ -328,7 +328,7 @@ def compare_algorithms(
             data["efficiency_pct"] = 100.0
         else:
             data["efficiency_pct"] = 0.0
-        enriched[alg] = data
+        enriched[alg_name] = data
 
     dijk_exp = max(1, results["dijkstra"].nodes_expanded)
     astar_exp = results["astar"].nodes_expanded

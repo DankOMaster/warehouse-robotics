@@ -77,6 +77,12 @@ class TwinEngine:
         self.global_estop: bool = False
         self.estop_reason: str = ""
         self.robot_estops: set[str] = set()
+        # Robots that were already paused (operator pause, VDA startPause, maintenance) when an
+        # e-stop took hold of them: clearing the e-stop must not resume those.
+        self._paused_before_estop: set[str] = set()
+        # Dynamic blocks this engine wrote to the coordinator, with any pre-existing entry it
+        # shadowed, so syncing obstacles never wipes blocks that came from elsewhere.
+        self._synced_blocks: dict[str, dict[str, str | None]] = {"edges": {}, "nodes": {}}
         self.active_scenario: str = "normal"
 
         self.obstacles = ObstacleManager(service.facility)
@@ -486,15 +492,30 @@ class TwinEngine:
 
     def _sync_obstacles_to_coordinator(self) -> None:
         coord: FleetCoordinator = self.service.coordinator
-        coord.dynamic_blocked_edges.clear()
-        coord.dynamic_blocked_nodes.clear()
+        targets = {"edges": coord.dynamic_blocked_edges, "nodes": coord.dynamic_blocked_nodes}
+        wanted: dict[str, dict[str, str]] = {"edges": {}, "nodes": {}}
         for obs in self.obstacles._obstacles.values():
             if not obs.active:
                 continue
             for eid in obs.edge_ids:
-                coord.dynamic_blocked_edges[eid] = obs.obstacle_id
+                wanted["edges"][eid] = obs.obstacle_id
             for nid in obs.node_ids:
-                coord.dynamic_blocked_nodes[nid] = obs.obstacle_id
+                wanted["nodes"][nid] = obs.obstacle_id
+        for kind, blocks in targets.items():
+            written = self._synced_blocks[kind]
+            # Take back only what this engine wrote, restoring an entry it had shadowed.
+            for key, shadowed in list(written.items()):
+                if key in wanted[kind]:
+                    continue
+                del written[key]
+                if shadowed is None:
+                    blocks.pop(key, None)
+                else:
+                    blocks[key] = shadowed
+            for key, reason in wanted[kind].items():
+                if key not in written:
+                    written[key] = blocks.get(key)  # None when nothing was there
+                blocks[key] = reason
         if coord.dynamic_blocked_edges or coord.dynamic_blocked_nodes:
             rerouted = coord.reroute_impacted(self.now())
             for rid in rerouted:
@@ -537,7 +558,11 @@ class TwinEngine:
                             break
                 elif robot_id in coord.robots:
                     raise ValueError(f"robot {robot_id!r} already exists")
-                spawn = at_node if at_node in self.facility.nodes else self._next_free_spawn_node()
+                spawn = (
+                    at_node
+                    if at_node is not None and at_node in self.facility.nodes
+                    else self._next_free_spawn_node()
+                )
                 batt = max(0.05, min(1.0, float(battery)))
                 coord.robots[robot_id] = RobotState(
                     robot_id=robot_id,
@@ -547,6 +572,10 @@ class TwinEngine:
                     battery=batt,
                 )
                 self._ensure_robot_meta(robot_id, batt)
+                if self.global_estop:
+                    # A robot that joins during a global e-stop is stopped like the rest.
+                    coord.paused.add(robot_id)
+                    self.robot_estops.add(robot_id)
                 self._log("fleet", f"Added robot {robot_id} at {spawn} ({round(batt * 100)}% battery)", robot_id)
                 return {"robot_id": robot_id, "at_node": spawn, "battery": batt, "fleet_size": len(coord.robots)}
 
@@ -558,11 +587,32 @@ class TwinEngine:
                     raise ValueError("cannot remove the last robot from the fleet")
                 target = robot_id
                 if not target:
-                    # Prefer removing an idle robot with highest ID
-                    idle = [rid for rid, r in sorted(coord.robots.items(), reverse=True) if r.available and rid not in coord.routes]
-                    target = idle[0] if idle else sorted(coord.robots)[-1]
+                    # Remove the idle robot with the highest ID. Never pick a busy one
+                    # implicitly: that would cancel a customer's delivery by accident.
+                    idle = [
+                        rid for rid, r in sorted(coord.robots.items(), reverse=True)
+                        if r.available and coord.active_order(rid) is None
+                        and rid not in coord.routes and rid not in coord.charge_tasks
+                    ]
+                    if not idle:
+                        raise ValueError(
+                            "no idle robot to remove; name a robot_id to remove a busy one "
+                            "(its current order is cancelled)"
+                        )
+                    target = idle[0]
                 if target not in coord.robots:
                     raise KeyError(f"unknown robot {target!r}")
+                # An order in flight on this robot is cancelled through the coordinator's own
+                # path, so it ends CANCELLED with a reason instead of staying IN_PROGRESS on a
+                # robot that no longer exists.
+                active = coord.active_order(target)
+                if active is not None:
+                    coord.cancel_order(active.order_id, self.now(), reason=f"robot {target} removed from fleet")
+                coord.progress.pop(target, None)
+                coord.yield_tasks.pop(target, None)
+                coord.offline.discard(target)
+                self._paused_before_estop.discard(target)
+                self._robot_avoiding_until.pop(target, None)
                 # Release any reservations held by this robot cleanly
                 coord.paused.discard(target)
                 coord.routes.pop(target, None)
@@ -582,6 +632,19 @@ class TwinEngine:
                 return {"removed": target, "fleet_size": len(coord.robots)}
 
     # ---- safety / emergency stop ---------------------------------------
+    def _engage_robot_estop(self, coord: FleetCoordinator, rid: str) -> None:
+        if rid not in self.robot_estops and rid in coord.paused:
+            self._paused_before_estop.add(rid)
+        coord.paused.add(rid)
+        self.robot_estops.add(rid)
+
+    def _clear_robot_estop(self, coord: FleetCoordinator, rid: str) -> None:
+        self.robot_estops.discard(rid)
+        if rid in self._paused_before_estop:
+            self._paused_before_estop.discard(rid)  # someone else's pause: leave it in place
+        else:
+            coord.paused.discard(rid)
+
     def trigger_estop(self, reason: str = "Operator Emergency Stop") -> dict[str, Any]:
         with self.service._lock:
             with self._lock:
@@ -589,8 +652,7 @@ class TwinEngine:
                 self.global_estop = True
                 self.estop_reason = reason
                 for rid in coord.robots:
-                    coord.paused.add(rid)
-                    self.robot_estops.add(rid)
+                    self._engage_robot_estop(coord, rid)
                 self._log("safety", f"GLOBAL EMERGENCY STOP: {reason}")
                 return {"global_estop": True, "reason": reason, "robots_halted": len(coord.robots)}
 
@@ -601,8 +663,7 @@ class TwinEngine:
                 self.global_estop = False
                 self.estop_reason = ""
                 for rid in list(self.robot_estops):
-                    coord.paused.discard(rid)
-                self.robot_estops.clear()
+                    self._clear_robot_estop(coord, rid)
                 self._log("safety", "Emergency stop released — fleet resumed.")
                 return {"global_estop": False, "robots_active": len(coord.robots)}
 
@@ -613,12 +674,14 @@ class TwinEngine:
                 if robot_id not in coord.robots:
                     raise KeyError(f"unknown robot {robot_id!r}")
                 if active:
-                    coord.paused.add(robot_id)
-                    self.robot_estops.add(robot_id)
+                    self._engage_robot_estop(coord, robot_id)
                     self._log("safety", f"E-Stop engaged for {robot_id}", robot_id)
+                elif self.global_estop:
+                    # The global e-stop owns every robot until it is released.
+                    self._log("safety", f"E-Stop for {robot_id} stays engaged: global e-stop active", robot_id)
+                    return {"robot_id": robot_id, "estop": True, "detail": "global e-stop is active"}
                 else:
-                    coord.paused.discard(robot_id)
-                    self.robot_estops.discard(robot_id)
+                    self._clear_robot_estop(coord, robot_id)
                     self._log("safety", f"E-Stop cleared for {robot_id}", robot_id)
                 return {"robot_id": robot_id, "estop": active}
 
@@ -770,6 +833,8 @@ class TwinEngine:
                 self.global_estop = False
                 self.estop_reason = ""
                 self.robot_estops.clear()
+                self._paused_before_estop.clear()
+                self._synced_blocks = {"edges": {}, "nodes": {}}
                 self.obstacles.clear()
                 self._trails.clear()
                 self._prev_dist.clear()
@@ -804,6 +869,7 @@ class TwinEngine:
                     sim.simulator.violations.clear()
                     sim.simulator.time = 0.0
                     sim._last_progress_index.clear()
+                    sim._obstacle_paused.clear()
                     sim.running = True
 
                 self.inventory.reset_tracking(set(self.facility.nodes))
@@ -942,7 +1008,7 @@ class TwinEngine:
                 set(aisle_active) | set(aisle_traversals) | set(self._aisle_waits)
                 | {aisle_label_for_node(n) for n in self.facility.nodes}
             )
-            congestion_by_aisle = []
+            congestion_by_aisle: list[dict[str, Any]] = []
             for a in all_aisles:
                 act = aisle_active[a]
                 waits = self._aisle_waits[a]
@@ -1290,6 +1356,9 @@ class TwinEngine:
             coord: FleetCoordinator = self.service.coordinator
             if robot_id not in coord.robots:
                 raise KeyError(f"unknown robot {robot_id!r}")
+            # A robot may enter the bay mid-shift, even holding an order: like an operator pause it
+            # stops in place with its reservations. Completion below only makes it available again
+            # if it holds no order, so it can never be handed a second one.
             coord.paused.add(robot_id)
             coord.robots[robot_id].available = False
             prof = self.maintenance.start_maintenance(robot_id, self.now())
@@ -1301,8 +1370,16 @@ class TwinEngine:
             coord: FleetCoordinator = self.service.coordinator
             if robot_id not in coord.robots:
                 raise KeyError(f"unknown robot {robot_id!r}")
-            coord.paused.discard(robot_id)
-            coord.robots[robot_id].available = True
+            # An e-stop that arrived during maintenance still holds the robot.
+            if not self.global_estop and robot_id not in self.robot_estops:
+                coord.paused.discard(robot_id)
+            idle = (
+                coord.active_order(robot_id) is None
+                and robot_id not in coord.charge_tasks
+                and robot_id not in coord.yield_tasks
+            )
+            if idle:
+                coord.robots[robot_id].available = True
             prof = self.maintenance.complete_maintenance(robot_id, self.now())
             self._log("maintenance", f"{robot_id} returned to service after maintenance", robot_id)
             return prof
@@ -1338,32 +1415,56 @@ class TwinEngine:
         prio_int = PRIORITY_MAP.get(prio_str, 1)
         default_drop = str(payload.get("dropoff_node") or ("drop_1" if "drop_1" in self.facility.nodes else sorted(self.facility.nodes)[-1]))
         raw_items = payload.get("items") or []
-        if not raw_items:
+        if not isinstance(raw_items, list) or not raw_items:
             raise ValueError("order must include at least one item")
-        line_items: list[OrderLineItem] = []
-        for entry in raw_items:
+        # Phase 1: validate every line item before creating anything, so a bad later item
+        # cannot leave tasks running for an order that is then rejected.
+        planned: list[tuple[str, Any, str, str, int]] = []
+        for position, entry in enumerate(raw_items, start=1):
+            if not isinstance(entry, dict):
+                raise ValueError(f"item {position} must be an object")
             sku = str(entry.get("sku") or "SKU-102").upper()
             inv = self.inventory.items.get(sku)
             pickup = str(entry.get("pickup_node") or (inv.location_node if inv else "pick_1"))
             drop = str(entry.get("dropoff_node") or default_drop)
-            qty = max(1, int(entry.get("quantity", 1)))
-            task = self.create_v2_task(
-                pickup_node=pickup,
-                dropoff_node=drop,
-                priority=prio_int,
-                sku=sku,
-                task_type="customer_order",
-            )
-            line_items.append(
-                OrderLineItem(
-                    sku=sku,
-                    name=inv.name if inv else sku,
-                    quantity=qty,
+            for label, node in (("pickup_node", pickup), ("dropoff_node", drop)):
+                if node not in self.facility.nodes:
+                    raise ValueError(f"item {position}: unknown {label} {node!r}")
+            try:
+                qty = max(1, int(entry.get("quantity", 1)))
+            except (TypeError, ValueError):
+                raise ValueError(f"item {position}: quantity must be a whole number") from None
+            planned.append((sku, inv, pickup, drop, qty))
+        # Phase 2: create the tasks; undo the ones already created if one of them fails.
+        line_items: list[OrderLineItem] = []
+        try:
+            for sku, inv, pickup, drop, qty in planned:
+                task = self.create_v2_task(
                     pickup_node=pickup,
                     dropoff_node=drop,
-                    task_id=task["order_id"],
+                    priority=prio_int,
+                    sku=sku,
+                    task_type="customer_order",
                 )
-            )
+                line_items.append(
+                    OrderLineItem(
+                        sku=sku,
+                        name=inv.name if inv else sku,
+                        quantity=qty,
+                        pickup_node=pickup,
+                        dropoff_node=drop,
+                        task_id=task["order_id"],
+                    )
+                )
+        except Exception:
+            for made in line_items:
+                try:
+                    self.service.coordinator.cancel_order(
+                        made.task_id, self.now(), reason="customer order rejected"
+                    )
+                except (KeyError, ValueError):
+                    pass
+            raise
         co = self.oms.create_order(
             customer_name=customer,
             priority=prio_str,

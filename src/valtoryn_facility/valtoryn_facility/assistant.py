@@ -88,13 +88,13 @@ class WarehouseAssistant:
 
         # 2. Simulation controls
         if re.search(r"\b(pause|freeze|stop sim)\b", low):
-            res = self.service.sim_control({"action": "pause"})
+            res = self.service.service.sim_control({"action": "pause"})
             return self._reply("sim_pause", "Simulation paused.", res, ["sim.pause"])
         if re.search(r"\b(resume|start sim|play|unpause)\b", low):
-            res = self.service.sim_control({"action": "resume"})
+            res = self.service.service.sim_control({"action": "resume"})
             return self._reply("sim_resume", "Simulation resumed.", res, ["sim.resume"])
         if re.search(r"\breset sim", low):
-            res = self.service.reset_v2_simulation()
+            res = self.service.reset_simulation()
             return self._reply("sim_reset", "Simulation reset to initial state.", res, ["sim.reset"])
 
         # 3. Assign nearest robot to shelf/node

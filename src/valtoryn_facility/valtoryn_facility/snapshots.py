@@ -2,8 +2,10 @@
 """Phase 6 — Digital Twin Snapshots, Historical Playback & State Restoration.
 
 Records compact historical frames for live replay scrubbing and supports saving
-and restoring complete named simulation snapshots (robots, orders, obstacles,
-inventory quantities, algorithm mode, and simulation clock).
+and restoring named simulation snapshots: robot positions and battery levels, the
+open (pending or in-progress) orders as new pending tasks, obstacles, shelf layout,
+routing algorithm, and the simulation clock. Inventory is not part of a snapshot:
+restoring one resets stock tracking to the catalog defaults.
 """
 from __future__ import annotations
 
