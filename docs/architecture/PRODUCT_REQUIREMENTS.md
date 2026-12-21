@@ -93,7 +93,7 @@ Software modularity is delivered first; mechanical modularity is introduced prog
 
 | ID | Requirement | Basis |
 |---|---|---|
-| NFR-1 | Licence: Apache-2.0 platform; dependency licence audit (Nav2 mixed LGPL/Apache/BSD; SLAM Toolbox LGPL-2.1) before any release. | README, R01 §3.5 [FACT] |
+| NFR-1 | Licence: AGPL-3.0-only platform; dependency licence audit (Nav2 mixed LGPL/Apache/BSD; SLAM Toolbox LGPL-2.1) before any release. | README, R01 §3.5 [FACT] |
 | NFR-2 | Determinism where required: motor control loop at fixed rate via ros2_control RT settings; ROS graph is not the real-time path for safety functions. | R04 §2.2, R08 §4 |
 | NFR-3 | Versioning: SemVer for platform, manifest schema and Valtoryn-defined interfaces; no breaking change within a released line; record ROS distro + rmw in every manifest. | R02 §5.3, R13 [REC] |
 | NFR-4 | Security: documented TLS/mTLS profile for fleet MQTT links; DDS-Security available via SROS2; no VDA 5050 security assumptions (spec has none). | R01 §8 security row, R01-S20 [FACT] |
