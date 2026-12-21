@@ -4,6 +4,15 @@
 
 Valtoryn Warehouse Robotics is an open engineering project for a modular autonomous warehouse robotics platform. The long-term objective is one reusable software platform that can support different chassis, locomotion systems, sensor configurations, and payload modules.
 
+## Project ownership and maintainership
+
+- **Project owner and steward:** Valtoryn
+- **Project maintainers:** Ram Bhogesara and Pandit Bhavik
+
+Valtoryn stewards the project, its roadmap, and the official repository. The maintainers coordinate development, review contributions, maintain project documentation, and help preserve the project's engineering and safety standards. Maintainer status does not by itself transfer copyright ownership in code or other contributions.
+
+Copyright remains with the respective authors and rights holders unless they have expressly assigned or licensed those rights. Contributions are accepted under the repository's Apache License 2.0 unless a separate written agreement states otherwise. See [MAINTAINERS.md](MAINTAINERS.md) for the project governance and attribution policy.
+
 > **Project status — 12 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
 
 ## What is in the repository
