@@ -84,6 +84,45 @@ class DeadlockAndReroutingTests(unittest.TestCase):
         self.assertEqual(restored.yield_tasks, c.yield_tasks)
         self.assertEqual(restored.orders, [])
 
+    def test_yield_to_siding_preserves_active_order_when_reserve_unavailable(self) -> None:
+        c = FleetCoordinator(
+            self.facility,
+            build_three_robot_fleet(
+                {"amr_01": "pick_1", "amr_02": "pick_2", "amr_03": "charge_west"}
+            ),
+        )
+        o = c.submit(
+            OrderRequest(
+                "y-keep", "yk-1", "move_pallet", MOVE_CAPABILITIES,
+                "pick_1", "drop_1", robot_id="amr_01",
+            ),
+            0.0,
+        )
+        c.assign_pending(0.5)
+        orig_nodes = dict(c.node_owner)
+        orig_edges = dict(c.edge_owner)
+        # Simulate another robot taking the siding node between route selection and reserve.
+        c._can_reserve_yield = lambda *a, **kw: False  # type: ignore[method-assign]
+        self.assertIsNone(c.yield_to_siding("amr_01", t=1.0))
+        self.assertEqual(c.active_order("amr_01"), o)
+        self.assertEqual(o.state.value, "IN_PROGRESS")
+        self.assertEqual(c.node_owner, orig_nodes)
+        self.assertEqual(c.edge_owner, orig_edges)
+
+    def test_finish_yield_cooldown_suppresses_immediate_reyield(self) -> None:
+        c = FleetCoordinator(
+            self.facility,
+            build_three_robot_fleet(
+                {"amr_01": "pick_1", "amr_02": "pick_2", "amr_03": "charge_west"}
+            ),
+        )
+        siding = c.yield_to_siding("amr_01", t=1.0)
+        self.assertIsNotNone(siding)
+        c._finish_yield("amr_01", t=2.0, cooldown_s=15.0)
+        self.assertNotIn("amr_01", c.yield_tasks)
+        self.assertIsNone(c.yield_to_siding("amr_01", t=10.0))
+        self.assertIsNotNone(c.yield_to_siding("amr_01", t=17.0))
+
 
 class BringupAndWorldAssetTests(unittest.TestCase):
     def test_amr03_configs_are_valid_and_namespaced(self) -> None:

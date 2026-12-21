@@ -255,6 +255,7 @@ class FleetCoordinator:
         self.dynamic_blocked_edges: dict[str, str] = {}
         self.yield_tasks: dict[str, str] = {}
         self._resume_after_yield: dict[str, list[str]] = {}
+        self._yield_cooldown_until: dict[str, float] = {}
         # Indexes that keep lookups independent of backlog size: the order-id
         # index, the PENDING worklist and each robot's active order. Without them
         # every submit/lookup/complete scanned ``self.orders`` and per-order cost
@@ -661,8 +662,15 @@ class FleetCoordinator:
         if yield_target is not None and node_id == yield_target and index == len(route) - 1:
             self._finish_yield(robot_id, t)
 
-    def _finish_yield(self, robot_id: str, t: float) -> None:
+    def _finish_yield(
+        self,
+        robot_id: str,
+        t: float,
+        cooldown_s: float = 0.0,
+    ) -> None:
         siding = self.yield_tasks.pop(robot_id, None)
+        if cooldown_s > 0.0:
+            self._yield_cooldown_until[robot_id] = float(t) + float(cooldown_s)
         self._release(robot_id, t=t)
         self.routes.pop(robot_id, None)
         self.route_edges.pop(robot_id, None)
@@ -1426,6 +1434,8 @@ class FleetCoordinator:
             return None
         if robot_id in self.yield_tasks:
             return self.yield_tasks[robot_id]
+        if t < self._yield_cooldown_until.get(robot_id, -1.0):
+            return None
 
         avoid = set(avoid_nodes or ())
         choice = self._find_siding_route(robot_id, avoid)
@@ -1435,6 +1445,9 @@ class FleetCoordinator:
         if choice is None:
             return None
         siding_node, route = choice
+
+        if not self._can_reserve_yield(robot_id, route.node_ids, route.edge_ids):
+            return None
 
         active = self._active.get(robot_id)
         if active is not None:
@@ -1459,6 +1472,23 @@ class FleetCoordinator:
         self._log(t, f"{robot_id} yielding to siding {siding_node} ({reason})")
         return siding_node
 
+    def _can_reserve_yield(
+        self,
+        robot_id: str,
+        node_ids: tuple[str, ...],
+        edge_ids: tuple[str, ...],
+    ) -> bool:
+        """Check whether the yield egress path can be reserved without mutating state."""
+        for node_id in node_ids[1:]:
+            owner = self.node_owner.get(node_id)
+            if owner is not None and owner != robot_id:
+                return False
+        for edge_id in edge_ids:
+            owner = self.edge_owner.get(edge_id)
+            if owner is not None and owner != robot_id:
+                return False
+        return True
+
     def _try_reserve_yield(
         self,
         robot_id: str,
@@ -1468,14 +1498,8 @@ class FleetCoordinator:
     ) -> bool:
         """Reserve the egress path to a siding, tolerating an incoming reservation on start."""
         now = self._touch_time(t)
-        for node_id in node_ids[1:]:
-            owner = self.node_owner.get(node_id)
-            if owner is not None and owner != robot_id:
-                return False
-        for edge_id in edge_ids:
-            owner = self.edge_owner.get(edge_id)
-            if owner is not None and owner != robot_id:
-                return False
+        if not self._can_reserve_yield(robot_id, node_ids, edge_ids):
+            return False
         if self.node_owner.get(node_ids[0]) is None:
             self._set_node_owner(node_ids[0], robot_id, now)
         for node_id in node_ids[1:]:

@@ -73,6 +73,7 @@ import valtoryn_interfaces.srv as iface_srvs  # noqa: E402
 
 MOVE_CAPABILITIES = ("navigation.autonomous", "traffic.route_following")
 GOAL_TIMEOUT = 60.0  # sim/wall seconds; corridor legs are ~10-30 s in sim
+YIELD_RETRY_COOLDOWN = 15.0  # prevent immediate yield/give-up livelock
 
 
 def _capabilities() -> dict[str, Capability]:
@@ -723,12 +724,15 @@ class FleetBridge(Node):
             self.coordinator.abort_charge(robot_id, t=self._now(), reason=resolution.reason)
             return
         if resolution.kind == GIVE_UP and order is None and robot_id in self.coordinator.yield_tasks:
-            # Do not retry a stuck siding yield forever; release the yield so
-            # the coordinator can re-evaluate and unblock waiters.
+            # Do not retry a stuck siding yield forever; release the yield with
+            # a cooldown so waiters resume without instantly re-triggering a livelock.
             self.get_logger().error(
-                f"{robot_id}: siding yield gave up ({resolution.reason}); releasing yield"
+                f"{robot_id}: siding yield gave up ({resolution.reason}); "
+                f"releasing yield with {YIELD_RETRY_COOLDOWN:g}s cooldown"
             )
-            self.coordinator._finish_yield(robot_id, t=self._now())
+            self.coordinator._finish_yield(
+                robot_id, t=self._now(), cooldown_s=YIELD_RETRY_COOLDOWN
+            )
             return
         if resolution.kind == GIVE_UP and order is not None and goal.order_id == order_id:
             try:
