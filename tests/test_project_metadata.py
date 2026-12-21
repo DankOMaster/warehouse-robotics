@@ -47,7 +47,7 @@ class PyprojectTests(unittest.TestCase):
     def test_declares_name_version_and_license(self):
         self.assertEqual(self.data["name"], "valtoryn-warehouse-robotics")
         self.assertTrue(self.data["version"])
-        self.assertEqual(self.data["license"]["text"], "Apache-2.0")
+        self.assertEqual(self.data["license"]["text"], "AGPL-3.0-only")
 
     def test_runtime_dependencies_match_the_package_manifest(self):
         deps = " ".join(self.data["dependencies"]).lower()
