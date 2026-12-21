@@ -9,6 +9,8 @@ LABEL org.opencontainers.image.title="Valtoryn Warehouse Robotics ROS 2 Runtime"
 
 WORKDIR /ros_ws
 
+COPY LICENSE NOTICE COPYRIGHT.md RELICENSING.md ./
+
 COPY .github/scripts/install-ros-deps.sh ./.github/scripts/install-ros-deps.sh
 RUN bash ./.github/scripts/install-ros-deps.sh build \
     && rm -rf /var/lib/apt/lists/*
