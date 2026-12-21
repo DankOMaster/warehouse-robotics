@@ -217,7 +217,48 @@ ROUTE_SCOPES = {
     "post_clear_hold": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
+    # ---- Warehouse Robotics AI 2.0 digital twin (/v2) ----
+    # Control plane: emergency stop, fleet size, simulation, plant model, scenarios,
+    # maintenance, snapshots and the assistant (which can issue all of the above).
+    # Same scope as post_sim_control; a robot gateway credential must never reach these.
+    "post_v2_sim_reset": (OPERATOR_SCOPE,),
+    "post_v2_robot_add": (OPERATOR_SCOPE,),
+    "post_v2_robot_remove": (OPERATOR_SCOPE,),
+    "post_v2_robot_estop": (OPERATOR_SCOPE,),
+    "post_v2_estop": (OPERATOR_SCOPE,),
+    "post_v2_estop_release": (OPERATOR_SCOPE,),
+    "post_v2_tasks_clear": (OPERATOR_SCOPE,),
+    "post_v2_routing_algorithm": (OPERATOR_SCOPE,),
+    "post_v2_obstacle_add": (OPERATOR_SCOPE,),
+    "delete_v2_obstacle": (OPERATOR_SCOPE,),
+    "post_v2_scenario_run": (OPERATOR_SCOPE,),
+    "post_v2_snapshot_save": (OPERATOR_SCOPE,),
+    "post_v2_snapshot_restore": (OPERATOR_SCOPE,),
+    "delete_v2_snapshot": (OPERATOR_SCOPE,),
+    "post_v2_coordination_reassign": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_fault": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_schedule": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_start": (OPERATOR_SCOPE,),
+    "post_v2_maintenance_complete": (OPERATOR_SCOPE,),
+    "post_v2_optimization_apply": (OPERATOR_SCOPE,),
+    "post_v2_builder_save": (OPERATOR_SCOPE,),
+    "post_v2_builder_run": (OPERATOR_SCOPE,),
+    "delete_v2_builder_item": (OPERATOR_SCOPE,),
+    "post_v2_assistant": (OPERATOR_SCOPE,),
+    # Order and inventory flow: the same audience as post_order / post_cancel_order,
+    # plus operators.
+    "post_v2_auto_assign": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_task_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_tasks_generate": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_inventory_add": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_inventory_replenish": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
 }
+# State-changing routes that deliberately need no scope: they only compute an answer.
+# tests/test_v2_authorization.py fails if any other POST/DELETE route lacks a scope.
+UNSCOPED_COMPUTE_ROUTES = frozenset({"post_v2_routing_compare"})
 ROBOT_GATEWAY_ROUTES = {
     "post_position",
     "post_progress",
@@ -249,6 +290,44 @@ class ApiError(Exception):
 
     def payload(self) -> dict[str, Any]:
         return {"error": {"code": self.code, "detail": self.detail}}
+
+
+def _bad_request(detail: str) -> ApiError:
+    return ApiError(400, "INVALID_REQUEST", detail)
+
+
+def _int_value(value: Any, name: str, *, low: int | None = None, high: int | None = None) -> int:
+    """Coerce an untrusted JSON/query value to an int or raise a 400."""
+    if isinstance(value, bool) or isinstance(value, (list, dict)) or value is None:
+        raise _bad_request(f"'{name}' must be a whole number")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise _bad_request(f"'{name}' must be a whole number") from None
+    if (low is not None and number < low) or (high is not None and number > high):
+        raise _bad_request(f"'{name}' must be between {low} and {high}")
+    return number
+
+
+def _float_value(value: Any, name: str) -> float:
+    """Coerce an untrusted JSON/query value to a finite float or raise a 400."""
+    if isinstance(value, bool) or isinstance(value, (list, dict)) or value is None:
+        raise _bad_request(f"'{name}' must be a number")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise _bad_request(f"'{name}' must be a number") from None
+    if not math.isfinite(number):
+        raise _bad_request(f"'{name}' must be a finite number")
+    return number
+
+
+def _optional_text(value: Any, name: str) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise _bad_request(f"'{name}' must be a string")
+    return value
 
 
 def _is_number(value: Any) -> bool:
@@ -1732,7 +1811,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         return self.service.twin.v2_analytics()
 
     def post_v2_sim_reset(self, match, body, query) -> dict[str, Any]:
-        count = int(body.get("robot_count", len(self.service.coordinator.robots)))
+        count = _int_value(body.get("robot_count", len(self.service.coordinator.robots)), "robot_count", low=1, high=24)
         return self.service.twin.reset_simulation(robot_count=count)
 
     def post_v2_auto_assign(self, match, body, query) -> dict[str, Any]:
@@ -1744,7 +1823,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             return self.service.twin.add_v2_robot(
                 robot_id=body.get("robot_id") or None,
                 at_node=body.get("at_node") or None,
-                battery=float(body.get("battery", 0.95)),
+                battery=_float_value(body.get("battery", 0.95), "battery"),
             )
         except ValueError as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
@@ -1786,7 +1865,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_tasks_generate(self, match, body, query) -> dict[str, Any]:
-        count = int(body.get("count", 5))
+        count = _int_value(body.get("count", 5), "count", low=1, high=50)
         created = self.service.twin.generate_tasks(count)
         return {"created": created, "count": len(created)}
 
@@ -1847,11 +1926,11 @@ class FleetApiHandler(BaseHTTPRequestHandler):
                 category=str(body.get("category", "General")),
                 location_node=str(body.get("location_node", "pick_1")),
                 shelf_code=str(body.get("shelf_code", "Shelf A1")),
-                quantity=int(body.get("quantity", 20)),
-                min_threshold=int(body.get("min_threshold", 8)),
-                max_capacity=int(body.get("max_capacity", 100)),
-                unit_weight_kg=float(body.get("unit_weight_kg", 2.5)),
-                barcode=body.get("barcode"),
+                quantity=_int_value(body.get("quantity", 20), "quantity"),
+                min_threshold=_int_value(body.get("min_threshold", 8), "min_threshold"),
+                max_capacity=_int_value(body.get("max_capacity", 100), "max_capacity"),
+                unit_weight_kg=_float_value(body.get("unit_weight_kg", 2.5), "unit_weight_kg"),
+                barcode=_optional_text(body.get("barcode"), "barcode"),
                 timestamp=self.service.twin.now(),
             )
             return 201, {"item": item}
@@ -1862,7 +1941,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         try:
             return self.service.twin.inventory.replenish(
                 sku=str(body["sku"]),
-                quantity=int(body.get("quantity", 20)),
+                quantity=_int_value(body.get("quantity", 20), "quantity"),
                 timestamp=self.service.twin.now(),
                 note=str(body.get("note") or "Operator replenishment"),
             )
@@ -1872,7 +1951,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def get_v2_inventory_movements(self, match, body, query) -> dict[str, Any]:
-        limit = min(200, max(1, int(query.get("limit", ["60"])[0])))
+        limit = min(200, max(1, _int_value(query.get("limit", ["60"])[0], "limit")))
         return {"movements": self.service.twin.inventory.recent_movements(limit)}
 
     def post_v2_assistant(self, match, body, query) -> dict[str, Any]:
@@ -1903,8 +1982,8 @@ class FleetApiHandler(BaseHTTPRequestHandler):
     def get_v2_replay_frames(self, match, body, query) -> dict[str, Any]:
         raw_limit = query.get("limit", ["180"])[0]
         limit = min(360, max(1, int(raw_limit))) if raw_limit.isdigit() else 180
-        from_t = float(query["from_t"][0]) if "from_t" in query else None
-        to_t = float(query["to_t"][0]) if "to_t" in query else None
+        from_t = _float_value(query["from_t"][0], "from_t") if "from_t" in query else None
+        to_t = _float_value(query["to_t"][0], "to_t") if "to_t" in query else None
         frames = self.service.twin.snapshots.get_frames(limit=limit, from_t=from_t, to_t=to_t)
         return {"frames": frames, "count": len(frames)}
 
