@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
-| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 4 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
+| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Complete | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 5 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
@@ -125,12 +125,12 @@
   - **Size `[EST]`:** S (`3 h`).
   - **Dependencies:** Step 1.1.
 
-- [ ] **Step 1.5 — Tag unimplemented target specifications clearly**
+- [x] **Step 1.5 — Tag unimplemented target specifications clearly**
   - **Goal:** Ensure `PRODUCT_REQUIREMENTS.md` and `SYSTEM_ARCHITECTURE.md` distinguish `confirmed requirement` / `proposed architecture` items (`FR-M2` swerve/omni, `FR-A3` payload switching, `FR-D2` MCAP snapshots, `C5` safety hash) from `implemented` software (`B-06`).
   - **Exact files:** `docs/architecture/PRODUCT_REQUIREMENTS.md`, `docs/architecture/SYSTEM_ARCHITECTURE.md`.
   - **Exact commands:**
     - Add a `Current status` column in `PRODUCT_REQUIREMENTS.md` §3 tables using the status taxonomy, add cross-references in `SYSTEM_ARCHITECTURE.md`, and run `python tools/check_docs.py`.
-  - **Acceptance check:** Every `FR-*` and `NFR-*` row carries a verified status label aligned with `IMPLEMENTATION_STATUS.md`; `python tools/check_docs.py` exits `0`.
+  - **Acceptance check:** Every `FR-*` and `NFR-*` row carries a verified status label aligned with `IMPLEMENTATION_STATUS.md`; `python tools/check_docs.py` exits `0`. Done 2026-12-22: all 34 rows carry a label (Implemented, Simulated, Partial or Proposed) with the evidence behind it, and `tests/test_requirements_status.py` fails if a row is added without one. Where a claim could not be verified the row says so with `[UNRESOLVED]`. The status table's "current CI job" wording was corrected in the same change.
   - **Risk and rollback:** Low risk; rollback via `git revert`.
   - **Size `[EST]`:** S (`2 h`).
   - **Dependencies:** Step 1.4.
