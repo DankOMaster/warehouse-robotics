@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import os
 import re
 import ssl
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -34,6 +36,10 @@ ROOT = Path(__file__).resolve().parent.parent
 RESEARCH_DIR = ROOT / "docs" / "research"
 SOURCES_MD = ROOT / "docs" / "references" / "SOURCES.md"
 
+# Directories skipped when git cannot supply the file list. All of them are already in
+# .gitignore; a virtual environment inside the checkout is the one that used to break the run.
+SKIP_DIRS = {".git", "node_modules", "scratch", "tmp", ".venv", "venv", "build", "install", "log"}
+
 CITE_RE = re.compile(r"\bR\d{2}-S\d{2,3}\b")
 ROW_RE = re.compile(r"^\|\s*(R\d{2}-S\d{2,3})\s*\|(.*)\|\s*$")
 LINK_RE = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -42,14 +48,31 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 REQUIRED_RESEARCH_MARKERS = ["**Status:**", "[FACT]", "[REC]", "[UNRESOLVED]"]
 
 
+def git_md_files() -> list[Path] | None:
+    """Markdown files git knows about, or None when this tree has no usable git checkout.
+
+    ``--others --exclude-standard`` keeps a new document in the list before it is staged,
+    while every ignored path (a virtual environment's site-packages, colcon
+    build/install/log output) stays out of the checks.
+    """
+    cmd = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"]
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError):  # no git, not a repository, or git refused
+        return None
+    names = (ROOT / os.fsdecode(name) for name in proc.stdout.split(b"\0") if name)
+    return sorted(p for p in names if p.is_file())
+
+
 def md_files() -> list[Path]:
-    skip = {".git", "node_modules", "scratch", "tmp"}
-    out = []
-    for p in ROOT.rglob("*.md"):
-        if any(part in skip for part in p.relative_to(ROOT).parts):
-            continue
-        out.append(p)
-    return sorted(out)
+    """Markdown files to check: git's file list, or a directory walk without git."""
+    tracked = git_md_files()
+    if tracked is not None:
+        return tracked
+    return sorted(
+        p for p in ROOT.rglob("*.md")
+        if not any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts)
+    )
 
 
 def slugify(heading: str) -> str:
