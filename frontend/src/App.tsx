@@ -36,6 +36,7 @@ import { TopBar } from './components/TopBar';
 import { WarehouseScene3D } from './components/WarehouseScene3D';
 import { useTwinStore } from './store';
 import { STATUS_COLORS, type DrawerTab } from './types';
+import { pct } from './format';
 
 const TABS: { id: DrawerTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -146,7 +147,7 @@ export function App() {
                 Done <strong className="text-emerald-300">{state.overview.completed_tasks}</strong>
               </span>
               <span className="text-slate-400">
-                Eff <strong className="text-cyan-200">{state.overview.warehouse_efficiency_pct}%</strong>
+                Eff <strong className="text-cyan-200">{pct(state.overview.warehouse_efficiency_pct)}</strong>
               </span>
               <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-300">
                 {state.algorithm}

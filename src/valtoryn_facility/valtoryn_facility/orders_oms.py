@@ -164,10 +164,10 @@ class OrderManagementSystem:
                 "fulfilled": fulfilled,
                 "failed": failed,
                 "cancelled": cancelled,
-                "fulfillment_rate_pct": round((fulfilled / total) * 100.0, 1) if total else 100.0,
+                "fulfillment_rate_pct": round((fulfilled / total) * 100.0, 1) if total else None,
                 "delivery_success_rate_pct": round((fulfilled / max(1, fulfilled + failed)) * 100.0, 1)
                 if (fulfilled + failed)
-                else 100.0,
+                else None,
             }
 
     def reset(self) -> None:

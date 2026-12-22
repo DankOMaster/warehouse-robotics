@@ -118,22 +118,26 @@ def analyze_warehouse(
     ]
 
     # Composite warehouse efficiency score breakdown
-    route_eff = float(analytics.get("route_efficiency_pct", 100.0))
+    # None when nothing has completed yet: there is no route-efficiency measurement to score.
+    route_raw = analytics.get("route_efficiency_pct")
+    route_eff = None if route_raw is None else float(route_raw)
     util = float(analytics.get("fleet_utilization_pct", 0.0))
     completed = int(analytics.get("tasks_completed", 0))
     total_orders = max(1, len(orders))
-    fulfill_rate = round(min(100.0, (completed / total_orders) * 100.0), 1)
+    fulfill_rate = round(min(100.0, (completed / total_orders) * 100.0), 1) if orders else None
     max_cong = max((a["score"] for a in aisles), default=0.0)
     flow_score = round(max(0.0, 100.0 - max_cong * 0.6), 1)
 
-    composite = round(
-        0.30 * route_eff
-        + 0.20 * flow_score
-        + 0.20 * min(100.0, util * 1.15 + 20.0)
-        + 0.15 * avg_health_score
-        + 0.15 * max(fulfill_rate, 30.0 if pending else 100.0),
-        1,
-    )
+    composite = None
+    if route_eff is not None and fulfill_rate is not None:
+        composite = round(
+            0.30 * route_eff
+            + 0.20 * flow_score
+            + 0.20 * min(100.0, util * 1.15 + 20.0)
+            + 0.15 * avg_health_score
+            + 0.15 * max(fulfill_rate, 30.0 if pending else 100.0),
+            1,
+        )
 
     return {
         "efficiency_score": composite,
