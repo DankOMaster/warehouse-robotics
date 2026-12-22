@@ -38,24 +38,28 @@ This section covers an interactive WMS order builder, live KPI & bottleneck anal
   - **Live Utilization & Bottleneck KPIs (1,000 ms poll)**: Tracks Active vs. Idle vs. Charging percentages, end-to-end Average Order Cycle Time, orders/hour throughput, and a 2D Node Congestion Heatmap.
   - **VDA 5050 Instant Actions (`operator` / `admin`)**: One-click `startPause`, `stopPause`, and `cancelOrder` controls on every robot card.
 
-![WMS Order Dispatcher and Live KPI Dashboard](docs/images/wms-dispatcher-dashboard.png)
+![WMS order dispatcher page (simulator, demo data)](docs/images/wms-dispatcher-dashboard.png)
+
+_Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3robot_congestion` (21 nodes, 28 lanes), 3 simulated robots, synthetic data. Committed 2026-12-15. The "LIVE" badge in the image refers to the page polling the simulator, not to a real fleet. Not hardware evidence. This is the `/wms` page; some map labels overlap in this capture.
 
 ### 2. Multi-Stop Graph Control Room & Queue Manager (`/`)
 - Pure stdlib/vanilla HTML-CSS-SVG frontend served directly at `/` (`--sim` enables the live background simulator; `--robots 3` or dual-charger facilities spawn 3 AMRs).
 - **Interactive Multi-Stop Graph Builder & Queue Manager**: Toggle **Pick Stops on Map** to select pickup/intermediate/drop-off nodes directly on the 2D facility graph, preview numbered dashed stop chains live, assign priority levels (`P<n>`), manage the `PENDING` queue, and dispatch chained legs via `POST /api/v1/orders` and `POST /api/v1/dispatch`.
 
-![Interactive WMS Order Builder and Live Facility Graph](docs/images/wms-order-builder.png)
+![Control room at `/`: order builder and facility graph (simulator, demo data)](docs/images/wms-order-builder.png)
+
+_Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3robot_congestion` (21 nodes, 28 lanes), 3 simulated robots, synthetic data. Committed 2026-12-15. The "LIVE" badge in the image refers to the page polling the simulator, not to a real fleet. Not hardware evidence. This is the control room at `/`; some map labels overlap in this capture.
 
 ### 3. Live Fleet KPI & Bottleneck Analytics Panel
 - New `GET /api/v1/analytics` endpoint and **KPIs & Bottlenecks** dashboard tab streaming real-time order cycle time, queue wait time, per-robot utilization %, active/idle/charging counts, battery charge cycles, lane/node reservation durations, and contention wait hotspots with an optional **Bottleneck Heatmap** overlay on the 2D facility map.
 
-![Live Fleet KPI and Bottleneck Analytics Panel](docs/images/kpi-bottleneck-analytics.png)
+![Control room at `/`: KPI and bottleneck tab (simulator, demo data)](docs/images/kpi-bottleneck-analytics.png)
+
+_Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3robot_congestion` (21 nodes, 28 lanes), 3 simulated robots, synthetic data. Committed 2026-12-15. The "LIVE" badge in the image refers to the page polling the simulator, not to a real fleet. Not hardware evidence. The KPI values, for example the contention wait, come from the seeded run and are not measurements of anything physical.
 
 ### 4. 3-Robot High-Density Congestion, Deadlock Resolution & Dual Charging Bays
 - Added a third namespaced AMR (`amr03` configs in [src/valtoryn_bringup/config/controllers_amr03.yaml](src/valtoryn_bringup/config/controllers_amr03.yaml) and [src/valtoryn_bringup/config/nav2_params_amr03.yaml](src/valtoryn_bringup/config/nav2_params_amr03.yaml)), dynamic bypass obstacles in [worlds/warehouse.sdf](worlds/warehouse.sdf), and a duplicated high-density dual-charger facility/world configuration ([facilities/warehouse_3robot_congestion.yaml](facilities/warehouse_3robot_congestion.yaml), [worlds/warehouse_3robot_congestion.sdf](worlds/warehouse_3robot_congestion.sdf), [src/valtoryn_bringup/launch/congestion_3robot.launch.py](src/valtoryn_bringup/launch/congestion_3robot.launch.py), [src/valtoryn_bringup/launch/deadlock_stress_test.launch.py](src/valtoryn_bringup/launch/deadlock_stress_test.launch.py)).
 - Extended `FleetCoordinator` with live mid-route obstacle re-routing, directed wait-for cycle detection (`wait_for_cycle`), and siding yield resolution (`yield_to_siding` / `break_cycle_yield`), verified across 4 offline stress phases in [tools/deadlock_stress_scenario.py](tools/deadlock_stress_scenario.py) and a live headless Gazebo Harmonic + 3× Nav2 + ROS fleet bridge check script, [tools/run_3robot_gazebo_check.py](tools/run_3robot_gazebo_check.py), run by the Simulation workflow ([.github/workflows/simulation.yml](.github/workflows/simulation.yml)). This is simulation evidence only: no physical hardware was tested, and the pass/fail result of that workflow's run is the record of whether the live run succeeded.
-
-![3-Robot High-Density Congestion Simulation](docs/images/congestion-3robot-sim.gif)
 
 ### 5. Interactive VDA 5050 v3 / MQTT Telemetry Bridge
 - Added an embedded stdlib MQTT 3.1.1 local broker (`mqtt_broker.py`), VDA 5050 v3 instant action handlers (`startPause`, `stopPause`, `cancelOrder`, `clearInstantActions`, `stateRequest`) in `vda_mqtt.py`, and an interactive bridge runner ([tools/run_vda_bridge.py](tools/run_vda_bridge.py)) verified against loopback TCP `paho-mqtt` tests.

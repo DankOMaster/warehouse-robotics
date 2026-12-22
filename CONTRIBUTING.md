@@ -33,6 +33,10 @@ Before making a change:
 3. Keep changes focused. Record a significant dependency or architecture change in an ADR before introducing it.
 4. Do not represent simulation, mock, or generated evidence as physical validation.
 
+## Current engineering focus
+
+Reducing quality debt comes before new capability work: claims that outrun the evidence, duplicated and oversized documents and modules, overlapping web interfaces, and committed build output. The sequenced plan, targets and exit criteria are in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md). New planners, UI panels, simulated subsystems and ROS packages wait until the repository-hygiene phase there is complete; bug fixes, security patches and the roadmap steps themselves go ahead as normal.
+
 ## Local validation
 
 For documentation, configuration, facility, and Python changes, install the workspace packages once, then run the applicable checks:

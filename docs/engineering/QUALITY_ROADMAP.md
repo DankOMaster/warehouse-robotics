@@ -8,9 +8,9 @@
 
 | Phase | Scope | Status | Exit target `[REC]` | Steps done | Notes |
 |---|---|---|---|---|---|
-| Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete on branch | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Documentation-only stage on local branch |
-| Phase 0 | Feature freeze & baseline gate | Not started | Active PR policy + clean test/doc baseline | 0 / 2 | Bug fixes and quality-debt work excepted |
-| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Not started | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 0 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
+| Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
+| Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
+| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 1 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
@@ -45,7 +45,7 @@
 1. Feature-freeze notice is active in `DEVELOPMENT_ROADMAP.md` and `CONTRIBUTING.md`.
 2. A clean pre-remediation CI/test baseline passes on the target branch.
 
-- [ ] **Step 0.1 — Record temporary feature pause in `CONTRIBUTING.md`**
+- [x] **Step 0.1 — Record temporary feature pause in `CONTRIBUTING.md`**
   - **Goal:** Document that new capability additions (planners, UI panels, simulated subsystems, or ROS packages) pause until Phase 6 completes; bug fixes, security patches, and quality-debt steps proceed normally.
   - **Exact files:** `CONTRIBUTING.md`, `docs/engineering/DEVELOPMENT_ROADMAP.md`.
   - **Exact commands:**
@@ -55,7 +55,7 @@
   - **Size `[EST]`:** S (`0.5 h`).
   - **Dependencies:** Audit and roadmap merged on `main`.
 
-- [ ] **Step 0.2 — Capture clean pre-remediation verification baseline**
+- [x] **Step 0.2 — Capture clean pre-remediation verification baseline**
   - **Goal:** Confirm every existing deterministic check passes before altering code or docs, establishing a known-good reference commit.
   - **Exact files:** `.github/scripts/python-checks.sh` (read-only execution).
   - **Exact commands:**
@@ -79,7 +79,7 @@
 3. `README.md`, `IMPLEMENTATION_STATUS.md`, `FACILITY_AND_FLEET_LAYER.md`, `SYSTEM_ARCHITECTURE.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_DECISIONS.md`, and `ARCHITECTURE_DECISION_RECORDS.md` agree on baseline date, CI workflow/runs, Jazzy/Lyrical status, and `cancel_order`/`vda_mqtt` state.
 4. `EFFICIENCY 100%` at `0` completed tasks and `"LIVE"` simulator badges replaced with honest values.
 
-- [ ] **Step 1.1 — Remove `congestion-3robot-sim.gif` and add provenance captions to README screenshots**
+- [x] **Step 1.1 — Remove `congestion-3robot-sim.gif` and add provenance captions to README screenshots**
   - **Goal:** Eliminate the misleading 1-moving-robot 2D clip positioned under the Gazebo 3-robot section (`E-04`), and label `wms-dispatcher-dashboard.png`, `wms-order-builder.png`, and `kpi-bottleneck-analytics.png` (`E-01`..`E-03`) as synthetic `Seed Demo` software-simulator captures with facility/commit/date provenance.
   - **Exact files:** `docs/images/congestion-3robot-sim.gif` (delete), `README.md`.
   - **Exact commands:**
