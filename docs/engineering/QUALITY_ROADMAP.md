@@ -211,6 +211,7 @@
   - **Risk and rollback:** Low risk; add tests for `check_params.py` and missing-SKU HTTP `400` validation before editing; rollback via `git revert`.
   - **Size `[EST]`:** M (`4 h`).
   - **Dependencies:** Phase 2 (or executable independently after Phase 1).
+  - **Progress (22 December 2026):** the `check_params.py` part is done. An outside contributor fixed the ignored path argument and added six tests ([#234](https://github.com/valtoryn/warehouse-robotics/pull/234), issue #222). Still open: the `assistant.py` key check (#223), the `twin_engine.py` defaults, and the docstring cleanup. The step stays unticked until they are done.
 
 - [ ] **Step 3.2 — Deduplicate Dijkstra routing, cycle detection, and `tools/` helpers**
   - **Goal:** Unify graph search between `facility_model.shortest_path` and `pathfinding.find_path`, unify directed wait-for cycle detection (`coordinator.py:1580` and `pathfinding.py:356`), consolidate replay frame serialization (`telemetry_store.py` vs `snapshots.py`), and extract `_sha256`, `_semantic_errors`, `_rmse`, `load_jsonl`, and `load_yaml` into `tools/_common.py` (`C-08`).
