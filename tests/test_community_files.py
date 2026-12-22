@@ -93,6 +93,16 @@ class AgentGuidanceTests(unittest.TestCase):
                 with self.subTest(document=name, path=match):
                     self.assertTrue((ROOT / match.rstrip("/")).exists(), f"{name} names {match}, which does not exist")
 
+    def test_external_contributors_must_disclose_ai_assistance(self):
+        template = text(".github/PULL_REQUEST_TEMPLATE.md")
+        self.assertIn("## AI assistance", template)
+        self.assertIn("Tool and model", template)
+        self.assertIn("not project maintainers", text("CONTRIBUTING.md"))
+        self.assertIn("disclose AI assistance", text("CONTRIBUTING.md"))
+        self.assertIn("disclose AI assistance", text("AGENTS.md"))
+        # Disclosure goes in the description; commits stay free of AI trailers.
+        self.assertIn("do not add AI tools as commit co-authors", text("CONTRIBUTING.md"))
+
     def test_the_contributor_documents_link_each_other(self):
         contributing = text("CONTRIBUTING.md")
         for needle in ("AGENTS.md", "ROADMAP.md", "SUPPORT.md", "Your first contribution", "Using AI tools"):

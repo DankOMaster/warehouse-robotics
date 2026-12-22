@@ -111,7 +111,9 @@ Do not claim that a component is safe around people, that a safety function is i
 
 ## Using AI tools
 
-You may use AI coding tools. The rules are the same as for any change: you are responsible for everything you submit, it must be correct and tested, and the claims in it must be backed by evidence you can show. Point the tool at [AGENTS.md](AGENTS.md); it summarizes these rules for agents (the project owner's permanent rules are in [CLAUDE.md](CLAUDE.md) and win if they differ). Do not add an AI tool as a commit co-author or contributor; the person who submits a change is its author.
+You may use AI coding tools. The rules are the same as for any change: you are responsible for everything you submit, it must be correct and tested, and the claims in it must be backed by evidence you can show.
+
+**Contributors who are not project maintainers must disclose AI assistance in the pull request description.** The pull-request template has a section for it: say whether you used a tool, which tool and model, and what it did (code, tests, documentation, review). Confirm that you reviewed every line, ran the checks yourself and can explain the change. Disclosure is about transparency, not a penalty; AI-assisted pull requests are welcome. A pull request whose AI use turns out to be undisclosed, or that the author cannot explain, may be closed. Put the disclosure in the description only; do not add AI tools as commit co-authors or trailers. Point the tool at [AGENTS.md](AGENTS.md); it summarizes these rules for agents (the project owner's permanent rules are in [CLAUDE.md](CLAUDE.md) and win if they differ). Do not add an AI tool as a commit co-author or contributor; the person who submits a change is its author.
 
 ## Documentation
 

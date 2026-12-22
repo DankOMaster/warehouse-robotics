@@ -28,7 +28,7 @@ What this means for a contribution:
 | **Hardware bring-up**: CAN bench validation of the drive daemon, IMU integration, safety-channel definition (issues #18 to #22) | The drive path has only ever run against a virtual bus | Needs a CAN adapter and a CiA 402 drive; start from [CAN_BENCH_VALIDATION.md](docs/engineering/CAN_BENCH_VALIDATION.md) |
 | **Review and reproduction**: review open pull requests, reproduce reported bugs | Catches problems early | Comment with what you ran and what you saw |
 
-To avoid two people doing the same work, open an issue named after the step (for example "Roadmap step 3.1") or comment on an existing one before you start.
+Small, self-contained tasks are labelled [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue); larger ones that need no hardware are [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). To avoid two people doing the same work, comment on the issue before you start. If you want to work on a step that has no issue yet, open one named after it (for example "Roadmap step 3.1").
 
 ## Led by the maintainers
 

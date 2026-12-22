@@ -121,7 +121,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 
 ## Contributing
 
-Contributions are welcome: bug fixes, tests, documentation, measurements and hardware validation. New features are on hold while the project reduces its quality debt. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. If you use an AI coding tool, point it at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
+Contributions are welcome: bug fixes, tests, documentation, measurements and hardware validation. New features are on hold while the project reduces its quality debt. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. AI-assisted pull requests are welcome but must disclose the assistance; point your tool at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
 
 ## Ownership and license
 
