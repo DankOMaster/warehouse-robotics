@@ -4,7 +4,7 @@
 > exists: several software requirements have partial implementations, while mechanical modularity, physical
 > validation, safety certification, and production integrations remain open. Use
 > [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md) for requirement-adjacent delivery evidence.
-> **Basis:** audited research R01–R08 ([RESEARCH_AUDIT.md](../RESEARCH_AUDIT.md)); all requirements are proposals for owner approval.
+> **Basis:** audited research R01–R08 ([RESEARCH_AUDIT.md](../archive/RESEARCH_AUDIT.md)); all requirements are proposals for owner approval.
 > **Evidence tags:** [FACT]/[CALC]/[EST]/[REC]/[UNRESOLVED] as defined in CONTRIBUTING.md; source citations use the research IDs.
 > **Current status** (added 22 December 2026, checked against the code and [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md)): *Implemented* means the code exists and the CI gate exercises it; *Simulated* means exercised in Gazebo/Nav2 or the software simulator; *Partial* means part of the requirement exists; *Proposed* means nothing is implemented. Nothing in these tables is physically validated, and no row is a safety claim.
 
