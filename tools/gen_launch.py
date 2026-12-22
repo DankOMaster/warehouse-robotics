@@ -43,11 +43,11 @@ controller_manager:
 
 diff_drive_controller:
   ros__parameters:
-    left_wheel_names: ["wheel_fl_joint", "wheel_rl_joint"]
-    right_wheel_names: ["wheel_fr_joint", "wheel_rr_joint"]
+    left_wheel_names: ["wheel_left_joint"]
+    right_wheel_names: ["wheel_right_joint"]
     wheel_separation: {fmt(sep)}
     wheel_radius: {fmt(wr)}
-    wheel_separation_multiplier: 1.20
+    wheel_separation_multiplier: 1.0  # [EST] nominal two-wheel value, not calibrated
     left_wheel_radius_multiplier: 1.0
     right_wheel_radius_multiplier: 1.0
     publish_rate: 50.0

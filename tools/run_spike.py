@@ -221,7 +221,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
             ["bash", "-c", f"source {setup_file} && ros2 control list_hardware_interfaces"],
             capture_output=True, text=True, timeout=5,
         )
-        wheel_joints = ["wheel_fl_joint", "wheel_fr_joint", "wheel_rl_joint", "wheel_rr_joint"]
+        wheel_joints = ["wheel_left_joint", "wheel_right_joint"]
         all_claimed = all(
             any(f"{j}/velocity" in line and "claimed" in line for line in hw_check.stdout.splitlines())
             for j in wheel_joints

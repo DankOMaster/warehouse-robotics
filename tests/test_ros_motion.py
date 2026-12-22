@@ -139,7 +139,7 @@ class RosMockMotionIntegrationTests(unittest.TestCase):
     def test_02_hardware_interfaces_claimed(self):
         res = subprocess.run(["ros2", "control", "list_hardware_interfaces"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, f"Failed to list hardware interfaces: {res.stderr}")
-        for j in ["wheel_fl_joint", "wheel_fr_joint", "wheel_rl_joint", "wheel_rr_joint"]:
+        for j in ["wheel_left_joint", "wheel_right_joint"]:
             self.assertTrue(
                 any(f"{j}/velocity" in line and "claimed" in line for line in res.stdout.splitlines()),
                 f"{j}/velocity not claimed in:\n{res.stdout}",

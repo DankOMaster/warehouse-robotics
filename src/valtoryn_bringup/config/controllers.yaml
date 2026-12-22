@@ -13,15 +13,15 @@ controller_manager:
 diff_drive_controller:
   ros__parameters:
     use_sim_time: true
-    left_wheel_names: ["wheel_fl_joint", "wheel_rl_joint"]
-    right_wheel_names: ["wheel_fr_joint", "wheel_rr_joint"]
+    left_wheel_names: ["wheel_left_joint"]
+    right_wheel_names: ["wheel_right_joint"]
     wheel_separation: 0.60
     wheel_radius: 0.075
-    # [EST] 1.2 compensates wheel slip of the simulated 4-wheel skid-steer base
-    # (gen_urdf mu2=0.05). It is a simulation calibration, not a property of the
-    # reference robot: a 2-wheel differential or any real chassis must be
-    # calibrated on its own odometry (E3 protocol); issue #82.
-    wheel_separation_multiplier: 1.20
+    # [EST] 1.0 is the nominal value for the simulated two-wheel differential base
+    # (two driven wheels and two passive casters, tools/gen_urdf.py). It has not been
+    # calibrated in simulation or on hardware; a real chassis must be calibrated on
+    # its own odometry (E3 protocol); issue #82.
+    wheel_separation_multiplier: 1.0
     left_wheel_radius_multiplier: 1.0
     right_wheel_radius_multiplier: 1.0
     publish_rate: 50.0
