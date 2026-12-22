@@ -176,7 +176,7 @@ All intra-robot contracts use ROS 2 (topics/services/actions) unless stated. Ext
 
 ## 12. Current implementation mapping and constraints
 
-As of 12 December 2026, the repository contains the configuration/generation layer, ROS 2 Jazzy packages, Gazebo Harmonic/Nav2 simulation, a two-robot Gazebo fleet bridge, a facility/fleet software layer, an HTTP order API, a thin VDA 5050 v3 MQTT gateway, and drive-development software. The latest verified CI run on the default branch ([48998213658](https://github.com/valtoryn/warehouse-robotics/actions/runs/48998213658)) passed static/unit checks, the ROS 2 integration build, Gazebo/Nav2 scenarios, and the two-robot bring-up check.
+As of 22 December 2026, the repository contains the configuration/generation layer, ROS 2 Jazzy packages, Gazebo Harmonic/Nav2 simulation, a two-robot Gazebo fleet bridge, a facility/fleet software layer, an HTTP order API, a thin VDA 5050 v3 MQTT gateway, and drive-development software. CI (`ci.yml`) gates changes with deterministic checks; the Gazebo/Nav2 scenarios and the two- and three-robot bring-up checks run in the Simulation workflow (`simulation.yml`, weekly and on demand). Current results are kept in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 
 The architecture diagram remains a target decomposition; it must not be read as proof that every layer is fully implemented. In particular:
 

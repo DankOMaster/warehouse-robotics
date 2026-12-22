@@ -1,6 +1,6 @@
 # Development roadmap — Valtoryn platform
 
-> **Status:** Active. This roadmap reflects the current repository state as of 12 December 2026. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
+> **Status:** Active. This roadmap was last reconciled with the repository on 22 December 2026 for CI, operator cancellation and VDA 5050 instant actions; other statements date from 12 December 2026 or earlier. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
 
 ## Current priority — Quality-debt remediation
 
@@ -55,7 +55,7 @@ Docking and physical payload pick/drop remain explicit fail-closed stubs. The si
 - HTTP order API with optional bearer-token authentication (named credentials with per-route scopes), TLS, rate limiting, audit logging, optional atomic JSON persistence, and a runtime-only robot progress/ETA report with a lower-bound queue wait estimate.
 - VDA 5050 v3 JSON/state builders and a thin pluggable MQTT gateway.
 
-**Remaining:** live VDA 5050 master interoperability; upstream RMF/LIF import validation; real WMS contract validation; operator cancellation and time-windowed reservations, both deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); persistence suitable for production use, secret rotation, audit retention and deployment hardening (credential scopes exist; see the facility layer document); multi-host throughput; richer horizon/action semantics; and physical fleet testing.
+**Remaining:** live VDA 5050 master interoperability; upstream RMF/LIF import validation; real WMS contract validation; time-windowed reservations, deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); validation of the implemented operator cancellation and VDA 5050 instant actions against a live master; persistence suitable for production use, secret rotation, audit retention and deployment hardening (credential scopes exist; see the facility layer document); multi-host throughput; richer horizon/action semantics; and physical fleet testing.
 
 See [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md).
 

@@ -292,6 +292,8 @@ per-chassis safety case with reusable method/templates; "safety-ready" posture.
 
 **Status:** Proposed · **Date:** 2026-11-07
 
+> Status note (2026-12-22): the repository follows this split. C++ is used in `valtoryn_diff_drive` and `valtoryn_task_bt` (about 2,000 lines); Python is about 79% of the Python, C++ and web source lines (tests included) and also carries the coordinator, planners and HTTP API, which is more than "periphery" suggests. ADR-013 pins ROS 2 Jazzy (Python 3.12), not Lyrical. The decision text below is unchanged; the language question is revisited in [LANGUAGE_AND_RUNTIME_STRATEGY.md](LANGUAGE_AND_RUNTIME_STRATEGY.md) (ADR-017, proposed).
+
 **Requirements.** Real-time control code; broad ROS 2 ecosystem compatibility; maintainability by small team.
 
 **Alternatives.** C++ only; Python only; Rust (rclrs); mixed.
@@ -420,6 +422,8 @@ placeholders for that reason.
 ## ADR-015 — No time dimension in reservations: delay, ETA and cancellation propagation deferred
 
 **Status:** Decided · **Date:** 2026-12-11 · **Resolves:** issue #115 · **Refines:** ADR-008
+
+> Status update (2026-12-22): the cancellation gap described in the Context was closed on 2026-12-15 (commit `58be80a`): `FleetCoordinator.cancel_order`, `POST /orders/{id}/cancel` and the VDA 5050 `cancelOrder`, `startPause`, `stopPause`, `clearInstantActions` and `stateRequest` instant actions now exist. The decision itself (no time dimension in reservations; ETA and delay propagation deferred) is unchanged. The new paths are not validated against a live VDA 5050 master or a physical robot. The Context below is kept as written on 2026-12-11.
 
 **Context.** The baseline coordinator reserves a whole route as a set of node and lane owners
 (`coordinator.py`: `node_owner`, `edge_owner`, `_try_reserve`). Each entry maps an id to a robot id.

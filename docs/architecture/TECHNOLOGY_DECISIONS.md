@@ -50,14 +50,14 @@
 
 | Gate | Content | Owner of evidence |
 |---|---|---|
-| G-A | Onboard compute BSP supports Ubuntu 26.04 (or container+RT host kernel) | Compute selection workstream |
-| G-B | Released Lyrical drivers for chosen LiDAR/IMU/motor drives/cameras | Driver survey |
+| G-A | Compute platform and OS/ROS distribution. **Decided 2026-12-04 (ADR-013): ROS 2 Jazzy on Ubuntu 24.04.** Reopens only if the compute BSP or the Jazzy support window changes; Ubuntu 26.04 and Lyrical would need a BSP that supports them | Compute selection workstream |
+| G-B | Driver availability on the Jazzy baseline: baseline checked and candidate drivers identified; final component selection and physical driver tests remain open | Driver survey |
 | G-C | ROS 2 Jazzy integration spike & Gazebo Harmonic simulation: diff_drive + Nav2 + slam_toolbox | Simulation workstream |
 | G-D | `ros2_control` Jazzy re-verification of static-hardware claims | Architecture |
 | G-E | `vda5050_core` (or alternative) v3.0 capability assessment | Fleet workstream |
 | G-F | Concrete-floor `Crr`, wheel derating, caster resistance | Supplier data / measurement |
 
-## 4. Version baseline (proposed, conditional on gates)
+## 4. Version baseline (Jazzy decided in ADR-013; Lyrical tracked)
 
 | Component | Version | Constraint |
 |---|---|---|

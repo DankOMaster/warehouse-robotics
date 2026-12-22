@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
-| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 3 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
+| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 4 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
@@ -115,11 +115,11 @@
   - **Size `[EST]`:** M (`4 h`).
   - **Dependencies:** Step 1.2.
 
-- [ ] **Step 1.4 — Reconcile contradictory status documents and dated CI references**
+- [x] **Step 1.4 — Reconcile contradictory status documents and dated CI references**
   - **Goal:** Bring `README.md`, `IMPLEMENTATION_STATUS.md`, `FACILITY_AND_FLEET_LAYER.md`, `SYSTEM_ARCHITECTURE.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_DECISIONS.md`, and `ARCHITECTURE_DECISION_RECORDS.md` (`ADR-011`, `ADR-015`) into factual agreement (`A-05`, `A-06`, `A-07`).
   - **Exact files:** `README.md`, `docs/engineering/IMPLEMENTATION_STATUS.md`, `docs/architecture/FACILITY_AND_FLEET_LAYER.md`, `docs/architecture/SYSTEM_ARCHITECTURE.md`, `docs/engineering/DEVELOPMENT_ROADMAP.md`, `docs/architecture/TECHNOLOGY_DECISIONS.md`, `docs/architecture/ARCHITECTURE_DECISION_RECORDS.md`.
   - **Exact commands:**
-    - Update baseline dates to current verified commit date; add historical status notes to `ADR-011` (Jazzy baseline in `ADR-013`) and `ADR-015` (`cancel_order` and `vda_mqtt` `instantActions` implemented since Dec 11); reconcile `G-A`/`G-B` in `TECHNOLOGY_DECISIONS.md`; update `FACILITY_AND_FLEET_LAYER.md` (`L83`, `L146-152`) and `SYSTEM_ARCHITECTURE.md` (`L179`) to reference `ci.yml` instead of retired run `48998213658`; run `python tools/check_docs.py`.
+    - Update baseline dates to current verified commit date; add historical status notes to `ADR-011` (Jazzy baseline in `ADR-013`) and `ADR-015` (`cancel_order` and `vda_mqtt` `instantActions` implemented since 15 Dec; commit `58be80a`); reconcile `G-A`/`G-B` in `TECHNOLOGY_DECISIONS.md`; update `FACILITY_AND_FLEET_LAYER.md` (`L83`, `L146-152`) and `SYSTEM_ARCHITECTURE.md` (`L179`) to reference `ci.yml` instead of retired run `48998213658`; run `python tools/check_docs.py`.
   - **Acceptance check:** `Select-String -Path docs\architecture\*.md,docs\engineering\*.md,README.md -Pattern "48998213658|checks-and-ros-build|Operator cancellation is not implemented|Tests inject a fake MQTT client"` returns hits only inside explicitly marked historical notes; `python tools/check_docs.py` exits `0`.
   - **Risk and rollback:** Low risk; preserves immutable ADR decision text while appending dated status notes; rollback via `git revert`.
   - **Size `[EST]`:** S (`3 h`).
