@@ -11,7 +11,7 @@
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
 | Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Complete | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 5 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
-| Phase 2 | Documentation consolidation | In progress | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 1 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
+| Phase 2 | Documentation consolidation | In progress | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 2 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
 | Phase 5 | UI consolidation and visual redesign | Not started | `1` operator UI at `/`; `0` clipping/overlap/`< 12px` UI text; `390px` usable | 0 / 4 | Retires `/wms` and merges 2D/3D workflow |
@@ -158,12 +158,12 @@
   - **Size `[EST]`:** S (`2.5 h`).
   - **Dependencies:** Phase 1.
 
-- [ ] **Step 2.2 — Slim `README.md` to a concise project entry point (`<= 1,500` words `[REC]`)**
+- [x] **Step 2.2 — Slim `README.md` to a concise project entry point (`<= 1,500` words `[REC]`)**
   - **Goal:** Move the `/api/v1/v2` endpoint reference table (`README.md` `L209-245`) and detailed simulator subsystem table into `docs/architecture/FACILITY_AND_FLEET_LAYER.md`, remove colliding `"Phase 6..13"` labels (`B-04`), and keep `README.md` focused on project purpose, ownership/license, quick start, verified limitations, CI overview, and the Repository guide table.
   - **Exact files:** `README.md`, `docs/architecture/FACILITY_AND_FLEET_LAYER.md`.
   - **Exact commands:**
     - Refactor both files, run `python -c "print(len(open('README.md', encoding='utf-8').read().split()))"` and `python tools/check_docs.py`.
-  - **Acceptance check:** `README.md` word count `<= 1,500`; `FACILITY_AND_FLEET_LAYER.md` word count `<= 2,200`; `python tools/check_docs.py` exits `0`.
+  - **Acceptance check:** `README.md` word count `<= 1,500`; `FACILITY_AND_FLEET_LAYER.md` word count `<= 2,200`; `python tools/check_docs.py` exits `0`. Done 2026-12-22: `README.md` is 1,425 words (from 3,975). The endpoint reference and the web-page and module tables moved to a new `docs/architecture/WEB_INTERFACES_AND_API.md` instead of `FACILITY_AND_FLEET_LAYER.md`, which is already 2,496 words and over its own budget; the "Phase N" labels were removed from the moved text. The three synthetic screenshots and the GIF were replaced by captures of the current UI with provenance (`docs/images/README.md`); the 2D map labels in the new control-room capture are still small, which Phase 5 addresses.
   - **Risk and rollback:** Low risk; rollback via `git revert`.
   - **Size `[EST]`:** S (`2.5 h`).
   - **Dependencies:** Step 2.1.

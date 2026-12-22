@@ -15,7 +15,8 @@ Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims
   [#215](https://github.com/valtoryn/warehouse-robotics/pull/215) made metrics with no data show a dash instead of 100%, separated standby from traction energy, and labelled simulator data "SIMULATION" instead of "LIVE";
   [#216](https://github.com/valtoryn/warehouse-robotics/pull/216) reconciled the status documents with the code and CI (operator cancel and the VDA 5050 instant actions have existed since 15 December);
   [#217](https://github.com/valtoryn/warehouse-robotics/pull/217) labelled all 34 requirements with a current status.
-- Open: phase 2 onward. Archiving this log and slimming the README are phase 2 steps 2.1 and 2.2; condensing the research documents (2.3, 2.4) is not started.
+- Phase 2 so far: [#218](https://github.com/valtoryn/warehouse-robotics/pull/218) archived the dated reports and the old work log, so this log went from 9,111 to about 600 words. The README went from 3,975 to 1,425 words; its endpoint and web-page reference moved, with the "Phase N" labels removed, to [WEB_INTERFACES_AND_API.md](architecture/WEB_INTERFACES_AND_API.md). The three synthetic screenshots and the GIF were replaced by captures of the current UI (an 8-second animation and two stills, 1.8 MB in total) with provenance and a capture recipe in [docs/images](images/README.md).
+- Open: condensing and deduplicating the research and specification documents (steps 2.3 and 2.4) is not started; it deletes or relocates text, so it waits for a decision.
 
 ## 2026-12-21: license change, 3D fleet view, quality audit
 

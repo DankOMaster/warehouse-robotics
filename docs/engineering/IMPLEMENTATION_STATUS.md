@@ -8,7 +8,7 @@ Valtoryn Warehouse Robotics is an active robotics software and simulation projec
 
 The current evidence is still software and simulation evidence. **No physical robot has been validated, no safety function is certified, and the repository is not ready for production warehouse operation.** In particular, the SocketCAN/CiA 402 drive path exists in software (master, transport, bench harness) but has only been exercised on the virtual bus and never against a physical drive; the drive daemon must be used only with its virtual bus except for supervised bench bring-up.
 
-A baseline [repository quality audit](REPO_QUALITY_AUDIT.md) and sequenced [quality roadmap](QUALITY_ROADMAP.md) (recorded 21 December 2026) document open quality debt across claims, documentation volume, oversized modules, overlapping web UIs, and repository hygiene; remediation has not yet started.
+A baseline [repository quality audit](REPO_QUALITY_AUDIT.md) and sequenced [quality roadmap](QUALITY_ROADMAP.md) (recorded 21 December 2026) document open quality debt across claims, documentation volume, oversized modules, overlapping web UIs, and repository hygiene. As of 22 December 2026, phases 0 and 1 of that roadmap (claims, names, screenshots, status documents) are complete and phase 2 (documentation) is in progress; the roadmap's status table is the current record.
 
 ## Verification evidence
 
