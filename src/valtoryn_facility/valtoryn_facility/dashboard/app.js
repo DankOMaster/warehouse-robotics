@@ -201,7 +201,9 @@
       }
       $("map-auth-banner").hidden = true;
       $("conn-dot").className = "status-dot live";
-      $("conn-label").textContent = state.pollMs > 0 ? `LIVE ${state.pollMs}ms` : "MANUAL";
+      // The data is simulated whenever the server runs a simulator; "LIVE" would suggest a real fleet.
+      const simulated = Boolean(res.data.sim && res.data.sim.enabled);
+      $("conn-label").textContent = state.pollMs > 0 ? `${simulated ? "SIMULATION" : "LIVE"} · poll ${state.pollMs}ms` : "MANUAL";
 
       if (
         state.facilityMap &&

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Valtoryn WMS Dispatcher &amp; Live KPI Dashboard</title>
+  <title>Valtoryn WMS Dispatcher &amp; KPI Dashboard</title>
   <style>
     :root {
       --bg: #070d17;
@@ -227,7 +227,7 @@
     <div class="brand">
       <div class="brand-dot">W</div>
       <div>
-        <strong>Valtoryn WMS Order Dispatcher &amp; Live KPI Control</strong>
+        <strong>Valtoryn WMS Order Dispatcher &amp; KPI Control</strong>
         <div class="muted mono" id="facility-subtitle" style="font-size:11px;">Connecting to API…</div>
       </div>
     </div>
@@ -239,10 +239,10 @@
       <button type="button" class="btn btn-primary" id="apply-token-btn">Apply Token</button>
       <span class="badge mono" id="scope-badge">role: checking</span>
       <div class="mode-switch" role="group" aria-label="Dashboard mode">
-        <button type="button" class="btn active" id="mode-live-btn">Live (1000ms)</button>
+        <button type="button" class="btn active" id="mode-live-btn">Auto-refresh (1000ms)</button>
         <button type="button" class="btn" id="mode-replay-btn">Shift Replay</button>
       </div>
-      <span class="badge badge-ok mono" id="poll-badge">1000ms LIVE</span>
+      <span class="badge badge-ok mono" id="poll-badge">poll 1000ms</span>
     </div>
   </header>
 
@@ -271,7 +271,7 @@
         <div class="replay-box">
           <div class="replay-row">
             <strong style="font-size:12px;">Shift Replay Timeline</strong>
-            <span class="badge mono" id="replay-mode-badge">LIVE</span>
+            <span class="badge mono" id="replay-mode-badge">CURRENT</span>
             <span class="badge mono" id="replay-pct-badge">0%</span>
             <span class="muted mono" id="replay-frame-label" style="font-size:11px;">0 frames recorded</span>
             <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -282,7 +282,7 @@
               </div>
               <button type="button" class="btn btn-xs" id="replay-load-btn">Sync Timeline</button>
               <button type="button" class="btn btn-xs btn-warn" id="replay-play-btn" disabled>Play Replay</button>
-              <button type="button" class="btn btn-xs btn-success" id="replay-live-btn" disabled>Return to Live</button>
+              <button type="button" class="btn btn-xs btn-success" id="replay-live-btn" disabled>Return to current</button>
             </div>
           </div>
           <div class="replay-row">
@@ -755,7 +755,7 @@
           $("poll-badge").className = "badge badge-warn mono";
         } else {
           if (n > 0) slider.value = String(n - 1);
-          $("replay-mode-badge").textContent = "LIVE";
+          $("replay-mode-badge").textContent = "CURRENT";
           $("replay-mode-badge").className = "badge badge-ok mono";
           $("replay-frame-label").textContent = `${n} frames recorded`;
         }
@@ -841,7 +841,9 @@
             $("poll-badge").className = "badge badge-err mono";
             return;
           }
-          $("poll-badge").textContent = "1000ms LIVE";
+          // "LIVE" is only true for a real fleet; with a simulator the page shows simulated data.
+          const simulated = Boolean(res.data.sim && res.data.sim.enabled);
+          $("poll-badge").textContent = `${simulated ? "SIMULATION" : "LIVE"} · poll 1000ms`;
           $("poll-badge").className = "badge badge-ok mono";
           state.live = res.data;
           renderDynamicMap();

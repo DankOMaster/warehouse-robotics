@@ -3,9 +3,11 @@ import { Camera, History, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useTwinStore } from '../store';
 import type { ReplayFrame, SnapshotMeta } from '../types';
+import { dataMode } from '../format';
 
 export function SnapshotsPanel() {
   const replayMode = useTwinStore((s) => s.replayMode);
+  const simEnabled = useTwinStore((s) => s.state?.sim?.enabled);
   const setReplay = useTwinStore((s) => s.setReplay);
   const showToast = useTwinStore((s) => s.showToast);
 
@@ -87,7 +89,7 @@ export function SnapshotsPanel() {
               replayMode ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
             }`}
           >
-            {replayMode ? 'REPLAY → LIVE' : 'LIVE'}
+            {replayMode ? `REPLAY → ${dataMode(simEnabled)}` : dataMode(simEnabled)}
           </button>
         </div>
 

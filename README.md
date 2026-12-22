@@ -32,10 +32,10 @@ See the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) for t
 
 This section covers an interactive WMS order builder, live KPI & bottleneck analytics, VDA 5050 v3 instant actions over HTTP and MQTT, and a 3-robot high-density congestion & deadlock stress suite:
 
-### 1. Standalone WMS Order Dispatcher & Live KPI Dashboard (`/wms`)
+### 1. Standalone WMS Order Dispatcher & KPI Dashboard (`/wms`)
 - Self-contained frontend at [tools/wms_dashboard.html](tools/wms_dashboard.html) served by [tools/serve_fleet_api.py](tools/serve_fleet_api.py) at `/wms` (alongside the full control room at `/`):
   - **Order Builder (`wms` scope)**: Pickup/Drop-off/Priority dropdowns populated from `GET /api/v1/facility/map`, auto-generated `crypto.randomUUID()` `Idempotency-Key` headers (with replay testing), and an inline Bearer Token switcher (`wms` / `operator` / `admin`) verified via `GET /api/v1/auth/whoami`.
-  - **Live Utilization & Bottleneck KPIs (1,000 ms poll)**: Tracks Active vs. Idle vs. Charging percentages, end-to-end Average Order Cycle Time, orders/hour throughput, and a 2D Node Congestion Heatmap.
+  - **Utilization & Bottleneck KPIs (1,000 ms poll)**: Tracks Active vs. Idle vs. Charging percentages, end-to-end Average Order Cycle Time, orders/hour throughput, and a 2D Node Congestion Heatmap.
   - **VDA 5050 Instant Actions (`operator` / `admin`)**: One-click `startPause`, `stopPause`, and `cancelOrder` controls on every robot card.
 
 ![WMS order dispatcher page (simulator, demo data)](docs/images/wms-dispatcher-dashboard.png)
@@ -50,7 +50,7 @@ _Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3
 
 _Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3robot_congestion` (21 nodes, 28 lanes), 3 simulated robots, synthetic data. Committed 2026-12-15. The "LIVE" badge in the image refers to the page polling the simulator, not to a real fleet. Not hardware evidence. This is the control room at `/`; some map labels overlap in this capture.
 
-### 3. Live Fleet KPI & Bottleneck Analytics Panel
+### 3. Fleet KPI & Bottleneck Analytics Panel
 - New `GET /api/v1/analytics` endpoint and **KPIs & Bottlenecks** dashboard tab streaming real-time order cycle time, queue wait time, per-robot utilization %, active/idle/charging counts, battery charge cycles, lane/node reservation durations, and contention wait hotspots with an optional **Bottleneck Heatmap** overlay on the 2D facility map.
 
 ![Control room at `/`: KPI and bottleneck tab (simulator, demo data)](docs/images/kpi-bottleneck-analytics.png)

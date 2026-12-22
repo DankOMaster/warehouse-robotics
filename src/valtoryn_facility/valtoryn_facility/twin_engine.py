@@ -58,7 +58,8 @@ DEFAULT_ROBOT_CAPS: dict[str, Capability] = {
     ),
 }
 
-# Realistic battery energy model (48V 40Ah LiFePO4 pack ≈ 1920 Wh)
+# Illustrative energy model, not measured: the pack size and the per-metre and standby
+# constants below are placeholders [EST] and are not taken from any robot's datasheet.
 BATTERY_CAPACITY_WH = 1920.0
 ENERGY_WH_PER_M_EMPTY = 1.4
 ENERGY_WH_PER_M_LOADED = 2.25
@@ -67,7 +68,7 @@ NEAR_MISS_DIST_M = 1.05
 
 
 class TwinEngine:
-    """Thread-safe Digital Twin 2.0 overlay attached to ``OrderService``."""
+    """Thread-safe 3D fleet view overlay attached to ``OrderService``."""
 
     def __init__(self, service: Any) -> None:
         self.service = service
@@ -100,6 +101,7 @@ class TwinEngine:
         self._trails: dict[str, deque[tuple[float, float]]] = {}
         self._prev_dist: dict[str, float] = {}
         self._energy_wh: dict[str, float] = {}
+        self._idle_energy_wh: dict[str, float] = {}
         self._charged_wh: dict[str, float] = {}
         self._last_battery: dict[str, float] = {}
         self._last_pose: dict[str, tuple[float, float, float]] = {}
@@ -161,6 +163,7 @@ class TwinEngine:
         self._trails.setdefault(rid, deque(maxlen=40))
         self._prev_dist.setdefault(rid, 0.0)
         self._energy_wh.setdefault(rid, 0.0)
+        self._idle_energy_wh.setdefault(rid, 0.0)
         self._charged_wh.setdefault(rid, 0.0)
         self._last_battery.setdefault(rid, float(battery))
         self._robot_history.setdefault(rid, deque(maxlen=25))
@@ -249,7 +252,9 @@ class TwinEngine:
                     if mover is not None and mover.index < len(mover.edge_ids):
                         self._edge_traversals[mover.edge_ids[mover.index]] += 1
                 else:
-                    self._energy_wh[rid] += elapsed * ENERGY_WH_PER_S_IDLE
+                    standby_wh = elapsed * ENERGY_WH_PER_S_IDLE
+                    self._energy_wh[rid] += standby_wh
+                    self._idle_energy_wh[rid] += standby_wh
 
                 # Track charging energy recovered
                 prev_b = self._last_battery.get(rid, robot.battery)
@@ -839,6 +844,7 @@ class TwinEngine:
                 self._trails.clear()
                 self._prev_dist.clear()
                 self._energy_wh.clear()
+                self._idle_energy_wh.clear()
                 self._charged_wh.clear()
                 self._last_battery.clear()
                 self._order_sku.clear()
@@ -976,6 +982,8 @@ class TwinEngine:
             total_dist = round(sum(self._prev_dist.values()), 2)
             avg_dist = round(total_dist / max(1, len(coord.robots)), 2)
             total_energy_wh = round(sum(self._energy_wh.values()), 2)
+            idle_energy_wh = round(sum(self._idle_energy_wh.values()), 2)
+            traction_energy_wh = round(max(0.0, total_energy_wh - idle_energy_wh), 2)
             total_charged_wh = round(sum(self._charged_wh.values()), 2)
 
             eff_samples = []
@@ -984,7 +992,8 @@ class TwinEngine:
                 ad = self._order_actual_dist.get(o.order_id, pd)
                 if pd > 0 and ad > 0:
                     eff_samples.append(min(100.0, (pd / ad) * 100.0))
-            route_efficiency = round(sum(eff_samples) / len(eff_samples), 1) if eff_samples else 100.0
+            # No completed trip means no measurement: report None, never a default 100%.
+            route_efficiency = round(sum(eff_samples) / len(eff_samples), 1) if eff_samples else None
 
             active_count = sum(1 for o in orders if o.state == OrderState.IN_PROGRESS)
             charging_count = len(coord.charge_tasks)
@@ -1061,7 +1070,7 @@ class TwinEngine:
             failed_count = sum(1 for o in orders if o.state in (OrderState.FAILED, OrderState.REJECTED))
             delivery_success_pct = round(
                 (len(completed) / max(1, len(completed) + failed_count)) * 100.0, 1
-            ) if (completed or failed_count) else 100.0
+            ) if (completed or failed_count) else None
             oms_sum = self.oms.summary()
 
             # Historical trend from recorded frames
@@ -1091,11 +1100,17 @@ class TwinEngine:
                 "total_distance_m": total_dist,
                 "avg_distance_m": avg_dist,
                 "total_energy_wh": total_energy_wh,
+                "traction_energy_wh": traction_energy_wh,
+                "idle_energy_wh": idle_energy_wh,
                 "total_charged_wh": total_charged_wh,
                 "route_efficiency_pct": route_efficiency,
-                "warehouse_efficiency_pct": round(
-                    min(100.0, 0.5 * route_efficiency + 0.3 * max(0.0, 100.0 - len(self._collision_events) * 2.0) + 0.2 * max(0.0, 100.0 - len(self._deadlock_events) * 5.0)),
-                    1,
+                "warehouse_efficiency_pct": (
+                    None
+                    if route_efficiency is None
+                    else round(
+                        min(100.0, 0.5 * route_efficiency + 0.3 * max(0.0, 100.0 - len(self._collision_events) * 2.0) + 0.2 * max(0.0, 100.0 - len(self._deadlock_events) * 5.0)),
+                        1,
+                    )
                 ),
                 "collision_events_count": len(self._collision_events),
                 "deadlock_events_count": len(self._deadlock_events),
@@ -1526,7 +1541,7 @@ class TwinEngine:
             "sim_time", "tasks_completed", "tasks_pending", "throughput_per_hour",
             "avg_delivery_time_s", "fleet_utilization_pct", "avg_uptime_pct",
             "delivery_success_rate_pct", "order_fulfillment_efficiency_pct",
-            "total_distance_m", "total_energy_wh", "route_efficiency_pct",
+            "total_distance_m", "total_energy_wh", "traction_energy_wh", "idle_energy_wh", "route_efficiency_pct",
             "warehouse_efficiency_pct",
         ):
             writer.writerow(["kpi", key, an.get(key, ""), "", "", ""])

@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
-| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 2 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
+| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 3 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
@@ -103,14 +103,14 @@
   - **Size `[EST]`:** M (`5 h`).
   - **Dependencies:** Step 1.1.
 
-- [ ] **Step 1.3 — Fix misleading `"LIVE"` badges and idle KPI calculations in web UIs and backend**
+- [x] **Step 1.3 — Fix misleading `"LIVE"` badges and idle KPI calculations in web UIs and backend**
   - **Goal:** Change `"LIVE"` / `"1000ms LIVE"` / `"LIVE EVENT STREAM"` to `"SIMULATION (POLL 1s)"` when `--sim` is active (`D-07`), fix `EFFICIENCY 100%` when `completed_tasks == 0` (`A-08`), and separate standby idle energy from traction energy (`D-10`).
   - **Exact files:** `src/valtoryn_facility/valtoryn_facility/twin_engine.py`, `src/valtoryn_facility/valtoryn_facility/optimization.py`, `src/valtoryn_facility/valtoryn_facility/dashboard/app.js`, `src/valtoryn_facility/valtoryn_facility/dashboard/index.html`, `tools/wms_dashboard.html`, `frontend/src/components/OverviewPanel.tsx`, `frontend/src/components/AnalyticsPanel.tsx`, `frontend/src/components/SnapshotsPanel.tsx`, `tests/test_warehouse_ai2.py`, `tests/test_advanced_warehouse_ai.py`.
   - **Exact commands:**
     - Update `v2_analytics` (`twin_engine.py:966`) and `analyze_warehouse` (`optimization.py:30`) to report `None` (`"—"` in UI) for route/fulfillment efficiency when `tasks_completed == 0`, add explicit `idle_energy_wh` vs `traction_energy_wh`, rebuild `digital_twin/`, and run:
     - `python -m unittest tests.test_warehouse_ai2 tests.test_advanced_warehouse_ai tests.test_twin_review_fixes -v`
     - `bash .github/scripts/python-checks.sh`
-  - **Acceptance check:** With `0` completed tasks on a fresh `--sim` run, `Overview` displays `—` (not `100%`) and `Traction Energy` shows `0.0 Wh`; no `"LIVE"` badge appears next to simulator clock `t=...s`.
+  - **Acceptance check:** With `0` completed tasks on a fresh `--sim` run, `Overview` displays `—` (not `100%`) and `Traction Energy` shows `0.0 Wh`; no `"LIVE"` badge appears next to simulator clock `t=...s`. Done 2026-12-22 and checked in headless Chromium: Efficiency shows `—` in both the Overview tile and the status bar, Traction Energy `0.0 Wh` with standby energy shown separately, and `/` and `/wms` read `SIMULATION · poll 1000ms`. The same default-to-100% pattern was also removed from the delivery-success and fulfillment rates (engine and order summary), the optimization score and the replay recorder, which now return `None`; `tests/test_unmeasured_metrics.py` covers them. The energy constants are labelled as unmeasured placeholders `[EST]`.
   - **Risk and rollback:** Low risk; tests verifying `efficiency_score > 0` in `test_advanced_warehouse_ai.py:112` may need assertion updates to match `tasks_completed == 0` semantics; rollback via `git revert`.
   - **Size `[EST]`:** M (`4 h`).
   - **Dependencies:** Step 1.2.

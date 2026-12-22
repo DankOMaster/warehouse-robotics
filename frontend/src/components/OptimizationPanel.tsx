@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
 import { api } from '../api';
 import { useTwinStore } from '../store';
 import type { OptimizationReport } from '../types';
+import { pct } from '../format';
 
 export function OptimizationPanel() {
   const showToast = useTwinStore((s) => s.showToast);
@@ -34,7 +35,7 @@ export function OptimizationPanel() {
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-cyan-300">Warehouse Efficiency Score</div>
-            <div className="font-mono text-2xl font-bold text-cyan-100">{report.efficiency_score}%</div>
+            <div className="font-mono text-2xl font-bold text-cyan-100">{pct(report.efficiency_score)}</div>
           </div>
           <button
             type="button"
@@ -46,10 +47,10 @@ export function OptimizationPanel() {
           </button>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-[10px] text-slate-300">
-          <span>Route Eff: {report.breakdown.route_efficiency_pct}%</span>
+          <span>Route Eff: {pct(report.breakdown.route_efficiency_pct)}</span>
           <span>Traffic Flow: {report.breakdown.traffic_flow_score}%</span>
           <span>Fleet Health: {report.breakdown.fleet_health_score}%</span>
-          <span>Fulfillment: {report.breakdown.fulfillment_rate_pct}%</span>
+          <span>Fulfillment: {pct(report.breakdown.fulfillment_rate_pct)}</span>
         </div>
       </div>
 

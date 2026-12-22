@@ -109,8 +109,10 @@ class TestAdvancedPhases(unittest.TestCase):
         _, _, _, twin = _build_stack(4)
         twin.generate_tasks(6)
         rep = twin.optimization_report()
-        self.assertGreater(rep["efficiency_score"], 0.0)
+        # Tasks exist but none has completed, so there is nothing to score yet.
+        self.assertIsNone(rep["efficiency_score"])
         self.assertIn("route_efficiency_pct", rep["breakdown"])
+        self.assertIsNone(rep["breakdown"]["route_efficiency_pct"])
         res = twin.apply_priority_optimization()
         self.assertEqual(res["algorithm"], "congestion_astar")
 

@@ -1,6 +1,7 @@
 import { BatteryCharging, Bot, CheckCircle2, Clock, PackageCheck, Zap } from 'lucide-react';
 import { api } from '../api';
 import { useTwinStore } from '../store';
+import { pct } from '../format';
 
 export function OverviewPanel() {
   const state = useTwinStore((s) => s.state);
@@ -18,7 +19,7 @@ export function OverviewPanel() {
     { label: 'Pending Tasks', value: ov.pending_tasks, icon: Clock, color: 'text-yellow-300' },
     { label: 'Completed', value: ov.completed_tasks, icon: CheckCircle2, color: 'text-emerald-300' },
     { label: 'Packages Moved', value: ov.total_packages_transported, icon: PackageCheck, color: 'text-cyan-200' },
-    { label: 'Efficiency', value: `${ov.warehouse_efficiency_pct}%`, icon: Zap, color: 'text-emerald-300' },
+    { label: 'Efficiency', value: pct(ov.warehouse_efficiency_pct), icon: Zap, color: 'text-emerald-300' },
   ];
 
   return (
@@ -71,8 +72,12 @@ export function OverviewPanel() {
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300">Energy &amp; Safety Snapshot</div>
         <div className="space-y-1.5 font-mono text-[11px]">
           <div className="flex justify-between">
-            <span className="text-slate-400">Energy Consumed</span>
-            <span className="text-amber-300">{an.total_energy_wh.toFixed(1)} Wh</span>
+            <span className="text-slate-400">Traction Energy</span>
+            <span className="text-amber-300">{an.traction_energy_wh.toFixed(1)} Wh</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Standby Energy</span>
+            <span className="text-amber-200">{an.idle_energy_wh.toFixed(1)} Wh</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400">Total Distance</span>
@@ -101,7 +106,7 @@ export function OverviewPanel() {
 
       {/* Live Activity Feed */}
       <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-3">
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300">Live Event Stream</div>
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300">Event Log</div>
         <div className="scrollbar-thin max-h-56 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
           {state.events.activity.map((ev, i) => (
             <div key={i} className="rounded border border-slate-800/70 bg-slate-900/50 px-2 py-1">

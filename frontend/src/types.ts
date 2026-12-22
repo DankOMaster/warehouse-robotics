@@ -214,14 +214,16 @@ export interface AnalyticsSnapshot {
   avg_delivery_time_s: number;
   fleet_utilization_pct: number;
   avg_uptime_pct?: number;
-  delivery_success_rate_pct?: number;
-  order_fulfillment_efficiency_pct?: number;
+  delivery_success_rate_pct?: number | null;
+  order_fulfillment_efficiency_pct?: number | null;
   total_distance_m: number;
   avg_distance_m: number;
   total_energy_wh: number;
+  traction_energy_wh: number;
+  idle_energy_wh: number;
   total_charged_wh: number;
-  route_efficiency_pct: number;
-  warehouse_efficiency_pct: number;
+  route_efficiency_pct: number | null;
+  warehouse_efficiency_pct: number | null;
   collision_events_count: number;
   deadlock_events_count: number;
   charging_queue_size: number;
@@ -240,7 +242,7 @@ export interface AnalyticsSnapshot {
   }[];
   historical_trends?: {
     sim_time: number;
-    efficiency_pct: number;
+    efficiency_pct: number | null;
     utilization_pct: number;
     energy_wh: number;
     throughput_per_hr: number;
@@ -319,13 +321,13 @@ export interface MaintenanceSnapshot {
 }
 
 export interface OptimizationReport {
-  efficiency_score: number;
+  efficiency_score: number | null;
   breakdown: {
-    route_efficiency_pct: number;
+    route_efficiency_pct: number | null;
     traffic_flow_score: number;
     fleet_utilization_pct: number;
     fleet_health_score: number;
-    fulfillment_rate_pct: number;
+    fulfillment_rate_pct: number | null;
   };
   shelf_placement_recommendations: {
     sku: string;
@@ -420,7 +422,7 @@ export interface TwinState {
     pending_tasks: number;
     completed_tasks: number;
     total_packages_transported: number;
-    warehouse_efficiency_pct: number;
+    warehouse_efficiency_pct: number | null;
   };
   events: {
     collisions: { t: number; robot_a: string; robot_b: string; distance_m: number; x: number; y: number; severity: string }[];

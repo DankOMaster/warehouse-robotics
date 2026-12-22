@@ -67,7 +67,7 @@ class SnapshotManager:
                     "throughput_per_hour": state.get("analytics", {}).get("throughput_per_hour", 0.0),
                     "fleet_utilization_pct": state.get("analytics", {}).get("fleet_utilization_pct", 0.0),
                     "total_energy_wh": state.get("analytics", {}).get("total_energy_wh", 0.0),
-                    "warehouse_efficiency_pct": state.get("analytics", {}).get("warehouse_efficiency_pct", 100.0),
+                    "warehouse_efficiency_pct": state.get("analytics", {}).get("warehouse_efficiency_pct"),
                     "total_distance_m": state.get("analytics", {}).get("total_distance_m", 0.0),
                 },
                 "robots": [
