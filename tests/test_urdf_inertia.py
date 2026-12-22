@@ -61,7 +61,7 @@ class GeneratedUrdfTests(unittest.TestCase):
     def test_wheel_inertia_derives_from_radius_and_width(self):
         config = load()
         urdf = gen_urdf.generate(config)
-        origin, mass, (ixx, iyy, izz) = inertial(urdf, "wheel_fl_link")
+        origin, mass, (ixx, iyy, izz) = inertial(urdf, "wheel_left_link")
         params = next(
             m for m in config["modules"] if m["type"].endswith("chassis.differential")
         )["parameters"]
@@ -81,7 +81,7 @@ class GeneratedUrdfTests(unittest.TestCase):
 
     def test_inertia_satisfies_the_triangle_inequality(self):
         urdf = gen_urdf.generate(load())
-        for name in ("base_link", "wheel_fl_link"):
+        for name in ("base_link", "wheel_left_link", "wheel_right_link"):
             _o, _m, (a, b, c) = inertial(urdf, name)
             self.assertLessEqual(a, b + c + 1e-9)
             self.assertLessEqual(b, a + c + 1e-9)

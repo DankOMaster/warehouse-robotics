@@ -194,7 +194,7 @@ class GenUrdfTests(unittest.TestCase):
         ET.fromstring(ET.tostring(urdf))  # raises if malformed
         names = {el.get("name") for el in urdf.findall("link")}
         self.assertIn("base_link", names)
-        for w in ("fl", "fr", "rl", "rr"):
+        for w in ("left", "right"):
             self.assertIn(f"wheel_{w}_link", names)
 
     def test_ros2_control_tag_present(self):
@@ -219,7 +219,7 @@ class GenUrdfTests(unittest.TestCase):
         rc = urdf.find("ros2_control")
         self.assertIsNotNone(rc)
         joints = rc.findall("joint")
-        self.assertEqual(len(joints), 4)
+        self.assertEqual(len(joints), 2)
         for j in joints:
             self.assertIsNotNone(j.find("command_interface[@name='velocity']"))
             self.assertIsNotNone(j.find("state_interface[@name='position']"))
@@ -275,7 +275,7 @@ class GenUrdfTests(unittest.TestCase):
     def test_wheel_geometry_and_orientation(self):
         config = dict(BASE_CONFIG)
         urdf = gen_urdf.generate(config)
-        visual = urdf.find(".//link[@name='wheel_fl_link']/visual")
+        visual = urdf.find(".//link[@name='wheel_left_link']/visual")
         self.assertIsNotNone(visual)
         origin = visual.find("origin")
         self.assertIsNotNone(origin)
@@ -306,7 +306,7 @@ class GenUrdfTests(unittest.TestCase):
         self.assertIn("base_link", plain_names)
         self.assertIn("amr02_base_link", ns_names)
         self.assertNotIn("base_link", ns_names)
-        for w in ("fl", "fr", "rl", "rr"):
+        for w in ("left", "right"):
             self.assertIn(f"amr02_wheel_{w}_link", ns_names)
         # Sensor frame and topic are namespaced; plugin joins the namespace.
         self.assertIn("amr02_laser_link", ns_names)
@@ -318,7 +318,7 @@ class GenUrdfTests(unittest.TestCase):
             j.get("name") for j in ns.find("ros2_control").findall("joint")
         }
         self.assertEqual(
-            rc_joint_names, {f"amr02_wheel_{w}_joint" for w in ("fl", "fr", "rl", "rr")}
+            rc_joint_names, {f"amr02_wheel_{w}_joint" for w in ("left", "right")}
         )
 
     def test_namespace_strips_slashes(self):
@@ -353,11 +353,11 @@ class GenUrdfTests(unittest.TestCase):
         self.assertEqual(gz_sensor.find("gz_frame_id").text, "laser_link")
 
         # Check wheel friction elements
-        gz_wheel = urdf.find(".//gazebo[@reference='wheel_fl_link']")
+        gz_wheel = urdf.find(".//gazebo[@reference='wheel_left_link']")
         self.assertIsNotNone(gz_wheel)
         self.assertEqual(gz_wheel.find("mu1").text, "0.8")
-        self.assertEqual(gz_wheel.find("mu2").text, "0.05")
-        self.assertEqual(gz_wheel.find("fdir1").text, "1 0 0")
+        self.assertEqual(gz_wheel.find("mu2").text, "0.8")
+        self.assertIsNone(gz_wheel.find("fdir1"))
         self.assertEqual(gz_wheel.find("kp").text, "1000000.0")
         self.assertEqual(gz_wheel.find("kd").text, "10.0")
 
@@ -378,8 +378,9 @@ class GenLaunchTests(unittest.TestCase):
         params = yaml.safe_load(text)
         ddc = params["diff_drive_controller"]["ros__parameters"]
         self.assertAlmostEqual(ddc["wheel_separation"], 0.6)
-        self.assertEqual(ddc["left_wheel_names"], ["wheel_fl_joint", "wheel_rl_joint"])
-        self.assertAlmostEqual(ddc["wheel_separation_multiplier"], 1.20)
+        self.assertEqual(ddc["left_wheel_names"], ["wheel_left_joint"])
+        self.assertEqual(ddc["right_wheel_names"], ["wheel_right_joint"])
+        self.assertAlmostEqual(ddc["wheel_separation_multiplier"], 1.0)
 
     def test_nav2_params_parse_and_costmaps(self):
         params = yaml.safe_load(gen_launch.nav2_params(self.config))

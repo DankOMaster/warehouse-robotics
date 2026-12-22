@@ -76,13 +76,22 @@ class GeometryConsistencyTests(unittest.TestCase):
                     )
         self.assertGreater(seen, 0, "no controller block found; test is stale")
 
-    def test_separation_multiplier_is_documented_as_a_simulation_calibration(self):
+    def test_separation_multiplier_is_the_uncalibrated_nominal_value(self):
+        """The base is a two-wheel differential drive (issue #82), so the 1.2
+        skid-steer slip compensation is gone. 1.0 is nominal, not calibrated."""
+        seen = 0
         for path in sorted(CONFIG_DIR.glob("controllers*.yaml")):
-            text = path.read_text(encoding="utf-8")
-            if "wheel_separation_multiplier: 1.20" in text:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for block in _controller_blocks(document):
+                seen += 1
                 with self.subTest(file=path.name):
-                    self.assertIn("skid-steer", text)
-                    self.assertIn("simulation calibration", text)
+                    self.assertEqual(block["wheel_separation_multiplier"], 1.0)
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name, check="comment"):
+                self.assertNotIn("skid-steer", text)
+                self.assertIn("nominal value", text)
+                self.assertIn("two-wheel differential", text)
+        self.assertGreater(seen, 0, "no controller block found; test is stale")
 
 
 if __name__ == "__main__":

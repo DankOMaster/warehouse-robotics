@@ -96,19 +96,15 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
     dp, _ = load_drive_params(config_path)
 
     # --- start daemon on virtual bus (two wheel joints = two CAN nodes) ---
-    # The URDF declares four wheel joints (fl/fr/rl/rr); each is its own
-    # CAN node. Left pair (fl, rl) shares the left wheel command, right
-    # pair (fr, rr) the right — matching a 4-wheel differential AMR.
+    # The URDF declares the two driven wheel joints (left and right); each is
+    # its own CAN node (ids 2 and 3, as in config/drives). The passive casters
+    # are not joints and have no drive.
     daemon = DriveDaemon(
         bus_spec="virtual:hil0",
         joints=[
-            JointSpec(name="wheel_fl_joint", node_id=2,
+            JointSpec(name="wheel_left_joint", node_id=2,
                       max_velocity=dp.max_wheel_velocity),
-            JointSpec(name="wheel_fr_joint", node_id=3,
-                      max_velocity=dp.max_wheel_velocity),
-            JointSpec(name="wheel_rl_joint", node_id=4,
-                      max_velocity=dp.max_wheel_velocity),
-            JointSpec(name="wheel_rr_joint", node_id=5,
+            JointSpec(name="wheel_right_joint", node_id=3,
                       max_velocity=dp.max_wheel_velocity),
         ],
         control_period=0.005,
@@ -168,8 +164,8 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
         max_vel_err = 0.0
         segment_start = 0.0
         last_cmd = profile[0]
-        left_joints = ("wheel_fl_joint", "wheel_rl_joint")
-        right_joints = ("wheel_fr_joint", "wheel_rr_joint")
+        left_joint = "wheel_left_joint"
+        right_joint = "wheel_right_joint"
         for idx, (v_cmd, w_cmd) in enumerate(profile):
             t = idx * dt
             if (v_cmd, w_cmd) != last_cmd:
@@ -187,17 +183,14 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
             v_ref, w_ref = sim.forward_kinematics(ul, ur)
             client.rpc({
                 "type": "command",
-                "commands": {
-                    left_joints[0]: ul, left_joints[1]: ul,
-                    right_joints[0]: ur, right_joints[1]: ur,
-                },
+                "commands": {left_joint: ul, right_joint: ur},
             })
             time.sleep(dt)
             snap = client.rpc({"type": "state"})
             drives = snap["drives"]
-            # measured body velocities: mean of each side's pair
-            ul_meas = sum(drives[j]["velocity"] for j in left_joints) / 2.0
-            ur_meas = sum(drives[j]["velocity"] for j in right_joints) / 2.0
+            # measured body velocities from the two driven wheels
+            ul_meas = drives[left_joint]["velocity"]
+            ur_meas = drives[right_joint]["velocity"]
             v_meas, w_meas = sim.forward_kinematics(ul_meas, ur_meas)
             # integrate measured odometry (same math as step(), no slip)
             if abs(w_meas) < 1e-6:
@@ -248,10 +241,7 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
             capture_output=True,
         )
         declared = joint_names_from_urdf(urdf_out)
-        expected_joints = {
-            "wheel_fl_joint", "wheel_fr_joint",
-            "wheel_rl_joint", "wheel_rr_joint",
-        }
+        expected_joints = {"wheel_left_joint", "wheel_right_joint"}
         parity_ok = expected_joints.issubset(declared.keys())
         for j in expected_joints:
             ifaces = declared.get(j, set())

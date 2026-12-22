@@ -27,10 +27,8 @@ requires:
 frames:
   declared:
     - "base_link"
-    - "wheel_fl_link"
-    - "wheel_fr_link"
-    - "wheel_rl_link"
-    - "wheel_rr_link"
+    - "wheel_left_link"
+    - "wheel_right_link"
     - "odom_link"
   mounts:
     - mount_type: "chassis_base"

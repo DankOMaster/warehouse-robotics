@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate a URDF robot description skeleton from a Valtoryn robot config.
 
-Phase 2 scaffolding: emits a plain URDF (no xacro) containing the chassis base
-link, wheel links/joints derived from module parameters, and a <ros2_control>
-hardware declaration. The hardware plugin name is a placeholder for the future
+Emits a plain URDF (no xacro) containing the chassis base link, two driven
+wheels (left and right, on the axle line) with two passive ball casters (front
+and rear) derived from module parameters, and a <ros2_control> hardware
+declaration for the two wheel joints. The hardware plugin name is a placeholder for the future
 Valtoryn ros2_control component — generated files are build artifacts and must
 not be edited by hand.
 
@@ -24,12 +25,19 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
-WHEEL_POSITIONS = {
-    # name: (x_offset_sign, y_offset_sign) — positions computed from wheel_separation/2
-    "fl": (+1, +1),
-    "fr": (+1, -1),
-    "rl": (-1, +1),
-    "rr": (-1, -1),
+# The reference platform is a two-wheel differential drive (issue #82): two driven
+# wheels on the axle line, one on each side, and two passive ball casters that
+# only keep the chassis level. Only the wheels are joints and ros2_control
+# interfaces; this matches the two drive nodes in config/drives.
+DRIVE_WHEELS = {
+    # name: y_offset_sign — lateral position is sign * wheel_separation / 2
+    "left": +1,
+    "right": -1,
+}
+CASTERS = {
+    # name: x_offset_sign — longitudinal position is sign * wheelbase / 2
+    "front": +1,
+    "rear": -1,
 }
 
 
@@ -118,7 +126,10 @@ def generate(
     wheel_r = float(p.get("wheel_radius", 0.075))
     sep = float(p.get("wheel_separation", 0.6))
     wheel_w = float(p.get("wheel_width", 0.05))
+    # ``wheelbase`` is the distance between the two passive casters (front/rear);
+    # the driven wheels sit on the axle line at x = 0.
     wheelbase = float(p.get("wheelbase", sep))
+    caster_r = float(p.get("caster_radius", wheel_r))
     half_sep = sep / 2.0
     half_base = wheelbase / 2.0
     # [EST] chassis footprint until mechanical design exists
@@ -147,8 +158,23 @@ def generate(
         com_xyz=(0.0, 0.0, wheel_r + chassis_h / 2.0),
     )
 
-    # wheel links + continuous joints
-    for suffix, (sx, sy) in WHEEL_POSITIONS.items():
+    # Passive ball casters: a sphere collision and visual on base_link, front and
+    # rear, touching the floor at z = 0. They are not joints and not controlled.
+    for cname, cx_sign in CASTERS.items():
+        cz = caster_r
+        cpos = f"{fmt(cx_sign * half_base)} 0 {fmt(cz)}"
+        cv = ET.SubElement(base, "visual", name=f"caster_{cname}_visual")
+        ET.SubElement(cv, "origin", xyz=cpos, rpy="0 0 0")
+        cvg = ET.SubElement(cv, "geometry")
+        ET.SubElement(cvg, "sphere", radius=fmt(caster_r))
+        ET.SubElement(cv, "material", name="valtoryn_dark")
+        ccol = ET.SubElement(base, "collision", name=f"caster_{cname}_collision")
+        ET.SubElement(ccol, "origin", xyz=cpos, rpy="0 0 0")
+        ccg = ET.SubElement(ccol, "geometry")
+        ET.SubElement(ccg, "sphere", radius=fmt(caster_r))
+
+    # wheel links + continuous joints (the two driven wheels)
+    for suffix, sy in DRIVE_WHEELS.items():
         w_link = link_name(f"wheel_{suffix}_link")
         w_joint = link_name(f"wheel_{suffix}_joint")
         link = ET.SubElement(robot, "link", name=w_link)
@@ -160,7 +186,7 @@ def generate(
         ET.SubElement(joint, "child", link=w_link)
         ET.SubElement(
             joint, "origin",
-            xyz=f"{fmt(sx * half_base)} {fmt(sy * half_sep)} {fmt(wheel_r)}",
+            xyz=f"0 {fmt(sy * half_sep)} {fmt(wheel_r)}",
             rpy="0 0 0",
         )
         ET.SubElement(joint, "axis", xyz="0 1 0")
@@ -192,7 +218,7 @@ def generate(
             param_url = ET.SubElement(hw, "param", name="drive_daemon_url")
             param_url.text = "tcp://127.0.0.1:7700"
 
-    for suffix in WHEEL_POSITIONS:
+    for suffix in DRIVE_WHEELS:
         j = ET.SubElement(rc, "joint", name=link_name(f"wheel_{suffix}_joint"))
         ET.SubElement(j, "command_interface", name="velocity")
         ET.SubElement(j, "state_interface", name="position")
@@ -264,17 +290,25 @@ def generate(
             ET.SubElement(range_el, "max").text = str(fmt(max_range))
             ET.SubElement(range_el, "resolution").text = "0.01"
 
-    # Wheel contact physics in Gazebo (surface friction)
-    # Low lateral friction (mu2 = 0.05) allows 4-wheel skid-steer AMR to turn smoothly in place
-    # with fdir1 = "1 0 0" along wheel rolling direction and mu1 = 0.8 for strong forward traction.
+    # Wheel contact physics in Gazebo (surface friction) [EST]. The driven wheels
+    # grip equally in the rolling and the lateral direction, as a rubber tyre
+    # does, so the base turns by differential speed and cannot slide sideways.
+    # The passive casters are nearly frictionless spheres so they follow the
+    # wheels instead of resisting a turn. These are estimates, not measurements.
     if backend == "gazebo":
-        for suffix in WHEEL_POSITIONS:
+        for suffix in DRIVE_WHEELS:
             gz_wheel = ET.SubElement(robot, "gazebo", reference=link_name(f"wheel_{suffix}_link"))
             ET.SubElement(gz_wheel, "mu1").text = "0.8"
-            ET.SubElement(gz_wheel, "mu2").text = "0.05"
-            ET.SubElement(gz_wheel, "fdir1").text = "1 0 0"
+            ET.SubElement(gz_wheel, "mu2").text = "0.8"
             ET.SubElement(gz_wheel, "kp").text = "1000000.0"
             ET.SubElement(gz_wheel, "kd").text = "10.0"
+        # base_link carries the two caster collisions; its chassis box never
+        # touches the floor (it starts at wheel_radius height).
+        gz_base = ET.SubElement(robot, "gazebo", reference=link_name("base_link"))
+        ET.SubElement(gz_base, "mu1").text = "0.01"
+        ET.SubElement(gz_base, "mu2").text = "0.01"
+        ET.SubElement(gz_base, "kp").text = "1000000.0"
+        ET.SubElement(gz_base, "kd").text = "10.0"
 
     # Gazebo system plugin is only attached for the gazebo simulation backend
     if backend == "gazebo":
