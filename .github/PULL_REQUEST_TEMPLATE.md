@@ -27,6 +27,15 @@ Environment (operating system, Python, ROS and Gazebo if used):
 - [ ] Physically validated (say how, with traceable evidence)
 - [ ] Documentation only
 
+## AI assistance
+
+<!-- Required for contributors who are not project maintainers. Maintainers may delete this section. Disclose here, in the description; do not add AI tools as commit co-authors. -->
+
+- [ ] I did not use an AI tool to write, change or review any part of this pull request.
+- [ ] I used an AI tool. Tool and model:
+  What it did (code, tests, documentation, review, other):
+  I reviewed every line, ran the checks above myself, and can explain and defend the change.
+
 ## Checklist
 
 - [ ] The change is focused on one problem, with tests for changed behavior (and a regression test for a fixed defect).

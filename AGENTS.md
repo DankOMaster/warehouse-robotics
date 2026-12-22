@@ -50,6 +50,8 @@ Several people and agents may be working at once.
 
 ## Pull requests
 
+If you are acting for someone who is not a project maintainer, tell them that the pull request must disclose AI assistance, and fill in the template's AI assistance section truthfully: the tool, the model and what it did. Put it in the description, not in commit trailers. Do not claim a human reviewed or ran something unless they did.
+
 Open the pull request against `main`. Use the template: state the problem and approach, list the commands you ran with their results, name the evidence level, and call out risks and anything you could not run. Use scoped, descriptive commit messages such as `fix(drive): reject non-finite wheel commands`.
 
 ## Where things are
