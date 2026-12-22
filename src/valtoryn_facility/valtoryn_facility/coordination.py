@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Phase 7 — Advanced Multi-Robot Coordination Engine.
+"""Horizon conflict monitor and simulated robot-to-robot message log.
 
 Implements:
   - Intersection coordination (junction nodes with degree >= 3)
   - Multi-robot congestion prediction (3-step forward horizon scan)
   - Priority-based movement arbitration
-  - Simulated robot-to-robot (V2X) communication message bus
+  - Simulated robot-to-robot message log (no real V2X or radio link)
   - Dynamic task reassignment tracking
   - Shared navigation map version tracking
 

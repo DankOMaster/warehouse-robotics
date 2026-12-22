@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Warehouse Robotics AI 2.0 — Unified Digital Twin Runtime Engine.
+"""Unified 3D fleet view runtime engine.
 
 Wraps the repository's existing ``FleetCoordinator``, ``LiveSimController``,
 and ``OrderService`` with modular Warehouse 2.0 subsystems:
   - Multi-algorithm pathfinding (A*, Dijkstra, Congestion-Aware A*)
   - Dynamic obstacle injection & rerouting telemetry
-  - Smart inventory & barcode pickup/delivery verification
+  - Inventory and barcode pickup/delivery verification
   - 12-state AMR lifecycle tracking & energy/load physics (software-simulated)
   - 20+ robot dynamic fleet scaling (add/remove/estop/auto-assign)
   - 7 predefined operational scenarios
@@ -127,7 +127,7 @@ class TwinEngine:
         self._rng = random.Random(42)
 
         self._init_existing_robots()
-        self._log("system", "Warehouse Robotics AI 2.0 Digital Twin initialized.")
+        self._log("system", "3D fleet view initialized.")
 
     # ---- convenience proxies for Assistant -----------------------------
     @property
@@ -257,7 +257,7 @@ class TwinEngine:
                     self._charged_wh[rid] += (robot.battery - prev_b) * BATTERY_CAPACITY_WH
                 self._last_battery[rid] = robot.battery
 
-                # Phase 8: Simulated predictive maintenance tick
+                # Simulated robot health model tick
                 maint_alerts = self.maintenance.update_tick(
                     rid,
                     delta_dist_m=delta_d,
@@ -369,7 +369,7 @@ class TwinEngine:
                 aisle = aisle_label_for_node(order.request.pickup_node)
                 self._aisle_waits[aisle] += 1
 
-            # Phase 7: Cooperative horizon, intersection & simulated V2X comms
+            # Cooperative horizon, intersection monitor and simulated robot-to-robot messages
             priorities = {
                 rid: active_orders_by_robot[rid].request.priority
                 for rid in active_orders_by_robot
@@ -1410,7 +1410,7 @@ class TwinEngine:
 
     # ---- Phase 10: Customer Order Management (OMS) ---------------------
     def create_customer_order(self, payload: dict[str, Any]) -> dict[str, Any]:
-        customer = str(payload.get("customer_name") or "Enterprise Client")
+        customer = str(payload.get("customer_name") or "Customer")
         prio_str = str(payload.get("priority") or "NORMAL").upper()
         prio_int = PRIORITY_MAP.get(prio_str, 1)
         default_drop = str(payload.get("dropoff_node") or ("drop_1" if "drop_1" in self.facility.nodes else sorted(self.facility.nodes)[-1]))

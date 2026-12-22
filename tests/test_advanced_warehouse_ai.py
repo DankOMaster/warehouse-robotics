@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Automated regression tests for Phases 6-13 (Advanced Warehouse Robotics AI).
+"""Automated regression tests for snapshots, coordination, maintenance, optimization, customer orders and the scenario builder.
 
 Covers real functionality:
   - Phase 6: Digital Twin snapshots, save/restore, historical replay frames
-  - Phase 7: Cooperative horizons, intersection tokens, simulated V2X comms, task reassignment
-  - Phase 8: Simulated predictive maintenance, wear/thermal drift, fault injection, service recovery
+  - Phase 7: Cooperative horizons, intersection tokens, simulated robot-to-robot messages, task reassignment
+  - Phase 8: Simulated health model, wear/thermal drift, fault injection, service recovery
   - Phase 9: Optimization report (efficiency score, shelf placement, batching, priority optimization)
   - Phase 10: Multi-item customer OMS lifecycle, cancellation, and failed-order recovery
   - Phase 11: Extended analytics (uptime, delivery success, comparison table, trends, CSV export)

@@ -78,7 +78,7 @@ export function CoordinationPanel() {
       {/* Simulated Robot-to-Robot Comms */}
       <div className="rounded-lg border border-slate-800 bg-[#080d16] p-3">
         <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-          <Radio className="h-3.5 w-3.5 text-emerald-400" /> Fleet V2X Comms Log (Simulated)
+          <Radio className="h-3.5 w-3.5 text-emerald-400" /> Robot-to-robot message log (simulated)
         </div>
         <div className="scrollbar-thin max-h-48 space-y-1 overflow-y-auto pr-1 font-mono text-[10px]">
           {coord.comms_log.map((m, i) => (

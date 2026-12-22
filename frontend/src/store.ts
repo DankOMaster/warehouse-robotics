@@ -75,7 +75,7 @@ export const useTwinStore = create<TwinStore>((set) => ({
       role: 'assistant',
       mode: 'local_rule_parser',
       intent: 'ready',
-      text: "Warehouse Robotics AI 2.0 Assistant ready (local deterministic rule parser — no fabricated LLM claims). Try asking: 'Which robot is currently idle?', 'Show all robots with low battery', 'Create a delivery task for Package 102', or 'Optimize the warehouse routes'.",
+      text: "Warehouse assistant ready (local rule-based command parser; no language model). Try asking: 'Which robot is currently idle?', 'Show all robots with low battery', 'Create a delivery task for Package 102', or 'Optimize the warehouse routes'.",
       ts: Date.now(),
     },
   ],

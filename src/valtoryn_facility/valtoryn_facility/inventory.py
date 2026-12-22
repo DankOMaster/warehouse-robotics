@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smart Inventory Management engine for Warehouse Robotics AI 2.0.
+"""Inventory engine for the 3D fleet view.
 
 Provides:
   - SKU catalog with rack/shelf locations, barcodes, unit weights, thresholds
@@ -100,7 +100,7 @@ def default_catalog_for_nodes(available_nodes: set[str]) -> list[InventoryItem]:
 
 
 class InventoryManager:
-    """Thread-safe smart inventory engine with optional SQLite persistence."""
+    """Thread-safe inventory engine with optional SQLite persistence."""
 
     def __init__(
         self,

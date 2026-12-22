@@ -57,7 +57,7 @@ export function TopBar() {
         </div>
         <div className="leading-tight">
           <div className="flex items-center gap-1.5 text-sm font-bold tracking-wide text-slate-100">
-            WAREHOUSE <span className="text-cyan-400">AI 2.0</span>
+            FLEET <span className="text-cyan-400">3D VIEW</span>
           </div>
           <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
             <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-rose-500'}`} />

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scope enforcement on the Warehouse Robotics AI 2.0 digital-twin routes (/v2).
+"""Scope enforcement on the 3D fleet view routes (/v2).
 
 Review finding on #208: none of the /v2 handlers were in ROUTE_SCOPES, so any valid
 bearer token (including a robot gateway token) could engage or release the e-stop,

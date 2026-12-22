@@ -217,7 +217,7 @@ ROUTE_SCOPES = {
     "post_clear_hold": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
-    # ---- Warehouse Robotics AI 2.0 digital twin (/v2) ----
+    # ---- 3D fleet view (/v2) ----
     # Control plane: emergency stop, fleet size, simulation, plant model, scenarios,
     # maintenance, snapshots and the assistant (which can issue all of the above).
     # Same scope as post_sim_control; a robot gateway credential must never reach these.
@@ -1191,7 +1191,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("GET", rf"{_PREFIX}/history/export$", "get_history_export"),
         ("GET", rf"{_PREFIX}/audit$", "get_audit"),
         ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
-        # ---- Warehouse Robotics AI 2.0 Digital Twin routes ----
+        # ---- 3D fleet view routes ----
         ("GET", rf"{_PREFIX}/v2/state$", "get_v2_state"),
         ("GET", rf"{_PREFIX}/v2/analytics$", "get_v2_analytics"),
         ("POST", rf"{_PREFIX}/v2/sim/reset$", "post_v2_sim_reset"),
@@ -1216,7 +1216,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
         ("POST", rf"{_PREFIX}/v2/assistant$", "post_v2_assistant"),
         ("GET", rf"{_PREFIX}/v2/scenarios$", "get_v2_scenarios"),
         ("POST", rf"{_PREFIX}/v2/scenarios/run$", "post_v2_scenario_run"),
-        # ---- Phases 6-12: Advanced Warehouse Robotics AI routes ----
+        # ---- Snapshots, coordination, maintenance, optimization, customer orders, scenario builder ----
         ("GET", rf"{_PREFIX}/v2/analytics/export$", "get_v2_analytics_export"),
         ("GET", rf"{_PREFIX}/v2/replay/frames$", "get_v2_replay_frames"),
         ("GET", rf"{_PREFIX}/v2/snapshots$", "get_v2_snapshots"),
@@ -1803,7 +1803,7 @@ class FleetApiHandler(BaseHTTPRequestHandler):
     ) -> dict[str, Any]:
         return self.service.sim_control(body)
 
-    # ---- Warehouse Robotics AI 2.0 handlers ----------------------------
+    # ---- 3D fleet view handlers ----------------------------
     def get_v2_state(self, match, body, query) -> dict[str, Any]:
         return self.service.twin.v2_state()
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Automated unit & HTTP integration tests for Warehouse Robotics AI 2.0.
+"""Automated unit and HTTP integration tests for the 3D fleet view.
 
 Tests real functionality (never stubbed pass-throughs):
   - Multi-algorithm pathfinding (A*, Dijkstra, Congestion-Aware A*)
   - Dynamic obstacles & deadlock cycle detection
-  - Smart inventory catalog, low-stock alerts, replenishment, barcode verification, SQLite persistence
+  - Inventory catalog, low-stock alerts, replenishment, barcode verification, SQLite persistence
   - Multi-robot fleet management (add/remove, 20-AMR scenario, E-Stop, reset)
   - Battery drain, energy accounting, and automatic charging dispatch
   - Simulation pause/resume & task lifecycle completion
@@ -299,7 +299,7 @@ class TestV2HttpApi(unittest.TestCase):
         code, ctype, body = self._get("/twin")
         self.assertEqual(code, 200)
         self.assertIn("text/html", ctype)
-        self.assertIn(b"Warehouse Robotics AI 2.0", body)
+        self.assertIn(b"Valtoryn 3D Fleet View", body)
 
         code, _, raw = self._get("/api/v1/v2/state")
         self.assertEqual(code, 200)

@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
-| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 1 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
+| Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | In progress | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 2 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
 | Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
@@ -91,14 +91,14 @@
   - **Size `[EST]`:** S (`1 h`).
   - **Dependencies:** Phase 0.
 
-- [ ] **Step 1.2 — Relabel `"AI 2.0"`, marketing adjectives, and passive `"V2X"`/`"Predictive"` names**
+- [x] **Step 1.2 — Relabel `"AI 2.0"`, marketing adjectives, and passive `"V2X"`/`"Predictive"` names**
   - **Goal:** Replace `"AI 2.0"` (`29` matches across `18` files), `"Smart"`, `"Advanced"`, `"Comprehensive"`, `"Enterprise Client"`, `"production-grade"`, and `"ultra-low-latency"` with plain descriptive terms (`3D Fleet Visualizer`, `Simulated Health Model`, `Horizon Conflict Monitor`, `Multi-Aisle Grid`).
   - **Exact files:** `README.md`, `docs/engineering/DEVELOPMENT_ROADMAP.md`, `docs/engineering/IMPLEMENTATION_STATUS.md`, `src/valtoryn_facility/valtoryn_facility/api.py`, `src/valtoryn_facility/valtoryn_facility/assistant.py`, `src/valtoryn_facility/valtoryn_facility/coordination.py`, `src/valtoryn_facility/valtoryn_facility/inventory.py`, `src/valtoryn_facility/valtoryn_facility/maintenance.py`, `src/valtoryn_facility/valtoryn_facility/optimization.py`, `src/valtoryn_facility/valtoryn_facility/pathfinding.py`, `src/valtoryn_facility/valtoryn_facility/twin_engine.py`, `frontend/index.html`, `frontend/src/components/TopBar.tsx`, `frontend/src/components/OverviewPanel.tsx`, `frontend/src/components/CoordinationPanel.tsx`, `frontend/src/components/MaintenancePanel.tsx`, `src/valtoryn_facility/valtoryn_facility/dashboard/index.html`, `tests/test_advanced_warehouse_ai.py`.
   - **Exact commands:**
     - Apply wording edits (keeping `/api/v1/v2` URL paths intact for API compatibility until Phase 5), rebuild `digital_twin/` via `cd frontend && npm ci && npm run build && cd ..`, then run:
     - `python tools/check_docs.py`
     - `bash .github/scripts/python-checks.sh`
-  - **Acceptance check:** Regex scan for `AI\s*2\.0|Enterprise Client|production-grade|ultra-low-latency` returns `0` matches in `src/`, `frontend/`, `README.md`, and active `docs/`; all unit tests pass.
+  - **Acceptance check:** Regex scan for `AI\s*2\.0|Enterprise Client|production-grade|ultra-low-latency` returns `0` matches in `src/`, `frontend/`, `README.md`, and active `docs/` (the audit, this roadmap and the language strategy are excluded because they quote the old names as evidence); all unit tests pass. Done 2026-12-22: the user-visible product label is now "Valtoryn 3D Fleet View"; the facility identifier `warehouse-ai-2`, the file `facilities/warehouse_ai2.yaml` and the `/api/v1/v2` paths are unchanged and belong to later steps.
   - **Risk and rollback:** Medium risk if tests assert old UI text strings; inspect `tests/test_project_metadata.py`, `tests/test_warehouse_ai2.py`, and `tests/test_advanced_warehouse_ai.py` first; rollback with `git revert`.
   - **Size `[EST]`:** M (`5 h`).
   - **Dependencies:** Step 1.1.

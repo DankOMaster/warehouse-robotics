@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 9 — Advanced Warehouse Optimization Engine.
+"""Warehouse optimization hints (shelf placement, batching, priority).
 
 Computes data-driven recommendations directly from live simulation telemetry,
 inventory movement history, pending task queues, and facility graph distances:

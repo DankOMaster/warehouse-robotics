@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 8 — Predictive Maintenance & Robot Health Simulation.
+"""Simulated robot health model (wear, thermal drift, faults). Not hardware diagnostics.
 
 Transparency notice:
   ALL health scores, battery State-of-Health (SoH) degradation, thermal curves,
@@ -67,7 +67,7 @@ class RobotHealthProfile:
 
 
 class MaintenanceManager:
-    """Thread-safe predictive maintenance simulator for the AMR fleet."""
+    """Thread-safe simulated health model for the AMR fleet."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
@@ -128,7 +128,7 @@ class MaintenanceManager:
                 p.active_faults.append("motor_overtemp")
                 alerts.append(f"{robot_id}: simulated motor over-temperature ({p.motor_temp_c:.1f}°C)")
             if p.maintenance_status == "SERVICE_DUE" and prev_status != "SERVICE_DUE":
-                alerts.append(f"{robot_id}: predictive maintenance due (health {p.health_score}%)")
+                alerts.append(f"{robot_id}: service due, simulated health model (health {p.health_score}%)")
         return alerts
 
     def simulate_fault(self, robot_id: str, fault_kind: str, sim_time: float) -> dict[str, Any]:
@@ -165,7 +165,7 @@ class MaintenanceManager:
                 "job_id": f"MNT-{self._seq:04d}",
                 "robot_id": robot_id,
                 "task_type": task_type.strip() or "preventive_inspection",
-                "note": note.strip() or "Scheduled predictive maintenance",
+                "note": note.strip() or "Scheduled service",
                 "status": "SCHEDULED",
                 "created_at": round(sim_time, 2),
             }
@@ -235,7 +235,7 @@ class MaintenanceManager:
             avg_health = round(sum(p["health_score"] for p in items) / max(1, len(items)), 1)
             total_downtime = round(sum(p["downtime_s"] for p in items), 1)
             return {
-                "disclaimer": "Simulated predictive maintenance model — not real hardware diagnostics.",
+                "disclaimer": "Simulated health model — not real hardware diagnostics.",
                 "summary": {
                     "avg_health_score": avg_health,
                     "healthy_count": sum(1 for p in items if p["maintenance_status"] == "HEALTHY"),
