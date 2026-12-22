@@ -1,0 +1,23 @@
+name: Documentation problem
+description: Something in the docs is wrong, missing or out of date
+labels: [documentation]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The file or page, and the section if you can.
+      placeholder: docs/engineering/IMPLEMENTATION_STATUS.md
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: Quote the statement, and say what the code or a source shows instead. Evidence helps; a command you ran is ideal.
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: Suggested fix

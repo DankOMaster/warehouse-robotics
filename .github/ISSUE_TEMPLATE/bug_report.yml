@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please check that it is not already reported, and do not use this form for security problems (see SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands or clicks, starting from a clean checkout if you can.
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Fleet and order software
+        - HTTP API
+        - Web pages (control room, WMS, 3D fleet view)
+        - ROS 2 packages
+        - Gazebo or Nav2 simulation
+        - Drive daemon or CiA 402
+        - Safety software
+        - Documentation
+        - CI or tooling
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you see it
+      description: This project has no physical validation. Say what you ran.
+      options:
+        - Software simulator only
+        - Gazebo and Nav2
+        - Unit tests or CI
+        - Hardware (describe it below)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit or version, operating system, Python version, and ROS and Gazebo versions if relevant.
+      placeholder: "commit abc1234, Ubuntu 24.04, Python 3.12"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and output
+      description: Paste the relevant output. Remove credentials and private data first.
+      render: shell

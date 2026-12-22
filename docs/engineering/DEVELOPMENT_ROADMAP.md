@@ -4,7 +4,7 @@
 
 ## Current priority — Quality-debt remediation
 
-Removing accumulated quality debt takes precedence over new capability development (bug fixes and safety/security patches excepted). The sequenced remediation plan, file-size and word-count targets `[REC]`, and phase exit criteria live in the [Quality roadmap](QUALITY_ROADMAP.md), backed by the baseline [Repository quality audit](REPO_QUALITY_AUDIT.md). As of 22 December 2026 phases 0 and 1 are complete and phase 2 is under way.
+Removing accumulated quality debt takes precedence over new capability development (bug fixes and safety/security patches excepted). The sequenced remediation plan, file-size and word-count targets `[REC]`, and phase exit criteria live in the [Quality roadmap](QUALITY_ROADMAP.md), backed by the baseline [Repository quality audit](REPO_QUALITY_AUDIT.md). As of 22 December 2026 phases 0 and 1 are complete and phase 2 is under way. A shorter public version for contributors, saying where help is welcome and what is on hold, is [ROADMAP.md](../../ROADMAP.md).
 
 ## Phase 0 — Research, requirements and architecture
 

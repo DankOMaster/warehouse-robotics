@@ -1,0 +1,42 @@
+## What and why
+
+<!-- The problem this solves and the approach you took. Link the issue or roadmap step (for example "roadmap step 3.1"). -->
+
+## What changed
+
+<!-- Affected packages, interfaces, configuration and documents. Keep the change to one problem. -->
+
+## Validation
+
+<!-- Commands you ran, where you ran them, and the result. Do not write that a check passed if you did not run it. -->
+
+```text
+bash .github/scripts/python-checks.sh   ->
+python tools/check_docs.py              ->
+```
+
+Environment (operating system, Python, ROS and Gazebo if used):
+
+## Evidence level
+
+<!-- Pick the highest level you actually reached. Simulation is never physical validation. -->
+
+- [ ] Implemented
+- [ ] Build-tested
+- [ ] Simulated
+- [ ] Physically validated (say how, with traceable evidence)
+- [ ] Documentation only
+
+## Checklist
+
+- [ ] The change is focused on one problem, with tests for changed behavior (and a regression test for a fixed defect).
+- [ ] Documentation and `docs/engineering/IMPLEMENTATION_STATUS.md` are updated if implementation or validation status changed.
+- [ ] No test or check was deleted, skipped or weakened to make it pass.
+- [ ] No new dependency, or an ADR records it. Third-party material is listed in `THIRD_PARTY_NOTICES.md`.
+- [ ] If `frontend/` changed, `digital_twin/` was rebuilt and committed in the same change.
+- [ ] No credentials or private data, no force-push, and my branch is up to date with `main`.
+- [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md), and I am responsible for everything in this pull request.
+
+## Risks and open questions
+
+<!-- Unresolved risks, skipped tests, hardware dependencies, evidence limits. -->

@@ -1,0 +1,45 @@
+name: Proposal
+description: Suggest a change or a new capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New planners, UI panels, simulated subsystems, ROS packages and dependencies are on hold while the project reduces its quality debt (see ROADMAP.md). Proposals are still welcome: a clear problem statement now makes a good decision later. For a quick question, use Discussions instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What cannot be done today, or what is wrong, and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: What you would change. Say which parts are fact, estimate or guess.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to work on it
+      options:
+        - "Yes, once it is agreed"
+        - "Maybe, with guidance"
+        - "No, I am only suggesting it"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I read ROADMAP.md and this is not already planned or on hold for a stated reason.
+          required: true
+        - label: I searched the existing issues and discussions.
+          required: true
