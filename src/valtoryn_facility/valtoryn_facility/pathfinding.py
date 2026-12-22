@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Multi-algorithm pathfinding & dynamic obstacle engine for Warehouse Robotics AI 2.0.
+"""Multi-algorithm pathfinding and dynamic obstacle engine for the 3D fleet view.
 
 Implements deterministic graph-search planners (explicitly algorithmic, NOT
 ML/AI-trained models):

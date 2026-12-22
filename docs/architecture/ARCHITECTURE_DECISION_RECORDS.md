@@ -516,10 +516,10 @@ from delays in a multi-robot campaign.
 
 ## ADR-016 — 3D digital twin frontend: React + TypeScript + Three.js, committed reproducible build
 
-**Status:** Decided · **Date:** 2026-12-21 · **Context:** pull request #208 (AI 2.0 digital twin)
+**Status:** Decided · **Date:** 2026-12-21 · **Context:** pull request #208 (3D fleet view)
 
 **Context.** The fleet server is a standard-library HTTP server (`api.py`) with dependency-free
-HTML/JS dashboards (`/`, `/wms`). The AI 2.0 work adds an interactive 3D view of the warehouse
+HTML/JS dashboards (`/`, `/wms`). The 3D fleet view work adds an interactive 3D view of the warehouse
 (`/twin`): racks, docks, robots with route and congestion overlays, camera modes, replay and a set of
 control panels. CLAUDE.md requires a recorded justification before adding a framework or dependencies.
 

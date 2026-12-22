@@ -68,13 +68,13 @@ _Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3
 - Added stdlib SQLite telemetry recording in [telemetry_store.py](src/valtoryn_facility/valtoryn_facility/telemetry_store.py) (`ShiftRecorder`, `--history-db` in [tools/serve_fleet_api.py](tools/serve_fleet_api.py)) capturing per-tick/state-transition poses (`x`, `y`, `yaw`), battery levels, robot states (`ACTIVE`, `IDLE`, `CHARGING`, `YIELDING`), lane/node reservations, and deadlock events (`wait_for_cycle`, `yield_to_siding`).
 - Exposed `GET /api/v1/telemetry/history` (`limit`, `from_t`, `to_t`) and `GET /api/v1/telemetry/export?format=csv|json` (with `/api/v1/history/frames` & `/api/v1/history/export` aliases) plus a Live/Replay mode toggle, `0%–100%` timeline scrubber, `1x` / `2x` / `5x` playback speed controls, clickable event pills, and one-click **Export Shift CSV** / JSON buttons on [tools/wms_dashboard.html](tools/wms_dashboard.html).
 
-## Warehouse Robotics AI 2.0: 3D digital twin and advanced fleet modules
+## 3D fleet view and simulated fleet modules
 
 **Status: implemented in software and unit-tested; simulation only; not physically validated.** Everything in this section runs as a deterministic software simulation on top of the fleet coordinator. It adds no physical robot validation, no safety function and no production-deployment claim, and it does not change the limitations below.
 
-> **Honesty and safety:** Path planning (`A*`, `Dijkstra`, `Congestion-Aware A*`) uses classical graph-search algorithms, not trained models. The warehouse assistant is a deterministic local rule-based command parser; no external LLM is configured. The e-stop, battery, maintenance and V2X features are **simulated**: the "e-stop" is a software state in the simulator, not a safety function.
+> **Honesty and safety:** Path planning (`A*`, `Dijkstra`, `Congestion-Aware A*`) uses classical graph-search algorithms, not trained models. The warehouse assistant is a deterministic local rule-based command parser; no external LLM is configured. The e-stop, battery, maintenance and robot-to-robot message features are **simulated**: the "e-stop" is a software state in the simulator, not a safety function.
 
-### What is in AI 2.0
+### What is in the 3D fleet view
 
 | Subsystem | Location | Capabilities |
 |---|---|---|
@@ -86,8 +86,8 @@ _Software simulator with seeded demo orders (`Seed Demo`): facility `warehouse_3
 | **7 Predefined Scenarios** | [scenarios.py](src/valtoryn_facility/valtoryn_facility/scenarios.py) | `normal`, `high_demand`, `low_battery`, `congested`, `dynamic_obstacle`, `emergency_stop`, and `multi_robot_coordination` (20 AMRs). |
 | **Rule-Based Warehouse Assistant** | [assistant.py](src/valtoryn_facility/valtoryn_facility/assistant.py) | Safe natural-language intent detection & live execution (`"Which robot is currently idle?"`, `"Show all robots with low battery"`, `"Assign the nearest robot to Shelf A"`, `"Create a delivery task for Package 102"`, `"Optimize the warehouse routes"`, `"Which aisle has the highest congestion?"`, `"Show completed tasks"`, `"Show low stock alerts"`). |
 | **Digital Twin Snapshots & Replay (Phase 6)** | [snapshots.py](src/valtoryn_facility/valtoryn_facility/snapshots.py) | Live rolling historical replay buffer (`Play/Pause` + timeline scrubber driving 3D robot poses) and named save/restore simulation snapshots. |
-| **Advanced Multi-Robot Coordination (Phase 7)** | [coordination.py](src/valtoryn_facility/valtoryn_facility/coordination.py) | 3-step horizon congestion prediction, intersection priority tokens, simulated robot-to-robot V2X comms log, shared map version, and dynamic task reassignment. |
-| **Predictive Maintenance (Phase 8)** | [maintenance.py](src/valtoryn_facility/valtoryn_facility/maintenance.py) | *Simulated* battery SoH degradation, motor wear/thermal curves, RUL estimates, fault injection, service scheduling, maintenance bay workflow, downtime analytics & alerts. |
+| **Horizon conflict monitor** | [coordination.py](src/valtoryn_facility/valtoryn_facility/coordination.py) | 3-step horizon congestion prediction, intersection priority tokens, simulated robot-to-robot message log, shared map version, and dynamic task reassignment. |
+| **Simulated health model** | [maintenance.py](src/valtoryn_facility/valtoryn_facility/maintenance.py) | *Simulated* battery SoH degradation, motor wear/thermal curves, RUL estimates, fault injection, service scheduling, maintenance bay workflow, downtime analytics & alerts. |
 | **Warehouse Optimization (Phase 9)** | [optimization.py](src/valtoryn_facility/valtoryn_facility/optimization.py) | Data-driven shelf placement recommendations for high-demand SKUs, order batching candidates, congestion reduction hints, priority optimizer & composite efficiency score. |
 | **Customer OMS (Phase 10)** | [orders_oms.py](src/valtoryn_facility/valtoryn_facility/orders_oms.py) | Multi-item customer orders, priority levels, child robot task spawning, live fulfillment sync, order cancellation & failed-order recovery. |
 | **Advanced Analytics & CSV (Phase 11)** | `twin_engine.py` / `api.py` | Uptime %, delivery success rate %, order fulfillment efficiency %, per-robot comparison table, historical trends, time-window filters & `GET /api/v1/v2/analytics/export` CSV download. |
@@ -136,7 +136,7 @@ flowchart LR
 
 - **Backend:** Python 3.10+, standard-library `ThreadingHTTPServer`, `sqlite3`, `PyYAML`, `jsonschema`
 - **Frontend (3D Digital Twin):** React 18, TypeScript, Vite, Three.js (`OrbitControls` + WebGL shadows), Tailwind CSS, Zustand, Lucide Icons
-- **Existing robotics stack (unchanged by AI 2.0):** ROS 2 Jazzy interfaces & bring-up, Gazebo Harmonic worlds, Nav2 configs, `ros2_control` diff-drive, CiA 402 virtual drive daemon, VDA 5050 v3 / MQTT prototype
+- **Existing robotics stack (unchanged by the 3D fleet view):** ROS 2 Jazzy interfaces & bring-up, Gazebo Harmonic worlds, Nav2 configs, `ros2_control` diff-drive, CiA 402 virtual drive daemon, VDA 5050 v3 / MQTT prototype
 
 ### Project Structure
 
@@ -163,7 +163,7 @@ warehouse-robotics/
 │   ├── sim.py                           # LiveSimController + TwinEngine tick integration
 │   └── twin_engine.py                   # Unified Digital Twin 2.0 runtime engine
 ├── tests/
-│   └── test_warehouse_ai2.py            # Automated unit & live HTTP tests for AI 2.0
+│   └── test_warehouse_ai2.py            # Automated unit & live HTTP tests for the 3D fleet view
 └── tools/
     └── serve_fleet_api.py               # Entry point (--sim, --facility, --robots 1..30)
 ```
@@ -190,14 +190,14 @@ npm run build
 cd ..
 ```
 
-#### 3. Run the Warehouse Robotics AI 2.0 Server
+#### 3. Run the server with the 3D fleet view
 
 ```bash
 python tools/serve_fleet_api.py --sim --facility facilities/warehouse_ai2.yaml --robots 6
 ```
 
 Open in your browser:
-- **3D Digital Twin & AI 2.0 Dashboard:** `http://127.0.0.1:8080/twin`
+- **3D fleet view:** `http://127.0.0.1:8080/twin`
 - **2D Facility Graph Control Room:** `http://127.0.0.1:8080/`
 - **WMS Order Dispatcher & Replay:** `http://127.0.0.1:8080/wms`
 
@@ -210,7 +210,7 @@ python -m unittest tests.test_advanced_warehouse_ai tests.test_warehouse_ai2 tes
 
 The first command is the CI gate (see [Verification](#verification)). The unit tests exercise the twin in software only.
 
-### Warehouse Robotics AI 2.0 API Endpoints
+### 3D fleet view API endpoints
 
 All endpoints are served under `/api/v1/v2`:
 
@@ -238,7 +238,7 @@ All endpoints are served under `/api/v1/v2`:
 | `GET` | `/api/v1/v2/analytics/export` | Download RFC-4180 CSV analytics report |
 | `GET` | `/api/v1/v2/replay/frames` | Historical replay frames for timeline scrubbing |
 | `GET/POST/DELETE` | `/api/v1/v2/snapshots` (`/{id}`, `/{id}/restore`) | Save, list, restore, and delete full simulation snapshots |
-| `GET/POST` | `/api/v1/v2/coordination` (`/reassign`) | Intersection tokens, predicted conflicts, V2X comms & reassignment |
+| `GET/POST` | `/api/v1/v2/coordination` (`/reassign`) | Intersection tokens, predicted conflicts, simulated message log & reassignment |
 | `GET/POST` | `/api/v1/v2/maintenance` (`/fault`, `/schedule`, `/{id}/start`, `/{id}/complete`) | Simulated health monitoring, fault injection & service workflow |
 | `GET/POST` | `/api/v1/v2/optimization` (`/apply-priority`) | Efficiency breakdown, shelf placement, batching & priority optimizer |
 | `GET/POST` | `/api/v1/v2/oms/orders` (`/{id}/cancel`, `/{id}/retry`) | Multi-item customer order lifecycle & failed-order recovery |
@@ -250,7 +250,7 @@ Existing `/api/v1/*` endpoints keep their behavior; VDA 5050 `startPause` / `sto
 
 ### Future Roadmap
 
-- WebSocket push transport (replacing 350 ms HTTP polling) for ultra-low-latency 3D telemetry.
+- WebSocket push transport (replacing 350 ms HTTP polling) for lower-latency 3D telemetry.
 - Time-expanded Multi-Agent Path Finding (CBS / SIPP) for tighter corridor concurrency at 25+ AMRs.
 - Optional pluggable external LLM adapter behind `assistant.py` with strict tool-call validation.
 - Live Gazebo Harmonic / ROS 2 bridge pose streaming directly into the `/twin` Three.js viewport.

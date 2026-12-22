@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predefined warehouse scenarios for Warehouse Robotics AI 2.0."""
+"""Predefined warehouse scenarios for the 3D fleet view."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass

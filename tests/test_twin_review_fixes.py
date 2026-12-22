@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for the defects found in the review of #208 (AI 2.0 digital twin).
+"""Regression tests for the defects found in the review of #208 (3D fleet view).
 
 One test per finding, each written to fail on the behaviour that was reviewed:
 operator pauses undone by the simulation tick, the assistant calling methods that do

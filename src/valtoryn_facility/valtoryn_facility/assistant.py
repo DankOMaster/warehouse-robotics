@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local rule-based Warehouse Assistant for Warehouse Robotics AI 2.0.
+"""Local rule-based warehouse assistant for the 3D fleet view.
 
 Transparency notice:
   By default this assistant uses a deterministic local rule-based intent parser
