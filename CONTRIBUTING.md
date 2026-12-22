@@ -2,6 +2,21 @@
 
 Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contributions are welcome through issues and pull requests. The repository is an active engineering prototype; the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) is the current reference for what exists and what remains unvalidated.
 
+## Ways to contribute
+
+Bug reports, fixes, tests, documentation corrections, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
+
+## Your first contribution
+
+1. Fork the repository on GitHub and clone your fork.
+2. Create a branch from the latest `main`: `git switch -c fix/short-description`.
+3. Install the tools (see [Local validation](#local-validation)) and make one focused change with its tests and documentation.
+4. Run `bash .github/scripts/python-checks.sh` and `python tools/check_docs.py`. They are what CI runs, so a clean local run means CI should pass.
+5. Push your branch and open a pull request against `main`. The template asks for the problem, what you ran, the evidence level and the risks.
+6. Wait for CI and a review. For a first pull request a maintainer may need to approve the workflow run. Reviews are volunteer work and take time; a short, focused change is reviewed faster than a large one.
+
+Commit messages are scoped and descriptive. You keep the copyright in your work; see the next section for the license terms.
+
 ## License for contributions
 
 The project-authored work is distributed under the GNU Affero General Public
@@ -93,6 +108,10 @@ Do not claim that a component is safe around people, that a safety function is i
 - Never rewrite published history or force-push shared branches.
 - Never commit credentials, tokens, private data, temporary files, or unrelated artifacts.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and the [Security Policy](SECURITY.md).
+
+## Using AI tools
+
+You may use AI coding tools. The rules are the same as for any change: you are responsible for everything you submit, it must be correct and tested, and the claims in it must be backed by evidence you can show. Point the tool at [AGENTS.md](AGENTS.md); it summarizes these rules for agents (the project owner's permanent rules are in [CLAUDE.md](CLAUDE.md) and win if they differ). Do not add an AI tool as a commit co-author or contributor; the person who submits a change is its author.
 
 ## Documentation
 

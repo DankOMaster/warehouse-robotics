@@ -1,0 +1,1 @@
+Read AGENTS.md at the repository root before you change anything, and follow it. CLAUDE.md holds the project owner's permanent rules and wins if the two differ. This project is a simulation-only research prototype: never claim physical validation or safety, never invent results or sources, and do not skip or weaken tests.

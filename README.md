@@ -75,15 +75,15 @@ The [system architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) and the [fac
 | Safety software | Groundwork only | No certified safety function |
 | Physical validation | None | See issues #18 to #23 |
 
-Component-by-component evidence is in [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md), and the status of every requirement is in [PRODUCT_REQUIREMENTS.md](docs/architecture/PRODUCT_REQUIREMENTS.md).
+Evidence per component is in [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md); the status of each requirement is in [PRODUCT_REQUIREMENTS.md](docs/architecture/PRODUCT_REQUIREMENTS.md).
 
 ## Verification
 
 Four GitHub Actions workflows run under [.github/workflows](.github/workflows):
 
-- **CI** ([ci.yml](.github/workflows/ci.yml)) gates every pull request and every push to `main` with checks whose result depends on the code only: lint, type check, unit tests with a coverage gate, wheel and SBOM build, the ROS 2 Jazzy build and `colcon test`, a container build, and a live Mosquitto broker test.
-- **Simulation** ([simulation.yml](.github/workflows/simulation.yml)) runs the live Gazebo and Nav2 checks weekly and on demand, one runner per check. Timing varies between runs, so it never blocks a merge and a red run is a prompt to read the logs.
-- **Dependency audit** ([audit.yml](.github/workflows/audit.yml)) runs `pip-audit` weekly, because its answer depends on advisories published later.
+- **CI** ([ci.yml](.github/workflows/ci.yml)) gates every pull request and push to `main` with checks that depend on the code only: lint, type check, unit tests with a coverage gate, wheel and SBOM build, the ROS 2 Jazzy build and `colcon test`, a container build and a live Mosquitto broker test.
+- **Simulation** ([simulation.yml](.github/workflows/simulation.yml)) runs the live Gazebo and Nav2 checks weekly and on demand, one runner per check. Timing varies between runs, so it never blocks a merge.
+- **Dependency audit** ([audit.yml](.github/workflows/audit.yml)) runs `pip-audit` weekly; its answer depends on advisories published later.
 - **Release** ([release.yml](.github/workflows/release.yml)) runs on version tags and on demand.
 
 CI results apply to the tested revision and environment. They are not evidence of physical robot performance or safety.
@@ -103,6 +103,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | Document | Purpose |
 |---|---|
 | [Implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) | Authoritative current implementation and evidence summary |
+| [Roadmap](ROADMAP.md) | Where contributors can help now, what the maintainers lead, what is on hold |
 | [Quality roadmap](docs/engineering/QUALITY_ROADMAP.md) | Current priority: sequenced steps that bring claims, documents and modules in line with the evidence |
 | [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Phases, dependencies, acceptance criteria, and remaining work |
 | [Product requirements](docs/architecture/PRODUCT_REQUIREMENTS.md) | Requirements with their current status |
@@ -117,6 +118,10 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Work progress](docs/WORK_PROGRESS.md) | Dated log of changes, newest first |
 | [Contributing](CONTRIBUTING.md) | Development workflow and evidence standards |
 | [Security policy](SECURITY.md) | Vulnerability reporting and safety disclaimer |
+
+## Contributing
+
+Contributions are welcome: bug fixes, tests, documentation, measurements and hardware validation. New features are on hold while the project reduces its quality debt. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. If you use an AI coding tool, point it at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
 
 ## Ownership and license
 
