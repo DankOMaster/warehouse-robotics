@@ -40,6 +40,8 @@ odometry risk — R03 §2.2–2.3); swerve (mechanical complexity, no located RO
 Ackermann (turning radius unsuitable for warehouse aisles — [EST]); skid-steer (floor wear, slip model
 needs fitting — R03-S30); legged (out of scope — R03 §2.1).
 
+**Simulated platform.** The simulated reference robot (`tools/gen_urdf.py`) is a two-wheel differential drive: two driven wheels on the axle line and two passive casters, which matches the two drive nodes in `config/drives`. This is a decision for the simulation (project owner, 22 December 2026, issue #82), not a hardware choice: the physical wheel track, wheelbase and caster or support arrangement stay **[UNRESOLVED]** in the table below. See [SIMULATION_REQUIREMENTS.md](SIMULATION_REQUIREMENTS.md#known-differences-between-the-simulated-base-and-the-reference-hardware-description).
+
 **Future path:** the Chassis kinematics interface (HARDWARE_ABSTRACTION §3) admits omni/swerve/other
 configurations as modules; VDA 5050 kinematics enum is extensible (DIFFERENTIAL, OMNIDIRECTIONAL, THREE_WHEEL,
 extensible) [FACT R02-S27]. No non-differential robot is claimed.
