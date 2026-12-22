@@ -1,6 +1,6 @@
 # Implementation status
 
-> **Current baseline: 12 December 2026.** This document is the authoritative summary of what is present in the repository, what CI has exercised, and what remains unvalidated. It supersedes older status snapshots in the work log and architecture-milestone report.
+> **Baseline: 12 December 2026, with later updates dated where they occur** (CI and workflows 16–21 December 2026; the 3D fleet view 21 December 2026; operator cancellation, VDA 5050 instant actions and the status documents re-checked 22 December 2026). This document is the authoritative summary of what is present in the repository, what CI has exercised, and what remains unvalidated. It supersedes older status snapshots in the work log and architecture-milestone report.
 
 ## Executive summary
 

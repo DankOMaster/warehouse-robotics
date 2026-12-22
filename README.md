@@ -13,7 +13,7 @@ Valtoryn is the project owner and steward. **Copyright holders:** Valtoryn, Ram 
 
 The project-authored work in this repository is licensed under the **GNU Affero General Public License, version 3 only (AGPL-3.0-only)**. The license permits use, study, modification, and redistribution, including commercial use, subject to its copyleft and network-source obligations. Third-party components remain under their own licenses. See [COPYRIGHT.md](COPYRIGHT.md), [RELICENSING.md](RELICENSING.md), and [MAINTAINERS.md](MAINTAINERS.md) for ownership, transition, and governance details.
 
-> **Project status — 12 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse has a passing Gazebo Harmonic/Nav2 two-robot simulation in CI. The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
+> **Project status — 22 December 2026:** substantial ROS 2 and fleet software is implemented, and the reference warehouse passes two- and three-robot Gazebo Harmonic/Nav2 simulation checks in the weekly Simulation workflow (last scheduled run 21 December 2026). The repository is still a research and engineering prototype. It has no demonstrated physical robot validation, no safety certification, and no production deployment claim.
 
 ## What is in the repository
 
