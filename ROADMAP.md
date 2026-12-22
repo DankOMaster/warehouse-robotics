@@ -19,7 +19,7 @@ What this means for a contribution:
 
 | What | Why it helps | How to check it |
 |---|---|---|
-| **Small defects and dead code** (roadmap steps 3.1 and 3.3): `tools/check_params.py` ignores the file you pass it and prints `OK` (exit 0) for the default one, even if your path does not exist; never-reached branches; packaging of a dashboard file | Each is a contained fix with a clear test | `bash .github/scripts/python-checks.sh` |
+| **Small defects and dead code** (roadmap steps 3.1 and 3.3): the dead API-key check in `assistant.py` (#223); never-reached branches; packaging of a dashboard file (#230) | Each is a contained fix with a clear test | `bash .github/scripts/python-checks.sh` |
 | **Tests**: the coverage gate is 65% and the target is 75% | Raises confidence for the later refactoring | Coverage report from `python-checks.sh` |
 | **Verify open requirement rows**: some rows in [PRODUCT_REQUIREMENTS.md](docs/architecture/PRODUCT_REQUIREMENTS.md) are marked `[UNRESOLVED]` | Turns a guess into a checked statement with evidence | `python tools/check_docs.py` and `python -m unittest tests.test_requirements_status` |
 | **Decision records** (step 3.4): the embedded MQTT broker, the C++ JSON parser and the `/api/v1/v2` modules have no ADR | Records why they exist, or whether they should | See [ARCHITECTURE_DECISION_RECORDS.md](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md) for the format |
