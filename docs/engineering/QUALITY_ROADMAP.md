@@ -11,7 +11,7 @@
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
 | Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Complete | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 5 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
-| Phase 2 | Documentation consolidation | Not started | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 0 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
+| Phase 2 | Documentation consolidation | In progress | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 1 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | Not started | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 0 / 4 | Executed behind existing and added unit tests |
 | Phase 4 | Behavior-preserving splits of oversized modules | Not started | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 0 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
 | Phase 5 | UI consolidation and visual redesign | Not started | `1` operator UI at `/`; `0` clipping/overlap/`< 12px` UI text; `390px` usable | 0 / 4 | Retires `/wms` and merges 2D/3D workflow |
@@ -146,14 +146,14 @@
 2. `docs/archive/` holds historical logs and milestone audits cleanly, with zero broken links under `python tools/check_docs.py`.
 3. Canonical facts (Jazzy pin, SocketCAN virtual-bus boundary, E0–E4/L0–L4 ladders) each live in one primary file and are linked elsewhere.
 
-- [ ] **Step 2.1 — Archive dated milestone reports and pre-Dec-12 work log entries**
+- [x] **Step 2.1 — Archive dated milestone reports and pre-Dec-12 work log entries**
   - **Goal:** Move `docs/RESEARCH_AUDIT.md`, `docs/ARCHITECTURE_MILESTONE_REPORT.md`, and pre-2026-12-12 sections of `docs/WORK_PROGRESS.md` into `docs/archive/`, reducing `WORK_PROGRESS.md` from `9,176` words to `<= 1,500` words `[REC]` and making chronology strictly reverse- or forward-ordered (`B-03`, `B-05`).
   - **Exact files:** `docs/RESEARCH_AUDIT.md` (move to `docs/archive/RESEARCH_AUDIT.md`), `docs/ARCHITECTURE_MILESTONE_REPORT.md` (move to `docs/archive/ARCHITECTURE_MILESTONE_REPORT.md`), `docs/WORK_PROGRESS.md`, `docs/archive/WORK_PROGRESS_2026_11_12.md`, plus inbound links in `README.md`, `docs/architecture/*.md`, `docs/engineering/*.md`.
   - **Exact commands:**
     - `git mv docs/RESEARCH_AUDIT.md docs/archive/RESEARCH_AUDIT.md`
     - `git mv docs/ARCHITECTURE_MILESTONE_REPORT.md docs/archive/ARCHITECTURE_MILESTONE_REPORT.md`
     - Split `docs/WORK_PROGRESS.md` cleanly, update inbound relative links, and run `python tools/check_docs.py`.
-  - **Acceptance check:** `docs/WORK_PROGRESS.md` word count `<= 1,500`; `python tools/check_docs.py` reports `0` errors and `0` warnings.
+  - **Acceptance check:** `docs/WORK_PROGRESS.md` word count `<= 1,500`; `python tools/check_docs.py` reports `0` errors and `0` warnings. Done 2026-12-22: `WORK_PROGRESS.md` is 553 words and newest-first; the full old log is kept unedited (with a note at its top) as `docs/archive/WORK_PROGRESS_2026_11_12.md`, and the two dated reports moved with `git mv`. Links into the moved files were repointed.
   - **Risk and rollback:** Low risk; `git mv` preserves history and `check_docs.py` catches any missed link; rollback via `git revert`.
   - **Size `[EST]`:** S (`2.5 h`).
   - **Dependencies:** Phase 1.

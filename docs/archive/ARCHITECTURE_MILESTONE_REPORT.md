@@ -1,4 +1,4 @@
-> **Historical document:** this report preserves the original architecture-milestone snapshot and the implementation state at the time each section was written. Its statements such as “nothing was implemented” are historical, not the current repository status. For the current state, see [Implementation Status](engineering/IMPLEMENTATION_STATUS.md), [Development Roadmap](engineering/DEVELOPMENT_ROADMAP.md), and [Work Progress](WORK_PROGRESS.md).
+> **Historical document:** this report preserves the original architecture-milestone snapshot and the implementation state at the time each section was written. Its statements such as “nothing was implemented” are historical, not the current repository status. For the current state, see [Implementation Status](../engineering/IMPLEMENTATION_STATUS.md), [Development Roadmap](../engineering/DEVELOPMENT_ROADMAP.md), and [Work Progress](WORK_PROGRESS_2026_11_12.md).
 
 # Architecture milestone report
 

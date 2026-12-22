@@ -5,7 +5,7 @@
 > declarations exist. Mechanical module interfaces, arbitrary runtime discovery, physical hot-swap, and
 > general-purpose reconfiguration are not implemented. See [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md).
 > **Basis:** R02 (primary), R03 §15, R06 §8, R07 §4. Resolves the R06/R07 facility-model split noted in
-> [RESEARCH_AUDIT.md](../RESEARCH_AUDIT.md).
+> [RESEARCH_AUDIT.md](../archive/RESEARCH_AUDIT.md).
 
 ## 1. Three levels of modularity
 

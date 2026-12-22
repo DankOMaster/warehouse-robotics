@@ -1,4 +1,4 @@
-> **Historical document:** this audit is a dated snapshot (2026-11-07). For the current implementation state, see [Implementation Status](engineering/IMPLEMENTATION_STATUS.md).
+> **Historical document:** this audit is a dated snapshot (2026-11-07). For the current implementation state, see [Implementation Status](../engineering/IMPLEMENTATION_STATUS.md).
 
 # Research audit — R01–R08
 
