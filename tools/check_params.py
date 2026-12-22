@@ -6,6 +6,7 @@ Usage:
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "parameter-registry.schema.json"
+DEFAULT_PATH = ROOT / "config" / "parameters" / "ref-amr-diff-v1.yaml"
 
 
 def check(path: Path) -> list[str]:
@@ -47,16 +49,30 @@ def check(path: Path) -> list[str]:
     return errors
 
 
-def main(argv: list[str]) -> int:
-    path = Path(argv[1]) if len(argv) > 1 else ROOT / "config" / "parameters" / "ref-amr-diff-v1.yaml"
-    errors = check(path)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        default=DEFAULT_PATH,
+        help="parameter registry YAML (default: config/parameters/ref-amr-diff-v1.yaml)",
+    )
+    args = parser.parse_args(argv)
+    if not args.path.is_file():
+        print(f"ERROR: file not found: {args.path}", file=sys.stderr)
+        return 1
+    errors = check(args.path)
     if errors:
         for e in errors:
             print(f"ERROR: {e}")
         return 1
-    print(f"OK: {path}")
+    print(f"OK: {args.path}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

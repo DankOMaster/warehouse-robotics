@@ -12,6 +12,8 @@ Run: python -m unittest tests.test_commissioning -v
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import math
 import random
@@ -253,6 +255,69 @@ parameters:
             p.write_text(bad)
             errors = check_params.check(p)
         self.assertTrue(errors)
+
+    def test_main_missing_file_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "does-not-exist.yaml"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = check_params.main([str(missing)])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("file not found", err.getvalue())
+        self.assertIn(str(missing), err.getvalue())
+
+    def test_main_invalid_schema_fails(self):
+        bad = """
+parameters:
+  - name: "Bad Name!"
+    value: 1.0
+    unit: m
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bad.yaml"
+            p.write_text(bad, encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = check_params.main([str(p)])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("ERROR:", out.getvalue())
+
+    def test_main_default_path_succeeds(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = check_params.main([])
+        self.assertEqual(rc, 0)
+        self.assertIn("OK:", out.getvalue())
+        self.assertIn("ref-amr-diff-v1.yaml", out.getvalue())
+
+    def test_main_explicit_valid_path_succeeds(self):
+        valid = (ROOT / "config" / "parameters" / "ref-amr-diff-v1.yaml").read_text(
+            encoding="utf-8"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "custom-params.yaml"
+            p.write_text(valid, encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = check_params.main([str(p)])
+        self.assertEqual(rc, 0)
+        self.assertIn("OK:", out.getvalue())
+        self.assertIn(str(p), out.getvalue())
+
+    def test_main_rejects_extra_args(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as ctx:
+                check_params.main(["a.yaml", "b.yaml"])
+        self.assertNotEqual(ctx.exception.code, 0)
+
+    def test_main_help_exits_zero(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as ctx:
+                check_params.main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("usage:", out.getvalue().lower())
 
 
 if __name__ == "__main__":
