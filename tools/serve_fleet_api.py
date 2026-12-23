@@ -36,6 +36,7 @@ import json
 import os
 import sys
 import threading
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -331,22 +332,41 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+# The web pages the server must serve from wherever it runs, in a checkout and in the
+# container image. ``/wms`` reads a file outside the Python package, so a layout that
+# leaves it out would otherwise only show up when someone opens the page.
+SELF_CHECK_PAGES = ("/", "/wms", "/twin")
+
+
 def _self_check(server: FleetApiServer) -> int:
-    """Serve on loopback, request /health, and report the real response code."""
+    """Serve on loopback, request /health and each dashboard page, report real codes."""
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    ok = True
     try:
         host, port = server.server_address[:2]
-        url = f"http://{host}:{port}{API_PREFIX}/health"
-        with urllib.request.urlopen(url, timeout=10) as response:
+        base = f"http://{host}:{port}"
+        with urllib.request.urlopen(f"{base}{API_PREFIX}/health", timeout=10) as response:
             payload = json.loads(response.read())
             status = response.status
+        print(f"self-check: GET {API_PREFIX}/health -> {status} ({payload.get('status')})")
+        ok = status == 200 and payload.get("status") == "ok"
+        for page in SELF_CHECK_PAGES:
+            try:
+                with urllib.request.urlopen(f"{base}{page}", timeout=10) as response:
+                    page_status = response.status
+                    html = response.headers.get("Content-Type", "").startswith("text/html")
+                    body = response.read(64).lstrip().lower()
+            except urllib.error.HTTPError as exc:
+                page_status, html, body = exc.code, False, b""
+            page_ok = page_status == 200 and html and body.startswith(b"<!doctype html")
+            print(f"self-check: GET {page} -> {page_status} ({'html' if page_ok else 'NOT a page'})")
+            ok = ok and page_ok
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
-    print(f"self-check: GET {API_PREFIX}/health -> {status} ({payload.get('status')})")
-    return 0 if status == 200 and payload.get("status") == "ok" else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

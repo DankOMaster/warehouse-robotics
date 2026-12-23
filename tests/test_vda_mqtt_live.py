@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import re
+import signal
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -374,6 +379,72 @@ class LiveTcpBrokerTests(unittest.TestCase):
 
         master.loop_stop()
         master.disconnect()
+
+
+@unittest.skipUnless(HAS_PAHO, "paho-mqtt is not installed")
+class RunVdaBridgeToolTests(unittest.TestCase):
+    """``tools/run_vda_bridge.py --local-broker`` end to end, as a user would run it."""
+
+    def test_the_bridge_publishes_vehicle_state_over_its_own_broker_and_stops_cleanly(self) -> None:
+        env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        proc = subprocess.Popen(
+            [sys.executable, str(ROOT / "tools" / "run_vda_bridge.py"), "--local-broker",
+             "--broker-port", "0", "--sim", "--publish-interval", "0.2"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, cwd=ROOT,
+        )
+        lines: list[str] = []
+        reader = threading.Thread(target=lambda: lines.extend(iter(proc.stdout.readline, "")), daemon=True)
+        reader.start()
+        master = None
+        try:
+            port = None
+            deadline = time.monotonic() + 30
+            while port is None and time.monotonic() < deadline:
+                for line in list(lines):
+                    match = re.search(r"local MQTT broker listening on [\d.]+:(\d+)", line)
+                    if match:
+                        port = int(match.group(1))
+                time.sleep(0.1)
+            self.assertIsNotNone(port, "the bridge never reported its broker port:\n" + "".join(lines))
+
+            states: list[dict] = []
+            lock = threading.Lock()
+            master = make_paho_client(client_id="bridge-test-master")
+            master.on_connect = lambda c, u, f, rc, props=None: c.subscribe("vda5050/v3/valtoryn/+/state", qos=1)
+
+            def on_message(client, userdata, msg):
+                with lock:
+                    states.append(json.loads(msg.payload.decode("utf-8")))
+
+            master.on_message = on_message
+            master.connect("127.0.0.1", port)
+            master.loop_start()
+
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                with lock:
+                    if len({s.get("serialNumber") for s in states}) >= 2:
+                        break
+                time.sleep(0.1)
+            with lock:
+                serials = {s.get("serialNumber") for s in states}
+                sample = states[0] if states else {}
+            self.assertGreaterEqual(len(serials), 2, "state from the fleet did not arrive:\n" + "".join(lines))
+            jsonschema.validate(sample, STATE_SCHEMA)
+
+            proc.send_signal(signal.SIGINT)
+            self.assertEqual(proc.wait(timeout=20), 0, "".join(lines))
+            reader.join(timeout=3)
+            self.assertIn("shutting down VDA bridge", "".join(lines))
+        finally:
+            if master is not None:
+                master.loop_stop()
+                master.disconnect()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            reader.join(timeout=3)
+            proc.stdout.close()
 
 
 if __name__ == "__main__":
