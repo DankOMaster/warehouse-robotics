@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from valtoryn_facility import coordinator, pathfinding  # noqa: E402
+from valtoryn_facility import coordinator_deadlocks, pathfinding  # noqa: E402
 from valtoryn_facility.pathfinding import detect_deadlock_cycles  # noqa: E402
 
 
@@ -86,10 +86,10 @@ class CycleOrderTests(unittest.TestCase):
 
 class SingleImplementationTests(unittest.TestCase):
     def test_the_coordinator_uses_the_shared_function(self):
-        self.assertIs(coordinator.detect_deadlock_cycles, pathfinding.detect_deadlock_cycles)
+        self.assertIs(coordinator_deadlocks.detect_deadlock_cycles, pathfinding.detect_deadlock_cycles)
 
     def test_the_coordinator_does_not_carry_its_own_cycle_search(self):
-        source = Path(coordinator.__file__).read_text(encoding="utf-8")
+        source = Path(coordinator_deadlocks.__file__).read_text(encoding="utf-8")
         self.assertNotIn("seen_cycles", source)
         self.assertEqual(source.count("detect_deadlock_cycles("), 1)
 

@@ -124,7 +124,11 @@ warehouse-robotics/
 │   ├── api_http.py, api_server.py       # FleetApiHandler (route table, /twin, /, /wms); server
 │   ├── order_service.py                 # OrderService core; order_queries.py, order_commands.py
 │   ├── assistant.py                     # Local rule-based warehouse command assistant
-│   ├── coordinator.py                   # Existing reservation & deadlock coordinator
+│   ├── coordinator.py                   # Facade: FleetCoordinator = core + six mixins
+│   ├── coordinator_models.py, coordinator_core.py  # Order/hold records; state and accessors
+│   ├── coordinator_orders.py, coordinator_execution.py  # Intake and dispatch; route execution
+│   ├── coordinator_charging.py, coordinator_traffic.py  # Battery; obstacles and rerouting
+│   ├── coordinator_deadlocks.py, fleet_analytics.py     # Deadlock resolution; KPI analytics
 │   ├── digital_twin/                    # Production Vite build served at /twin
 │   ├── inventory.py                     # Smart SKU catalog, alerts & barcode verification
 │   ├── pathfinding.py                   # A*, Dijkstra, Congestion A*, obstacles, cycles

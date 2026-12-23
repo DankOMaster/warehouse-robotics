@@ -16,7 +16,6 @@ LIMIT = 600
 SKIP_PARTS = {"build", "__pycache__", "digital_twin", "node_modules", ".venv"}
 # Files that are over the limit today, with the size they must not exceed.
 KNOWN_OVERSIZED = {
-    "src/valtoryn_facility/valtoryn_facility/coordinator.py": 2131,
     "src/valtoryn_facility/valtoryn_facility/twin_engine.py": 1602,
     "tools/fleet_ros_bridge.py": 861,
     "src/valtoryn_facility/valtoryn_facility/facility_model.py": 726,
