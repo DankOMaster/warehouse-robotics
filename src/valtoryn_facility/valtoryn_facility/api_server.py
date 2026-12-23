@@ -7,11 +7,13 @@ from __future__ import annotations
 import json
 import math
 import os
+import socket
 import ssl
 import sys
 import threading
 import time
 from collections import deque
+from collections.abc import Iterable
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
@@ -27,6 +29,15 @@ class FleetApiServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    # Everything the request handler reads from its server, declared in one place.
+    service: OrderService
+    log: Callable[[str], None] | None
+    auth_token: str | None
+    credentials: tuple[Credential, ...]
+    rate_limit: float | None
+    audit_log_path: Path | None
+    ssl_context: ssl.SSLContext | None
+
     def __init__(
         self,
         server_address: tuple[str, int],
@@ -34,7 +45,7 @@ class FleetApiServer(ThreadingHTTPServer):
         log: Callable[[str], None] | None = None,
         auth_token: str | None = None,
         rate_limit: float | None = None,
-        credentials=None,
+        credentials: Iterable[Any] | None = None,
     ) -> None:
         self.service = service
         self.log = log
@@ -54,16 +65,16 @@ class FleetApiServer(ThreadingHTTPServer):
         self.rate_limit = rate_limit
         self._buckets: dict[str, tuple[float, float]] = {}
         self._buckets_lock = threading.Lock()
-        self._bucket_path = None
+        self._bucket_path: Path | None = None
         self._bucket_flush_at = 0.0
         self._bucket_evict_at = 0.0
         self.audit_log_path = None
         self._audit_lock = threading.Lock()
         self._audit_entries: deque[dict[str, Any]] = deque(maxlen=500)
-        self.ssl_context: ssl.SSLContext | None = None
+        self.ssl_context = None
         super().__init__(server_address, FleetApiHandler)
 
-    def get_request(self):  # type: ignore[no-untyped-def]
+    def get_request(self) -> tuple[socket.socket, Any]:
         conn, addr = super().get_request()
         if self.ssl_context is not None:
             # Wrap per connection without handshaking here: the handshake is
@@ -73,7 +84,7 @@ class FleetApiServer(ThreadingHTTPServer):
             )
         return conn, addr
 
-    def handle_error(self, request, client_address) -> None:  # type: ignore[no-untyped-def]
+    def handle_error(self, request: Any, client_address: Any) -> None:
         exc = sys.exc_info()[1]
         if isinstance(exc, (ssl.SSLError, OSError, TimeoutError)):
             # Failed handshakes, resets and timeouts are routine client
@@ -177,7 +188,7 @@ def make_server(
     rate_limit: float | None = None,
     rate_limit_path: str | Path | None = None,
     audit_log_path: str | Path | None = None,
-    credentials=None,
+    credentials: Iterable[Any] | None = None,
 ) -> FleetApiServer:
     """Bind a server without serving; call ``serve_forever()`` (or a thread).
 

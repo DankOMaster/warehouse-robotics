@@ -47,7 +47,10 @@ class FacadeTests(unittest.TestCase):
 
     def test_order_service_is_the_core_plus_the_read_and_command_sides(self):
         names = [c.__name__ for c in api.OrderService.__mro__]
-        self.assertEqual(names[:4], ["OrderService", "OrderCommandsMixin", "OrderQueriesMixin", "OrderServiceBase"])
+        self.assertEqual(
+            names[:5],
+            ["OrderService", "OrderCommandsMixin", "OrderQueriesMixin", "OrderViewsMixin", "OrderServiceBase"],
+        )
 
     def test_the_handler_is_the_routes_on_top_of_the_http_plumbing(self):
         names = [c.__name__ for c in api.FleetApiHandler.__mro__]

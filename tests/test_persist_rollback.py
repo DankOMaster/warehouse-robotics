@@ -10,7 +10,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 
 from valtoryn_tooling.run_fleet_sim import MOVE_CAPABILITIES, build_fleet  # noqa: E402
-from valtoryn_facility import api_common, order_service  # noqa: E402
+from valtoryn_facility import api_common, order_commands  # noqa: E402
 from valtoryn_facility.api import ApiError, OrderService  # noqa: E402
 from valtoryn_facility.coordinator import FleetCoordinator, OrderState  # noqa: E402
 from valtoryn_facility.facility_model import load_facility  # noqa: E402
@@ -35,7 +35,7 @@ class RollbackTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def failing(self):
-        return mock.patch.object(order_service, "save_state", side_effect=OSError("disk full"))
+        return mock.patch.object(order_commands, "save_state", side_effect=OSError("disk full"))
 
     def test_failed_submit_leaves_no_order_and_a_retry_succeeds(self):
         with self.failing():

@@ -4,12 +4,18 @@ Split out of ``api.py`` (roadmap step 4.1); the methods are unchanged.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .api_common import ROBOT_NOT_FOUND, ApiError, _float_value, _int_value, _optional_text
 
 
-class V2RoutesMixin:
+if TYPE_CHECKING:
+    from .api_handler_base import FleetApiHandlerBase as _Host
+else:  # at run time the mixin has no base: the class it is mixed into supplies everything
+    _Host = object
+
+
+class V2RoutesMixin(_Host):
     """Endpoint methods for ``/api/v1/v2``, mixed into ``FleetApiHandler``."""
 
     # ---- 3D fleet view handlers ----------------------------

@@ -217,7 +217,7 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
                 continue
             robot_id = match.groupdict().get("robot_id")
             needed = required_scopes(name, robot_id)
-            credential = getattr(self, "_credential", None)
+            credential = self._credential
             if (
                 self._auth_state == "ok"
                 and credential is not None
@@ -247,7 +247,7 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
                 # Log the details server-side; the client only gets a generic
                 # message and a correlation id (exception text can contain
                 # filesystem paths or internal state).
-                log = getattr(self.server, "log", None)
+                log = self.server.log
                 if log is not None:
                     log(
                         f"request {self._request_id} failed: "

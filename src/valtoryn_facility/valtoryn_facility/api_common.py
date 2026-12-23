@@ -8,7 +8,7 @@ import functools
 import math
 import re
 import sys
-from typing import Any
+from typing import Any, TypeGuard
 
 from .state_io import coordinator_from_dict, coordinator_to_dict
 
@@ -73,7 +73,7 @@ def _optional_text(value: Any, name: str) -> str | None:
         raise _bad_request(f"'{name}' must be a string")
     return value
 
-def _is_number(value: Any) -> bool:
+def _is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 class PersistenceFailed(Exception):
