@@ -17,7 +17,7 @@ Phase 4 adds fleet intelligence (L6) above the single-robot autonomy stack. The 
 | Deterministic fleet simulation | `sim.py`, `tools/run_fleet_sim.py` | Implemented; software model of two robots, not a physics simulation |
 | ROS fleet bridge | `tools/fleet_ros_bridge.py` | Implemented for simulation; publishes facility map, accepts ROS order services and sends Nav2 goals |
 | Gazebo multi-robot check | `tools/run_multi_robot_check.py` | Two namespaced robots complete coordinated simulated orders in the CI workflow |
-| HTTP order API | `api.py`, `tools/serve_fleet_api.py` | Functional prototype; loopback HTTP tests, optional auth/TLS/rate limits/audit log and JSON state file |
+| HTTP order API | `api.py` (facade), `api_*.py`, `order_*.py`, `tools/serve_fleet_api.py` | Functional prototype; loopback HTTP tests, optional auth/TLS/rate limits/audit log and JSON state file |
 | Restart-safe state | `state_io.py` | Single-document JSON persistence with atomic replace, version and checksum; no database or replication |
 | VDA 5050 v3 MQTT gateway | `vda_mqtt.py` | Thin pluggable MQTT prototype; unit tests use a fake client; live master not tested |
 | Benchmark | `tools/benchmark_fleet.py` | Single-host software benchmark; not a warehouse throughput prediction |
@@ -101,7 +101,7 @@ An idle, available robot below the charge threshold can reserve a route to a rea
 
 ## 6. Order API
 
-`api.py` exposes the coordinator through a transport-agnostic `OrderService`; `tools/serve_fleet_api.py` binds it to the Python standard-library HTTP server.
+`api.py` re-exports the HTTP API, whose code is in `api_*.py` and `order_*.py`; it exposes the coordinator through a transport-agnostic `OrderService`; `tools/serve_fleet_api.py` binds it to the Python standard-library HTTP server.
 
 The `/api/v1` surface includes:
 
