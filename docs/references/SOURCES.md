@@ -1,16 +1,16 @@
 # Consolidated source register
 
 > **Status:** Generated file. Do not edit by hand: run `python tools/check_docs.py --build-sources`.
-> Each row is a source that was opened and read for the cited research document. Source IDs are unique across the repository and are cited inline as `[Rxx-Syy]`.
+> Each row is a source that was opened and read for the cited document. Source IDs are unique across the repository and are cited inline as `[Rxx-Syy]` (research documents) or `[LRS-Syy]` (the language and runtime strategy).
 > The "Accessed" column is the date the source was inspected. Publication/revision dates are copied from the source page where one was visible; "n/a" means none was visible.
 
 Total sources: **486** across **8** research documents, plus **35** primary architecture/runtime sources (`[LRS-S01]`–`[LRS-S35]`) appended below.
 
-> **Checker note:** `python tools/check_docs.py --build-sources` currently regenerates only the `R01–R08` sections from `docs/research/*.md` (tracked in [Quality roadmap](../engineering/QUALITY_ROADMAP.md)). Preserve the `LRS-Sxx` section below if regenerating `R01–R08` before the script is extended.
+> **Hand-kept sections:** the sections after the research documents belong to documents outside `docs/research`. They have no Sources table to read, so `--build-sources` keeps them exactly as written; edit them here.
 
 ## 01-robotics-ecosystem.md (37 sources)
 
-Defined in [docs\research\01-robotics-ecosystem.md](../research/01-robotics-ecosystem.md).
+Defined in [docs/research/01-robotics-ecosystem.md](../research/01-robotics-ecosystem.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -54,7 +54,7 @@ Defined in [docs\research\01-robotics-ecosystem.md](../research/01-robotics-ecos
 
 ## 02-modular-robotics-architecture.md (65 sources)
 
-Defined in [docs\research\02-modular-robotics-architecture.md](../research/02-modular-robotics-architecture.md).
+Defined in [docs/research/02-modular-robotics-architecture.md](../research/02-modular-robotics-architecture.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -126,7 +126,7 @@ Defined in [docs\research\02-modular-robotics-architecture.md](../research/02-mo
 
 ## 03-hardware-and-mechanical-engineering.md (65 sources)
 
-Defined in [docs\research\03-hardware-and-mechanical-engineering.md](../research/03-hardware-and-mechanical-engineering.md).
+Defined in [docs/research/03-hardware-and-mechanical-engineering.md](../research/03-hardware-and-mechanical-engineering.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -198,7 +198,7 @@ Defined in [docs\research\03-hardware-and-mechanical-engineering.md](../research
 
 ## 04-robotics-software-stack.md (95 sources)
 
-Defined in [docs\research\04-robotics-software-stack.md](../research/04-robotics-software-stack.md).
+Defined in [docs/research/04-robotics-software-stack.md](../research/04-robotics-software-stack.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -300,7 +300,7 @@ Defined in [docs\research\04-robotics-software-stack.md](../research/04-robotics
 
 ## 05-simulation-and-digital-twins.md (59 sources)
 
-Defined in [docs\research\05-simulation-and-digital-twins.md](../research/05-simulation-and-digital-twins.md).
+Defined in [docs/research/05-simulation-and-digital-twins.md](../research/05-simulation-and-digital-twins.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -366,7 +366,7 @@ Defined in [docs\research\05-simulation-and-digital-twins.md](../research/05-sim
 
 ## 06-autonomous-robotics.md (57 sources)
 
-Defined in [docs\research\06-autonomous-robotics.md](../research/06-autonomous-robotics.md).
+Defined in [docs/research/06-autonomous-robotics.md](../research/06-autonomous-robotics.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -430,7 +430,7 @@ Defined in [docs\research\06-autonomous-robotics.md](../research/06-autonomous-r
 
 ## 07-warehouse-and-fleet-intelligence.md (49 sources)
 
-Defined in [docs\research\07-warehouse-and-fleet-intelligence.md](../research/07-warehouse-and-fleet-intelligence.md).
+Defined in [docs/research/07-warehouse-and-fleet-intelligence.md](../research/07-warehouse-and-fleet-intelligence.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
@@ -486,7 +486,7 @@ Defined in [docs\research\07-warehouse-and-fleet-intelligence.md](../research/07
 
 ## 08-safety-and-verification.md (59 sources)
 
-Defined in [docs\research\08-safety-and-verification.md](../research/08-safety-and-verification.md).
+Defined in [docs/research/08-safety-and-verification.md](../research/08-safety-and-verification.md).
 
 | ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
 |---|---|---|---|---|---|---|
