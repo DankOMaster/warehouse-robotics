@@ -44,7 +44,7 @@ Several people and agents may be working at once.
 
 1. Start from the latest `main`, and read the open pull requests and issues first so you do not duplicate or contradict work in progress.
 2. Keep one change focused: one problem, with its tests and documentation. No drive-by reformatting, renames or unrelated fixes.
-3. Touch only the files your change needs. Large files (`coordinator.py`, `twin_engine.py`, `dashboard/app.js`) are shared hot spots: keep edits there small and local.
+3. Touch only the files your change needs. Large files (`twin_engine.py`, `dashboard/app.js`) are shared hot spots: keep edits there small and local.
 4. Update your branch from `main` before you finish (`git merge origin/main`, or rebase only a branch you have not published) and rerun the checks.
 5. If you are unsure, or two instructions conflict, stop and ask in the issue or pull request instead of guessing.
 

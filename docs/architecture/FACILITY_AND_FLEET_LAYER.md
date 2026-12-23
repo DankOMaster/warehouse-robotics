@@ -13,7 +13,7 @@ Phase 4 adds fleet intelligence (L6) above the single-robot autonomy stack. The 
 | Facility document schema and reference map | `schemas/facility-map.schema.json`, `facilities/warehouse_ref.yaml` | Implemented; CI validation |
 | Exporters | `exporters.py` | Nav2 GeoJSON round-trip tested; RMF/LIF structural exports tested but not imported by upstream tools; VDA 5050 v3 documents validated against vendored schemas in exporter tests |
 | Capability dispatch | `dispatch.py` | Implemented; default-deny matching and route feasibility tests |
-| Fleet coordinator | `coordinator.py` | Implemented; whole-route reservations, order lifecycle, charging and reconnect reconciliation |
+| Fleet coordinator | `coordinator.py` (facade), `coordinator_*.py`, `fleet_analytics.py` | Implemented; whole-route reservations, order lifecycle, charging and reconnect reconciliation |
 | Deterministic fleet simulation | `sim.py`, `tools/run_fleet_sim.py` | Implemented; software model of two robots, not a physics simulation |
 | ROS fleet bridge | `tools/fleet_ros_bridge.py` | Implemented for simulation; publishes facility map, accepts ROS order services and sends Nav2 goals |
 | Gazebo multi-robot check | `tools/run_multi_robot_check.py` | Two namespaced robots complete coordinated simulated orders in the CI workflow |

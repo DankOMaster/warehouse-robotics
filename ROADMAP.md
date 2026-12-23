@@ -34,7 +34,7 @@ Small, self-contained tasks are labelled [good first issue](https://github.com/v
 
 These touch many of the same files at once, so please do not start them in parallel:
 
-- **Splitting the large modules** (`coordinator.py`, `twin_engine.py`, `tools/fleet_ros_bridge.py`; `api.py` is already split).
+- **Splitting the large modules** (`twin_engine.py` and `tools/fleet_ros_bridge.py`; `api.py` and `coordinator.py` are already split).
 - **Consolidating the three web pages** (`/`, `/wms`, `/twin`) into one interface, and the visual redesign.
 - **Condensing the research documents** (steps 2.3 and 2.4).
 - **Language and runtime changes.** [ADR-017](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md) is a proposal, not a plan; nothing is migrated without measurements and a decision.

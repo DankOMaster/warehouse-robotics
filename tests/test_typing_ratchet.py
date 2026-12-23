@@ -13,11 +13,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# What is left after step 4.1 (26 modules; it was 27 and included the whole of api.py).
-MAX_EXEMPT = 26
+# What is left after steps 4.1 and 4.2 (25 modules; it was 27, including all of api.py and coordinator.py).
+MAX_EXEMPT = 25
 TYPED_API_MODULES = (
     "api", "api_common", "api_auth", "api_handler_base", "api_http", "api_server",
     "api_routes_v1", "api_routes_v2", "order_service", "order_views", "order_queries", "order_commands",
+    "coordinator", "coordinator_models", "coordinator_core", "coordinator_orders", "coordinator_execution",
+    "coordinator_charging", "coordinator_traffic", "coordinator_deadlocks", "fleet_analytics",
 )
 
 
@@ -32,7 +34,7 @@ class TypingRatchetTests(unittest.TestCase):
     def test_the_list_was_found_and_is_not_empty(self):
         modules = exempt_modules()
         self.assertGreater(len(modules), 10)
-        self.assertIn("valtoryn_facility.coordinator", modules)
+        self.assertIn("valtoryn_facility.vda_mqtt", modules)
 
     def test_the_list_does_not_grow(self):
         self.assertLessEqual(len(exempt_modules()), MAX_EXEMPT, "fix the types instead of adding an exemption")
