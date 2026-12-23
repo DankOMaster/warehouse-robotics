@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Timeout/retry helpers of tools/run_multi_robot_check.py (issue #137)."""
+"""Timeout/retry helpers of tools/run_multi_robot_check.py (issue #137).
+
+Scope: these test the helper functions only. ``sh`` is run on short real shell
+commands; the retry, readiness and goal-sending helpers run against a mocked ``bash``
+and a mocked ``time.sleep``; process shutdown runs against a mocked process and
+``os.killpg``. Nothing here starts ROS, Gazebo or Nav2, so a pass says nothing about
+the live multi-robot check; that runs in the weekly Simulation workflow.
+"""
 from __future__ import annotations
 
 import importlib.util
@@ -50,7 +57,7 @@ class RetryTests(unittest.TestCase):
         with self.fake(["", "", ""]) as patched, mock.patch.object(check.time, "sleep"):
             result = check.bash_retry("probe", Path("setup"), attempts=3)
         self.assertEqual(result.stdout, "")
-        self.assertEqual(patched.call_count if hasattr(patched, "call_count") else 3, 3)
+        self.assertEqual(patched.call_count, 3)
 
     def test_success_on_first_try_does_not_retry(self):
         with self.fake(["data"]), mock.patch.object(check.time, "sleep") as sleep:
