@@ -5,9 +5,10 @@ Split out of ``api.py`` (roadmap step 4.1); the code is unchanged.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-
+from typing import Any
 
 
 # Authorization scopes (issue #52). ``admin`` grants every scope; ``wms`` covers
@@ -50,7 +51,7 @@ def normalize_scopes(values) -> frozenset:
         raise ValueError("a credential needs at least one scope")
     return frozenset(scopes)
 
-def validate_credentials(credentials) -> tuple:
+def validate_credentials(credentials: Iterable[Any]) -> tuple[Credential, ...]:
     """Check a credential set: unique names, unique tokens, valid scopes."""
     checked = []
     names, tokens = set(), set()

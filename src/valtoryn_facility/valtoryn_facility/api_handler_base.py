@@ -11,11 +11,15 @@ import ssl
 import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
+from .api_auth import Credential
 from .api_common import API_PREFIX, MAX_BODY_BYTES, ApiError
 from .order_service import OrderService
+
+if TYPE_CHECKING:
+    from .api_server import FleetApiServer
 
 
 DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
@@ -41,6 +45,14 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
     # the TLS handshake, header and body reads.
     timeout = 30.0
 
+    # The server this handler runs under (narrows ``BaseHTTPRequestHandler.server``).
+    server: FleetApiServer
+    # Per-request state, set by ``_route``; the defaults cover a request that fails before it.
+    _request_id: str = ""
+    _auth_state: str = "unknown"
+    _credential: Credential | None = None
+    _body_read: bool = False
+
     def setup(self) -> None:
         if isinstance(self.request, ssl.SSLSocket):
             # The handshake runs here, in the per-connection thread, so one
@@ -51,25 +63,25 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
 
     @property
     def service(self) -> OrderService:
-        return self.server.service  # type: ignore[attr-defined]
+        return self.server.service
 
     @property
     def auth_token(self) -> str | None:
-        return getattr(self.server, "auth_token", None)  # type: ignore[attr-defined]
+        return self.server.auth_token
 
     def _rate_limited(self) -> bool:
-        limit = getattr(self.server, "rate_limit", None)
+        limit = self.server.rate_limit
         if limit is None:
             return False
         now = time.monotonic()
         key = self.client_address[0]
-        with self.server._buckets_lock:  # type: ignore[attr-defined]
-            tokens, last = self.server._buckets.get(key, (float(limit), now))  # type: ignore[attr-defined]
+        with self.server._buckets_lock:
+            tokens, last = self.server._buckets.get(key, (float(limit), now))
             tokens = min(float(limit), tokens + (now - last) * float(limit))
             limited = tokens < 1.0
-            self.server._buckets[key] = (tokens if limited else tokens - 1.0, now)  # type: ignore[attr-defined]
-            self.server._evict_buckets(now)  # type: ignore[attr-defined]
-            self.server._flush_buckets(now)  # type: ignore[attr-defined]
+            self.server._buckets[key] = (tokens if limited else tokens - 1.0, now)
+            self.server._evict_buckets(now)
+            self.server._flush_buckets(now)
             return limited
 
     def _audit(self, status: int) -> None:
@@ -81,18 +93,18 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
         query string and the token itself are never logged."""
         entry = {
             "ts": round(time.time(), 3),
-            "request_id": getattr(self, "_request_id", ""),
+            "request_id": self._request_id,
             "client": self.client_address[0],
             "method": self.command,
             "path": urlparse(self.path).path,
             "status": status,
-            "auth": getattr(self, "_auth_state", "unknown"),
-            "credential": getattr(getattr(self, "_credential", None), "name", ""),
+            "auth": self._auth_state,
+            "credential": self._credential.name if self._credential is not None else "",
         }
-        path = getattr(self.server, "audit_log_path", None)
+        path = self.server.audit_log_path
         try:
-            with self.server._audit_lock:  # type: ignore[attr-defined]
-                self.server._audit_entries.append(entry)  # type: ignore[attr-defined]
+            with self.server._audit_lock:
+                self.server._audit_entries.append(entry)
                 if path is not None:
                     with open(path, "a", encoding="utf-8") as fh:
                         fh.write(json.dumps(entry) + "\n")
@@ -100,7 +112,7 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
             pass
 
     def _authenticated(self) -> bool:
-        credentials = getattr(self.server, "credentials", ())  # type: ignore[attr-defined]
+        credentials = self.server.credentials
         if not credentials:
             self._auth_state = "disabled"
             self._credential = None
@@ -126,13 +138,13 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
 
     # ---- plumbing -----------------------------------------------------
     def log_message(self, format: str, *args: Any) -> None:
-        log = getattr(self.server, "log", None)
+        log = self.server.log
         if log is not None:
             log(format % args)
 
     def _request_body_unread(self) -> bool:
         """True if the client announced a body that has not been consumed."""
-        if getattr(self, "_body_read", False):
+        if self._body_read:
             return False
         length = (self.headers.get("Content-Length") or "").strip()
         has_length = length not in ("", "0")
@@ -146,7 +158,7 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
         headers: dict[str, str] | None = None,
     ) -> None:
         hdrs = dict(headers or {})
-        request_id = getattr(self, "_request_id", "")
+        request_id = self._request_id
         if request_id:
             hdrs["X-Request-Id"] = request_id
         if self._request_body_unread():

@@ -15,9 +15,8 @@ from typing import Any, Callable
 from .coordinator import FleetCoordinator, Order
 from .dispatch import RobotState
 from .facility_model import FacilityMap
-from .state_io import save_state
 from .telemetry_store import ShiftRecorder
-from .api_common import ORDER_NOT_FOUND, ROBOT_NOT_FOUND, ApiError, PersistenceFailed, _is_number
+from .api_common import ORDER_NOT_FOUND, ROBOT_NOT_FOUND, ApiError, _is_number
 from .order_commands import OrderCommandsMixin
 from .order_queries import OrderQueriesMixin
 
@@ -77,19 +76,6 @@ class OrderServiceBase:
             self._twin = TwinEngine(self)
         return self._twin
 
-    def _persist(self) -> None:
-        if self.max_terminal_orders is not None:
-            removed = self.coordinator.prune_terminal(self.max_terminal_orders)
-            if removed:
-                remaining = {o.idempotency_key for o in self.coordinator.orders}
-                self._keys = {k: v for k, v in self._keys.items() if k in remaining}
-        if self._state_path is not None:
-            try:
-                save_state(self.coordinator, self._state_path)
-            except OSError as exc:
-                raise PersistenceFailed(str(exc)) from exc
-        self.record_shift_frame()
-
     # ---- helpers ------------------------------------------------------
     def now(self) -> float:
         return self._clock()
@@ -139,22 +125,6 @@ class OrderServiceBase:
         if not isinstance(value, str) or not value.strip():
             raise ApiError(400, "INVALID_REQUEST", f"'{name}' must be a non-empty string")
         return value.strip()
-
-    def record_shift_frame(self, force: bool = False) -> bool:
-        """Sample current coordinator telemetry into the SQLite shift log."""
-        with self._lock:
-            dash = self.dashboard_state()
-            return self.recorder.record_snapshot(
-                t=float(dash["coordinator_time"]),
-                robots=dash["robots"],
-                reservations=dash["reservations"],
-                orders=dash["orders"],
-                analytics=dash["analytics"],
-                holds=dash["holds"],
-                coordinator_events=list(self.coordinator.events),
-                force=force,
-            )
-
 
 class OrderService(OrderCommandsMixin, OrderQueriesMixin, OrderServiceBase):
     """WMS-facing order and robot operations over one fleet coordinator."""

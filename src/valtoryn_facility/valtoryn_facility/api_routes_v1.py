@@ -5,13 +5,19 @@ Split out of ``api.py`` (roadmap step 4.1); the methods are unchanged.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .api_auth import ADMIN_SCOPE
 from .api_common import ApiError
 
 
-class V1RoutesMixin:
+if TYPE_CHECKING:
+    from .api_handler_base import FleetApiHandlerBase as _Host
+else:  # at run time the mixin has no base: the class it is mixed into supplies everything
+    _Host = object
+
+
+class V1RoutesMixin(_Host):
     """Endpoint methods for ``/api/v1``, mixed into ``FleetApiHandler``."""
 
     # ---- route handlers ------------------------------------------------
@@ -23,8 +29,8 @@ class V1RoutesMixin:
     def get_whoami(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
-        credentials = getattr(self.server, "credentials", ())  # type: ignore[attr-defined]
-        credential = getattr(self, "_credential", None)
+        credentials = self.server.credentials
+        credential = self._credential
         if not credentials or credential is None:
             return {
                 "auth_enabled": bool(credentials),
@@ -103,8 +109,8 @@ class V1RoutesMixin:
         method_filter = query.get("method", [None])[0]
         credential_filter = query.get("credential", [None])[0]
 
-        with self.server._audit_lock:  # type: ignore[attr-defined]
-            entries = list(self.server._audit_entries)  # type: ignore[attr-defined]
+        with self.server._audit_lock:
+            entries = list(self.server._audit_entries)
         total = len(entries)
         entries.reverse()  # newest first
         if status_filter:
@@ -122,7 +128,7 @@ class V1RoutesMixin:
         if credential_filter:
             entries = [e for e in entries if str(e.get("credential", "")) == credential_filter]
         entries = entries[:limit]
-        log_path = getattr(self.server, "audit_log_path", None)
+        log_path = self.server.audit_log_path
         return {
             "entries": entries,
             "count": len(entries),

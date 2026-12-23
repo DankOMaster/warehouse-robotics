@@ -9,11 +9,26 @@ from typing import Any
 
 from .coordinator import IdempotencyConflict, OrderState
 from .dispatch import OrderRequest
-from .api_common import ORDER_ID_PATTERN, ApiError, _is_number, _mutating
+from .state_io import save_state
+from .order_views import OrderViewsMixin
+from .api_common import ORDER_ID_PATTERN, ApiError, PersistenceFailed, _is_number, _mutating
 
 
-class OrderCommandsMixin:
+class OrderCommandsMixin(OrderViewsMixin):
     """State-changing operations, mixed into ``OrderService``."""
+
+    def _persist(self) -> None:
+        if self.max_terminal_orders is not None:
+            removed = self.coordinator.prune_terminal(self.max_terminal_orders)
+            if removed:
+                remaining = {o.idempotency_key for o in self.coordinator.orders}
+                self._keys = {k: v for k, v in self._keys.items() if k in remaining}
+        if self._state_path is not None:
+            try:
+                save_state(self.coordinator, self._state_path)
+            except OSError as exc:
+                raise PersistenceFailed(str(exc)) from exc
+        self.record_shift_frame()
 
     def sim_control(self, body: dict[str, Any]) -> dict[str, Any]:
         """Control an attached background FleetSimulator runner."""
