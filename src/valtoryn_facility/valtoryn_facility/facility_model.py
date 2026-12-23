@@ -21,7 +21,7 @@ import heapq
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable, NamedTuple
 
 import jsonschema
 import yaml
@@ -119,6 +119,20 @@ class Route:
             raise ValueError(
                 f"route has {len(self.node_ids)} nodes but {len(self.edge_ids)} edges"
             )
+
+
+class RouteSearch(NamedTuple):
+    """A found route plus what the search did to find it.
+
+    ``route`` is None when there is none. ``route.duration`` is the travel time alone;
+    ``penalty`` is the extra cost a caller-supplied ``edge_penalty`` added along the
+    route (zero without one). ``nodes_expanded`` counts the nodes the search settled,
+    also when it ended without a route.
+    """
+
+    route: Route | None
+    nodes_expanded: int
+    penalty: float
 
 
 def point_in_polygon(x: float, y: float, polygon: Iterable[tuple[float, float]]) -> bool:
@@ -466,6 +480,31 @@ class FacilityMap:
         rather than measured in metres. Reserved (blocked) nodes/edges are
         excluded, which is what the fleet coordinator's queueing relies on.
         """
+        return self.search_route(
+            start, goal, blocked_nodes=blocked_nodes, blocked_edges=blocked_edges
+        ).route
+
+    def search_route(
+        self,
+        start: str,
+        goal: str,
+        *,
+        blocked_nodes: Iterable[str] = (),
+        blocked_edges: Iterable[str] = (),
+        heuristic: Callable[[str], float] | None = None,
+        edge_penalty: Callable[[FacilityEdge, str], float] | None = None,
+    ) -> RouteSearch:
+        """The one graph search behind every route in the facility layer.
+
+        Without ``heuristic`` and ``edge_penalty`` this is Dijkstra over lane travel
+        time. ``heuristic(node_id)`` (a lower bound on the remaining travel time) turns
+        it into A*; ``edge_penalty(edge, next_node_id)`` adds a cost to a lane, which
+        steers the route but is not part of the reported duration. Lanes that are
+        blocked, not traversable or have no positive speed are never used. Ties are
+        broken by node id, so the result does not depend on dictionary order.
+
+        The route is None when either end is blocked or the goal cannot be reached.
+        """
         for node_id in (start, goal):
             if node_id not in self.nodes:
                 raise KeyError(f"unknown facility node {node_id!r}")
@@ -473,17 +512,27 @@ class FacilityMap:
         blocked = set(blocked_nodes) | self.routing_blocked_nodes()
         blocked_edge_ids = set(blocked_edges)
         if start in blocked or goal in blocked:
-            return None
+            return RouteSearch(None, 0, 0.0)
 
-        dist: dict[str, float] = {start: 0.0}
+        start_h = heuristic(start) if heuristic is not None else 0.0
+        cost_to: dict[str, float] = {start: 0.0}  # includes penalties
+        time_to: dict[str, float] = {start: 0.0}  # travel time only
+        penalty_to: dict[str, float] = {start: 0.0}
         prev: dict[str, tuple[str, str]] = {}
-        heap: list[tuple[float, str]] = [(0.0, start)]
+        closed: set[str] = set()
+        # (priority, cost so far, node): equal priorities fall back to the node id
+        heap: list[tuple[float, float, str]] = [(start_h, 0.0, start)]
+        expanded = 0
         while heap:
-            cost, node = heapq.heappop(heap)
-            if cost > dist.get(node, math.inf) + 1e-12:
+            _, cost, node = heapq.heappop(heap)
+            if node in closed:
                 continue
+            closed.add(node)
+            expanded += 1
             if node == goal:
                 break
+            if cost > cost_to.get(node, math.inf) + 1e-12:
+                continue
             for neighbour, edge in self.links(node):
                 if neighbour in blocked or edge.id in blocked_edge_ids:
                     continue
@@ -492,14 +541,19 @@ class FacilityMap:
                 speed = self.effective_speed(edge)
                 if speed <= 0:
                     continue
-                new_cost = cost + self.edge_length(edge) / speed
-                if new_cost < dist.get(neighbour, math.inf) - 1e-12:
-                    dist[neighbour] = new_cost
+                travel = self.edge_length(edge) / speed
+                penalty = edge_penalty(edge, neighbour) if edge_penalty is not None else 0.0
+                new_cost = cost + travel + penalty
+                if new_cost < cost_to.get(neighbour, math.inf) - 1e-12:
+                    cost_to[neighbour] = new_cost
+                    time_to[neighbour] = time_to[node] + travel
+                    penalty_to[neighbour] = penalty_to[node] + penalty
                     prev[neighbour] = (node, edge.id)
-                    heapq.heappush(heap, (new_cost, neighbour))
+                    h = heuristic(neighbour) if heuristic is not None else 0.0
+                    heapq.heappush(heap, (new_cost + h, new_cost, neighbour))
 
-        if goal not in dist:
-            return None
+        if goal not in closed:
+            return RouteSearch(None, expanded, 0.0)
 
         node_ids = [goal]
         edge_ids: list[str] = []
@@ -512,13 +566,13 @@ class FacilityMap:
         node_ids.reverse()
         edge_ids.reverse()
 
-        length = sum(self.edge_length(self.edges[e]) for e in edge_ids)
-        return Route(
+        route = Route(
             node_ids=tuple(node_ids),
             edge_ids=tuple(edge_ids),
-            length=length,
-            duration=dist[goal],
+            length=sum(self.edge_length(self.edges[e]) for e in edge_ids),
+            duration=time_to[goal],
         )
+        return RouteSearch(route, expanded, penalty_to[goal])
 
     # ---- assets -------------------------------------------------------
     def assets_of_type(self, asset_type: str) -> list[FacilityAsset]:
