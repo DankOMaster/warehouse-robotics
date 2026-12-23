@@ -62,9 +62,10 @@ import argparse
 import json
 import math
 import statistics
-import sys
 from collections import defaultdict
 from pathlib import Path
+
+from valtoryn_tooling._common import iter_jsonl_objects
 
 EVIDENCE_LEVELS = ("E0", "E1", "E2", "E3", "E4")
 SITE_SOURCES = {"site", "physical"}
@@ -73,23 +74,8 @@ REQUIRED_FIELDS = ("task_id", "source", "duration_s", "success")
 
 
 def load_jsonl(path: str) -> list[dict]:
-    if path == "-":
-        text = sys.stdin.read()
-    else:
-        text = Path(path).read_text(encoding="utf-8")
     records = []
-    for i, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise SystemExit(f"line {i}: invalid JSON: {exc}")
-        if not isinstance(record, dict):
-            raise SystemExit(
-                f"line {i}: expected a JSON object, got {type(record).__name__}"
-            )
+    for i, record in iter_jsonl_objects(path):
         missing = [k for k in REQUIRED_FIELDS if k not in record]
         if missing:
             raise SystemExit(f"line {i}: missing field(s): {', '.join(missing)}")

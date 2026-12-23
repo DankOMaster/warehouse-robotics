@@ -38,9 +38,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
+
+from valtoryn_tooling._common import rmse
 
 DT = 0.05                     # s, 20 Hz logging
 STEPS = 240                   # 12 s of log
@@ -132,10 +133,6 @@ def generate(
     return records
 
 
-def _rmse(values: list[float]) -> float:
-    return math.sqrt(sum(v * v for v in values) / len(values)) if values else float("nan")
-
-
 def expected_metrics(
     profile: str,
     *,
@@ -163,7 +160,7 @@ def expected_metrics(
 
     out: dict = {
         "samples": steps,
-        "position_rmse_m": _rmse(errors),
+        "position_rmse_m": rmse(errors),
         "position_max_m": max(errors),
         # Ground truth and estimate share a heading in every profile.
         "yaw_rmse_rad": 0.0,
@@ -176,7 +173,7 @@ def expected_metrics(
         "per_floor": {
             floor: {
                 "samples": len(values),
-                "position_rmse_m": _rmse(values),
+                "position_rmse_m": rmse(values),
                 "position_max_m": max(values),
             }
             for floor, values in sorted(by_floor.items())

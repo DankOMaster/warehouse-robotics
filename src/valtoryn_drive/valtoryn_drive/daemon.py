@@ -423,14 +423,21 @@ class DriveDaemon:
                 "endpoint is unauthenticated (pass allow_remote=True / "
                 "--allow-remote only on an isolated network)"
             )
-        self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._listener.bind((host, port))
-        self._listener.listen(4)
-        self._listener.settimeout(0.5)
-        while self._listener is not None:
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind((host, port))
+            listener.listen(4)
+            listener.settimeout(0.5)
+        except OSError:
+            listener.close()
+            raise
+        # Publish it only now: callers wait for ``_listener`` to learn the port and
+        # connect, so it must already be bound and listening.
+        self._listener = listener
+        while self._listener is listener:
             try:
-                conn, _ = self._listener.accept()
+                conn, _ = listener.accept()
             except socket.timeout:
                 continue
             except OSError:

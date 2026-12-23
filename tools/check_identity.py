@@ -33,12 +33,9 @@ import argparse
 import json
 from pathlib import Path
 
-import yaml
+from valtoryn_tooling._common import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-def load_yaml(path: Path) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 # Module types that sit on the motion/safety path even when a manifest does
 # not (yet) carry an explicit safety block.

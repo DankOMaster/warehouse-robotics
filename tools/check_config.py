@@ -24,17 +24,14 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
+from valtoryn_tooling._common import load_yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / "schemas"
 CONFIG_SCHEMA = SCHEMAS / "robot-config.schema.json"
 MANIFEST_SCHEMA = SCHEMAS / "module-manifest.schema.json"
 CONFIG_DIR = ROOT / "config" / "robots"
 MODULES_DIR = ROOT / "modules"
-
-
-def load_yaml(path: Path):
-    with path.open("r", encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
 
 
 def rel(path: Path) -> str:

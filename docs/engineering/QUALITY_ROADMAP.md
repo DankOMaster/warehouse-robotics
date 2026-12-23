@@ -222,6 +222,7 @@
   - **Risk and rollback:** Medium risk of subtle tie-breaking or speed-cache changes in `shortest_path` vs `find_path`; keep existing `Route` return contract and run full `test_facility.py` + `run_fleet_sim.py` + `deadlock_stress_scenario.py`; rollback via `git revert`.
   - **Size `[EST]`:** M (`6 h`).
   - **Dependencies:** Step 3.1.
+  - **Progress (23 December 2026):** the `tools/` helper extraction is done in `tools/_common.py` (`sha256_hex`, `rmse`, `load_yaml`, `iter_jsonl_objects`) with tests and a guard. Reading the code showed that the three `_semantic_errors` are different checks and the two `load_jsonl` differ in validation, so only their shared parts were merged. Graph search, cycle detection and replay serialization are still to do; the step stays unticked.
 
 - [ ] **Step 3.3 — Audit and test standalone `tools/` scripts plus fix `WMS_DASHBOARD_FILE` packaging**
   - **Goal:** Add smoke/unit tests for the `7` untested `tools/` scripts (`allan_variance.py`, `umbmark.py`, `check_identity.py`, `export_factsheet.py`, `run_hil_check.py`, `site_pilot_eval.py`, `run_vda_bridge.py`) or archive obsolete one-offs, and resolve `WMS_DASHBOARD_FILE` (`api.py:107`) before Phase 5 removes `/wms` (`C-04`). Also extend `tools/check_docs.py` to support architecture source tables (`F-07`).
