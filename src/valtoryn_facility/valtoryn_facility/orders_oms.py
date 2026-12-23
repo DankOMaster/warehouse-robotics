@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 10 — Multi-Item Customer Order Management System (OMS).
+"""Multi-Item Customer Order Management System (OMS).
 
 Supports customer orders containing multiple SKU line items, priority levels,
 automatic child robot task generation, live fulfillment progress synced from

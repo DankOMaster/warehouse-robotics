@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 12 — Interactive Custom Scenario Builder & Store.
+"""Interactive Custom Scenario Builder & Store.
 
 Allows operators to compose, validate, save, load, delete, and export custom
 warehouse simulation scenarios with configurable robots, batteries, shelves,
