@@ -35,6 +35,20 @@ def write(root: Path, rel: str, text: str) -> Path:
 
 
 @unittest.skipUnless(HAS_GIT, "git is not available")
+class SlugifyTests(unittest.TestCase):
+    """GitHub keeps underscores in heading anchors (issue #238)."""
+
+    def test_underscores_are_kept(self):
+        self.assertEqual(check_docs.slugify("Foo_bar"), "foo_bar")
+        self.assertEqual(check_docs.slugify("snake_case_name"), "snake_case_name")
+
+    def test_backticked_identifier_keeps_underscore(self):
+        self.assertEqual(
+            check_docs.slugify("`valtoryn_facility` package"),
+            "valtoryn_facility-package",
+        )
+
+
 class GitFileListTests(unittest.TestCase):
     """The file list comes from git, so ignored paths are never scanned."""
 
