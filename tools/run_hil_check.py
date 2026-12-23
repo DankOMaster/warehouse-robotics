@@ -73,6 +73,42 @@ def joint_names_from_urdf(urdf_path: Path) -> dict[str, set[str]]:
     return out
 
 
+def drive_joint_specs(config_path: Path, max_velocity: float) -> list[JointSpec]:
+    """The daemon's joints, from the drive configuration the physical drives use.
+
+    ``config/drives/<robot>.yaml`` names one drive per wheel (``wheel_left``); the
+    matching ros2_control joint is ``<drive name>_joint``. Reading the daemon's
+    joints from there, not from a constant in this tool, is what makes the parity
+    check below compare two independent sources.
+    """
+    drive_file = ROOT / "config" / "drives" / f"{config_path.stem}.yaml"
+    document = yaml.safe_load(drive_file.read_text(encoding="utf-8"))
+    return [
+        JointSpec(
+            name=f"{drive['name']}_joint",
+            node_id=int(drive["node_id"]),
+            max_velocity=max_velocity,
+        )
+        for drive in document["drives"]
+    ]
+
+
+def interface_parity(
+    declared: dict[str, set[str]], daemon_joints: set[str], snapshot_fields: set[str]
+) -> bool:
+    """True when the URDF's ros2_control joints and the daemon's joints are the same set.
+
+    Every joint must offer the velocity command and the position and velocity state
+    the daemon reports. A joint on one side only (an extra wheel in the URDF, or a
+    drive the URDF does not declare) fails.
+    """
+    if set(declared) != daemon_joints:
+        return False
+    if not {"position", "velocity"} <= snapshot_fields:
+        return False
+    return all({"velocity", "position"} <= ifaces for ifaces in declared.values())
+
+
 class DaemonClient:
     """Minimal JSON-lines TCP client for the drive daemon."""
 
@@ -101,12 +137,7 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
     # are not joints and have no drive.
     daemon = DriveDaemon(
         bus_spec="virtual:hil0",
-        joints=[
-            JointSpec(name="wheel_left_joint", node_id=2,
-                      max_velocity=dp.max_wheel_velocity),
-            JointSpec(name="wheel_right_joint", node_id=3,
-                      max_velocity=dp.max_wheel_velocity),
-        ],
+        joints=drive_joint_specs(config_path, dp.max_wheel_velocity),
         control_period=0.005,
     )
     daemon.start_control_loop()
@@ -241,17 +272,11 @@ def run_hil_check(config_path: Path, verbose: bool = True) -> dict:
             capture_output=True,
         )
         declared = joint_names_from_urdf(urdf_out)
-        expected_joints = {"wheel_left_joint", "wheel_right_joint"}
-        parity_ok = expected_joints.issubset(declared.keys())
-        for j in expected_joints:
-            ifaces = declared.get(j, set())
-            parity_ok = parity_ok and {"velocity", "position"} <= ifaces
         daemon_joints = set(daemon._joints.keys())
-        parity_ok = parity_ok and daemon_joints == expected_joints
         snap_fields = set(
             next(iter(daemon.snapshot()["drives"].values())).keys()
         )
-        parity_ok = parity_ok and {"position", "velocity"} <= snap_fields
+        parity_ok = interface_parity(declared, daemon_joints, snap_fields)
         check(
             "sim/real interface parity (URDF <-> daemon)",
             parity_ok,

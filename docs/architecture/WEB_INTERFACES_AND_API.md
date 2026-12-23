@@ -165,6 +165,15 @@ Open in your browser:
 - **2D Facility Graph Control Room:** `http://127.0.0.1:8080/`
 - **WMS Order Dispatcher & Replay:** `http://127.0.0.1:8080/wms`
 
+### Supported ways to run the server
+
+The server needs the repository layout: `schemas/`, `facilities/`, `config/` and `tools/` next to the Python packages. Two ways to run it are supported and tested:
+
+- **A source checkout with editable installs**, as in the quick start above.
+- **The container image.** The `Dockerfile` copies that layout into `/app` and installs the packages editable. CI builds it and runs `serve_fleet_api.py --self-check`, which requests `/api/v1/health` and the three pages `/`, `/wms` and `/twin`.
+
+**Installing the `valtoryn_facility` wheel on its own and running it is not supported.** The wheel holds the Python package and the two bundled web interfaces (`dashboard/` and `digital_twin/`), but not the schemas, the facility files or `tools/wms_dashboard.html`; `load_facility()` fails there, and `/wms` would return 404. This was checked on 23 December 2026 by building the wheel and installing it into a clean virtual environment. The wheels are built so that the packages can be released as libraries, not as a standalone application.
+
 ### Running Automated Tests
 
 ```bash
