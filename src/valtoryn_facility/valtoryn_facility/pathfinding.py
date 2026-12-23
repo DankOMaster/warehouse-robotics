@@ -13,13 +13,12 @@ detection for multi-robot deadlock analysis.
 """
 from __future__ import annotations
 
-import heapq
 import math
 import time
 from dataclasses import asdict, dataclass
 from typing import Any, Iterable, Literal
 
-from .facility_model import FacilityMap, Route
+from .facility_model import FacilityEdge, FacilityMap, Route
 
 AlgorithmMode = Literal["astar", "dijkstra", "congestion_astar"]
 VALID_ALGORITHMS: tuple[AlgorithmMode, ...] = (
@@ -212,82 +211,41 @@ def find_path(
     e_cong = edge_congestion or {}
     n_cong = node_congestion or {}
 
-    def heuristic(node_id: str) -> float:
-        if algorithm == "dijkstra":
-            return 0.0
-        p = facility.nodes[node_id].pose
-        return math.hypot(goal_pose.x - p.x, goal_pose.y - p.y) / max_speed
+    heuristic = None
+    if algorithm != "dijkstra":
 
-    # Priority queue entries: (f_score, g_score, node_id)
-    g_score: dict[str, float] = {start: 0.0}
-    raw_time: dict[str, float] = {start: 0.0}
-    penalty_acc: dict[str, float] = {start: 0.0}
-    prev: dict[str, tuple[str, str]] = {}
-    closed: set[str] = set()
-    heap: list[tuple[float, float, str]] = [(heuristic(start), 0.0, start)]
-    expanded = 0
+        def heuristic(node_id: str) -> float:
+            p = facility.nodes[node_id].pose
+            return math.hypot(goal_pose.x - p.x, goal_pose.y - p.y) / max_speed
 
-    while heap:
-        _, cur_g, cur = heapq.heappop(heap)
-        if cur in closed:
-            continue
-        closed.add(cur)
-        expanded += 1
-        if cur == goal:
-            break
-        if cur_g > g_score.get(cur, math.inf) + 1e-12:
-            continue
-        for nxt, edge in facility.links(cur):
-            if edge.id in blocked_e or nxt in blocked_n:
-                continue
-            if not facility.is_traversable(edge):
-                continue
-            length = facility.edge_length(edge)
-            speed = max(1e-6, facility.effective_speed(edge))
-            travel_t = length / speed
-            penalty = 0.0
-            if algorithm == "congestion_astar":
-                penalty = congestion_weight * (
-                    float(e_cong.get(edge.id, 0.0)) + 0.5 * float(n_cong.get(nxt, 0.0))
-                )
-            tentative = cur_g + travel_t + penalty
-            if tentative < g_score.get(nxt, math.inf) - 1e-12:
-                g_score[nxt] = tentative
-                raw_time[nxt] = raw_time[cur] + travel_t
-                penalty_acc[nxt] = penalty_acc[cur] + penalty
-                prev[nxt] = (cur, edge.id)
-                f_score = tentative + heuristic(nxt)
-                heapq.heappush(heap, (f_score, tentative, nxt))
+    edge_penalty = None
+    if algorithm == "congestion_astar":
 
-    dt_ms = (time.perf_counter() - t0) * 1000.0
-    if goal not in closed:
-        return PathResult(algorithm, None, expanded, dt_ms, 0.0, 0.0, "no traversable path")
+        def edge_penalty(edge: FacilityEdge, next_node: str) -> float:
+            return congestion_weight * (
+                float(e_cong.get(edge.id, 0.0)) + 0.5 * float(n_cong.get(next_node, 0.0))
+            )
 
-    node_ids: list[str] = [goal]
-    edge_ids: list[str] = []
-    cur = goal
-    while cur != start:
-        parent, eid = prev[cur]
-        edge_ids.append(eid)
-        node_ids.append(parent)
-        cur = parent
-    node_ids.reverse()
-    edge_ids.reverse()
-    total_len = sum(facility.edge_length(facility.edges[eid]) for eid in edge_ids)
-    total_dur = raw_time[goal]
-    route = Route(
-        node_ids=tuple(node_ids),
-        edge_ids=tuple(edge_ids),
-        length=total_len,
-        duration=total_dur,
+    found = facility.search_route(
+        start,
+        goal,
+        blocked_nodes=blocked_n,
+        blocked_edges=blocked_e,
+        heuristic=heuristic,
+        edge_penalty=edge_penalty,
     )
+    dt_ms = (time.perf_counter() - t0) * 1000.0
+    if found.route is None:
+        return PathResult(
+            algorithm, None, found.nodes_expanded, dt_ms, 0.0, 0.0, "no traversable path"
+        )
     return PathResult(
         algorithm=algorithm,
-        route=route,
-        nodes_expanded=expanded,
+        route=found.route,
+        nodes_expanded=found.nodes_expanded,
         compute_time_ms=dt_ms,
         efficiency_pct=100.0,
-        congestion_penalty=penalty_acc[goal],
+        congestion_penalty=found.penalty,
     )
 
 
@@ -354,29 +312,31 @@ def compare_algorithms(
 
 
 def detect_deadlock_cycles(wait_for: dict[str, set[str]]) -> list[list[str]]:
-    """Detect unique directed cycles in a robot wait-for dependency graph."""
+    """Every simple directed cycle in a robot wait-for graph, each reported once.
+
+    ``wait_for[a]`` holds the robots that ``a`` is waiting for. A cycle is listed
+    starting from its smallest robot id, in the direction of the waiting, so
+    A->B->A and B->A->B are the same cycle. Cycles of one robot are not reported.
+
+    This is the single implementation: the fleet coordinator and the twin engine both
+    use it. The order of the result is part of the contract, because the coordinator
+    acts on the first findings: start robots in sorted order and, for each, a
+    depth-first walk that tries the largest neighbour first.
+    """
     cycles: list[list[str]] = []
-    seen_canonical: set[tuple[str, ...]] = set()
-    nodes = sorted(wait_for.keys())
-
-    def dfs(start: str, cur: str, path: list[str], visiting: set[str]) -> None:
-        for nxt in sorted(wait_for.get(cur, ())):
-            if nxt == start and len(path) >= 2:
-                # Canonicalize rotation so A->B->A and B->A->B count once.
-                min_idx = path.index(min(path))
-                canon = tuple(path[min_idx:] + path[:min_idx])
-                if canon not in seen_canonical:
-                    seen_canonical.add(canon)
-                    cycles.append(list(canon))
-            elif nxt not in visiting and nxt in wait_for and nxt > start:
-                visiting.add(nxt)
-                path.append(nxt)
-                dfs(start, nxt, path, visiting)
-                path.pop()
-                visiting.remove(nxt)
-
-    for start in nodes:
-        dfs(start, start, [start], {start})
+    seen: set[tuple[str, ...]] = set()
+    for start in sorted(wait_for):
+        stack: list[tuple[str, list[str]]] = [(start, [start])]
+        while stack:
+            node, path = stack.pop()
+            for nxt in sorted(wait_for.get(node, ())):
+                if nxt == start and len(path) >= 2:
+                    canon = tuple(path)
+                    if canon not in seen:
+                        seen.add(canon)
+                        cycles.append(list(path))
+                elif nxt not in path and nxt > start:
+                    stack.append((nxt, path + [nxt]))
     return cycles
 
 

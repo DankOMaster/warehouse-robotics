@@ -38,6 +38,7 @@ from .dispatch import (
     select_robot,
 )
 from .facility_model import FacilityMap
+from .pathfinding import detect_deadlock_cycles
 
 
 class IdempotencyConflict(ValueError):
@@ -1599,25 +1600,8 @@ class FleetCoordinator:
             )
 
         # 3. Directed wait-for cycles (2-way or 3-way+ intersection deadlocks).
-        seen_cycles: set[tuple[str, ...]] = set()
-        for start in sorted(wait_for):
-            stack: list[tuple[str, list[str]]] = [(start, [start])]
-            while stack:
-                node, path = stack.pop()
-                for nxt in sorted(wait_for.get(node, ())):
-                    if nxt == start and len(path) >= 2:
-                        canon = tuple(path)
-                        if canon not in seen_cycles:
-                            seen_cycles.add(canon)
-                            findings.append(
-                                {
-                                    "kind": "wait_for_cycle",
-                                    "cycle": list(path),
-                                    "size": len(path),
-                                }
-                            )
-                    elif nxt not in path and nxt > start:
-                        stack.append((nxt, path + [nxt]))
+        for cycle in detect_deadlock_cycles(wait_for):
+            findings.append({"kind": "wait_for_cycle", "cycle": cycle, "size": len(cycle)})
         return findings
 
     def resolve_deadlocks(self, t: float = 0.0) -> list[dict[str, Any]]:
