@@ -57,7 +57,12 @@ disable_error_code = ["import-untyped"]
 # Legacy modules with pre-existing type debt (issue #91); remove entries as they are typed.
 module = [
   "valtoryn_drive.daemon",
-  "valtoryn_facility.api",
+  "valtoryn_facility.api_routes_v1",
+  "valtoryn_facility.api_routes_v2",
+  "valtoryn_facility.api_server",
+  "valtoryn_facility.order_commands",
+  "valtoryn_facility.order_queries",
+  "valtoryn_facility.order_service",
   "valtoryn_facility.coordinator",
   "valtoryn_facility.vda_mqtt",
   "valtoryn_lifecycle.lifecycle_supervisor",

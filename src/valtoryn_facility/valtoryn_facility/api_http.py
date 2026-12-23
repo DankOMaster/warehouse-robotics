@@ -1,0 +1,312 @@
+"""``FleetApiHandler``: the route table and dispatcher, composed from the handler parts.
+
+Split out of ``api.py`` (roadmap step 4.1); the code is unchanged.
+"""
+from __future__ import annotations
+
+import re
+import uuid
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .api_auth import required_scopes
+from .api_common import API_PREFIX, ApiError
+from .api_handler_base import DASHBOARD_ASSETS, FleetApiHandlerBase
+from .api_routes_v1 import V1RoutesMixin
+from .api_routes_v2 import V2RoutesMixin
+
+
+WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashboard.html"
+# ---- HTTP binding ------------------------------------------------------
+_PREFIX = re.escape(API_PREFIX)
+
+
+class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
+    """Handler for the fleet HTTP API."""
+
+    ROUTES: tuple[tuple[str, str, str], ...] = (
+        ("GET", rf"{_PREFIX}/health$", "get_health"),
+        ("GET", rf"{_PREFIX}/auth/whoami$", "get_whoami"),
+        ("GET", rf"{_PREFIX}/facility$", "get_facility"),
+        ("GET", rf"{_PREFIX}/facility/map$", "get_facility_map"),
+        ("GET", rf"{_PREFIX}/dashboard/state$", "get_dashboard_state"),
+        ("GET", rf"{_PREFIX}/analytics$", "get_analytics"),
+        ("GET", rf"{_PREFIX}/telemetry/history$", "get_history_frames"),
+        ("GET", rf"{_PREFIX}/telemetry/export$", "get_history_export"),
+        ("GET", rf"{_PREFIX}/history/frames$", "get_history_frames"),
+        ("GET", rf"{_PREFIX}/history/export$", "get_history_export"),
+        ("GET", rf"{_PREFIX}/audit$", "get_audit"),
+        ("POST", rf"{_PREFIX}/sim/control$", "post_sim_control"),
+        # ---- 3D fleet view routes ----
+        ("GET", rf"{_PREFIX}/v2/state$", "get_v2_state"),
+        ("GET", rf"{_PREFIX}/v2/analytics$", "get_v2_analytics"),
+        ("POST", rf"{_PREFIX}/v2/sim/reset$", "post_v2_sim_reset"),
+        ("POST", rf"{_PREFIX}/v2/auto-assign$", "post_v2_auto_assign"),
+        ("POST", rf"{_PREFIX}/v2/robots/add$", "post_v2_robot_add"),
+        ("POST", rf"{_PREFIX}/v2/robots/remove$", "post_v2_robot_remove"),
+        ("POST", rf"{_PREFIX}/v2/robots/(?P<robot_id>[^/]+)/estop$", "post_v2_robot_estop"),
+        ("POST", rf"{_PREFIX}/v2/estop$", "post_v2_estop"),
+        ("POST", rf"{_PREFIX}/v2/estop/release$", "post_v2_estop_release"),
+        ("POST", rf"{_PREFIX}/v2/tasks$", "post_v2_task_create"),
+        ("POST", rf"{_PREFIX}/v2/tasks/generate$", "post_v2_tasks_generate"),
+        ("POST", rf"{_PREFIX}/v2/tasks/clear$", "post_v2_tasks_clear"),
+        ("POST", rf"{_PREFIX}/v2/routing/algorithm$", "post_v2_routing_algorithm"),
+        ("POST", rf"{_PREFIX}/v2/routing/compare$", "post_v2_routing_compare"),
+        ("GET", rf"{_PREFIX}/v2/obstacles$", "get_v2_obstacles"),
+        ("POST", rf"{_PREFIX}/v2/obstacles$", "post_v2_obstacle_add"),
+        ("DELETE", rf"{_PREFIX}/v2/obstacles/(?P<obstacle_id>[^/]+)$", "delete_v2_obstacle"),
+        ("GET", rf"{_PREFIX}/v2/inventory$", "get_v2_inventory"),
+        ("POST", rf"{_PREFIX}/v2/inventory/items$", "post_v2_inventory_add"),
+        ("POST", rf"{_PREFIX}/v2/inventory/replenish$", "post_v2_inventory_replenish"),
+        ("GET", rf"{_PREFIX}/v2/inventory/movements$", "get_v2_inventory_movements"),
+        ("POST", rf"{_PREFIX}/v2/assistant$", "post_v2_assistant"),
+        ("GET", rf"{_PREFIX}/v2/scenarios$", "get_v2_scenarios"),
+        ("POST", rf"{_PREFIX}/v2/scenarios/run$", "post_v2_scenario_run"),
+        # ---- Snapshots, coordination, maintenance, optimization, customer orders, scenario builder ----
+        ("GET", rf"{_PREFIX}/v2/analytics/export$", "get_v2_analytics_export"),
+        ("GET", rf"{_PREFIX}/v2/replay/frames$", "get_v2_replay_frames"),
+        ("GET", rf"{_PREFIX}/v2/snapshots$", "get_v2_snapshots"),
+        ("POST", rf"{_PREFIX}/v2/snapshots$", "post_v2_snapshot_save"),
+        ("POST", rf"{_PREFIX}/v2/snapshots/(?P<snapshot_id>[^/]+)/restore$", "post_v2_snapshot_restore"),
+        ("DELETE", rf"{_PREFIX}/v2/snapshots/(?P<snapshot_id>[^/]+)$", "delete_v2_snapshot"),
+        ("GET", rf"{_PREFIX}/v2/coordination$", "get_v2_coordination"),
+        ("POST", rf"{_PREFIX}/v2/coordination/reassign$", "post_v2_coordination_reassign"),
+        ("GET", rf"{_PREFIX}/v2/maintenance$", "get_v2_maintenance"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/fault$", "post_v2_maintenance_fault"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/schedule$", "post_v2_maintenance_schedule"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/(?P<robot_id>[^/]+)/start$", "post_v2_maintenance_start"),
+        ("POST", rf"{_PREFIX}/v2/maintenance/(?P<robot_id>[^/]+)/complete$", "post_v2_maintenance_complete"),
+        ("GET", rf"{_PREFIX}/v2/optimization$", "get_v2_optimization"),
+        ("POST", rf"{_PREFIX}/v2/optimization/apply-priority$", "post_v2_optimization_apply"),
+        ("GET", rf"{_PREFIX}/v2/oms/orders$", "get_v2_oms_orders"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders$", "post_v2_oms_create"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/cancel$", "post_v2_oms_cancel"),
+        ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/retry$", "post_v2_oms_retry"),
+        ("GET", rf"{_PREFIX}/v2/builder/scenarios$", "get_v2_builder_list"),
+        ("POST", rf"{_PREFIX}/v2/builder/scenarios$", "post_v2_builder_save"),
+        ("POST", rf"{_PREFIX}/v2/builder/run$", "post_v2_builder_run"),
+        ("DELETE", rf"{_PREFIX}/v2/builder/scenarios/(?P<sid>[^/]+)$", "delete_v2_builder_item"),
+        ("GET", rf"{_PREFIX}/orders$", "get_orders"),
+        ("POST", rf"{_PREFIX}/orders$", "post_order"),
+        ("GET", rf"{_PREFIX}/orders/(?P<order_id>[^/]+)$", "get_order"),
+        (
+            "POST",
+            rf"{_PREFIX}/orders/(?P<order_id>[^/]+)/outcome$",
+            "post_outcome",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/orders/(?P<order_id>[^/]+)/verification$",
+            "post_verification",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/orders/(?P<order_id>[^/]+)/cancel$",
+            "post_cancel_order",
+        ),
+        ("POST", rf"{_PREFIX}/dispatch$", "post_dispatch"),
+        ("GET", rf"{_PREFIX}/robots$", "get_robots"),
+        ("GET", rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)$", "get_robot"),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/position$",
+            "post_position",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/progress$",
+            "post_progress",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/completed$",
+            "post_completed",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/connectivity$",
+            "post_connectivity",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/telemetry$",
+            "post_telemetry",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/hold/clear$",
+            "post_clear_hold",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/pause$",
+            "post_pause_robot",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/resume$",
+            "post_resume_robot",
+        ),
+        ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
+    )
+
+    def _route(self, method: str) -> None:
+        self._body_read = False  # per-request (handler is reused on keep-alive)
+        self._request_id = uuid.uuid4().hex[:16]
+        self._auth_state = "none"
+        self._credential = None
+        if self._rate_limited():
+            self._send(
+                429,
+                {
+                    "error": {
+                        "code": "RATE_LIMITED",
+                        "detail": "too many requests; retry later",
+                    }
+                },
+                headers={"Retry-After": "1"},
+            )
+            return
+        raw_path = urlparse(self.path).path
+        if method == "GET" and (raw_path in ("/twin", "/twin/") or raw_path.startswith("/twin/")):
+            if self._send_twin_static(raw_path):
+                return
+        if method == "GET" and raw_path in ("/wms", "/wms_dashboard.html"):
+            if WMS_DASHBOARD_FILE.is_file():
+                data = WMS_DASHBOARD_FILE.read_bytes()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+        if method == "GET" and raw_path in DASHBOARD_ASSETS:
+            asset_name, content_type = DASHBOARD_ASSETS[raw_path]
+            if self._send_static(asset_name, content_type):
+                return
+        if not self._authenticated():
+            self._send(
+                401,
+                {
+                    "error": {
+                        "code": "UNAUTHORIZED",
+                        "detail": "missing or invalid bearer token",
+                    }
+                },
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            return
+        path = urlparse(self.path).path
+        if len(path) > 1 and path.endswith("/"):
+            path = path.rstrip("/")
+        query = parse_qs(urlparse(self.path).query)
+        matched_path = False
+        allowed: list[str] = []
+        for route_method, pattern, name in self.ROUTES:
+            match = re.match(pattern, path)
+            if match is None:
+                continue
+            matched_path = True
+            if route_method != method:
+                allowed.append(route_method)
+                continue
+            robot_id = match.groupdict().get("robot_id")
+            needed = required_scopes(name, robot_id)
+            credential = getattr(self, "_credential", None)
+            if (
+                self._auth_state == "ok"
+                and credential is not None
+                and not credential.allows(*needed)
+            ):
+                # Authenticated but not allowed: 403, not 401, because the
+                # token is valid and repeating the request will not help.
+                self._send(
+                    403,
+                    {
+                        "error": {
+                            "code": "FORBIDDEN",
+                            "detail": "credential lacks a required scope: "
+                            + (" or ".join(needed) if needed else "none"),
+                        }
+                    },
+                )
+                return
+            try:
+                body = self._read_json() if method in ("POST", "PUT", "PATCH") else {}
+                handler = getattr(self, name)
+                result = handler(match, body, query)
+            except ApiError as exc:
+                self._send(exc.status, exc.payload())
+                return
+            except Exception as exc:
+                # Log the details server-side; the client only gets a generic
+                # message and a correlation id (exception text can contain
+                # filesystem paths or internal state).
+                log = getattr(self.server, "log", None)
+                if log is not None:
+                    log(
+                        f"request {self._request_id} failed: "
+                        f"{type(exc).__name__}: {exc}"
+                    )
+                self._send(
+                    500,
+                    {
+                        "error": {
+                            "code": "INTERNAL_ERROR",
+                            "detail": "internal server error; quote request id "
+                            f"{self._request_id} when reporting it",
+                        }
+                    },
+                )
+                return
+            if result is None:
+                return
+            if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], int):
+                status, payload = result
+            else:
+                status, payload = 200, result
+            self._send(int(status), payload)
+            return
+
+        if matched_path:
+            self._send(
+                405,
+                {
+                    "error": {
+                        "code": "METHOD_NOT_ALLOWED",
+                        "detail": f"{method} is not allowed on {path}",
+                    }
+                },
+                headers={"Allow": ", ".join(sorted(set(allowed) | {"HEAD"}))},
+            )
+            return
+        self._send(
+            404,
+            {
+                "error": {
+                    "code": "NOT_FOUND",
+                    "detail": f"no route for {path}; see GET {API_PREFIX}/health",
+                }
+            },
+        )
+
+    # ---- verbs ---------------------------------------------------------
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        self._route("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._route("POST")
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._route("GET")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self._route("PUT")
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._route("DELETE")

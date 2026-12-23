@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from valtoryn_facility import api
+from valtoryn_facility import api_http
 from valtoryn_tooling import serve_fleet_api
 
 
@@ -34,7 +34,7 @@ class SelfCheckTests(unittest.TestCase):
         self.assertEqual(serve_fleet_api.SELF_CHECK_PAGES, ("/", "/wms", "/twin"))
 
     def test_fails_when_the_wms_page_file_is_missing_from_the_layout(self):
-        with mock.patch.object(api, "WMS_DASHBOARD_FILE", Path("/nonexistent/wms_dashboard.html")):
+        with mock.patch.object(api_http, "WMS_DASHBOARD_FILE", Path("/nonexistent/wms_dashboard.html")):
             code, output = run_self_check()
         self.assertEqual(code, 1)
         self.assertIn("GET /wms -> 404 (NOT a page)", output)
@@ -42,8 +42,8 @@ class SelfCheckTests(unittest.TestCase):
 
     def test_the_wms_page_file_is_where_the_container_puts_it(self):
         """The Dockerfile copies tools/ to /app/tools and installs the package editable."""
-        self.assertTrue(api.WMS_DASHBOARD_FILE.is_file(), api.WMS_DASHBOARD_FILE)
-        self.assertEqual(api.WMS_DASHBOARD_FILE.parent.name, "tools")
+        self.assertTrue(api_http.WMS_DASHBOARD_FILE.is_file(), api_http.WMS_DASHBOARD_FILE)
+        self.assertEqual(api_http.WMS_DASHBOARD_FILE.parent.name, "tools")
 
 
 if __name__ == "__main__":

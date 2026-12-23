@@ -117,7 +117,12 @@ warehouse-robotics/
 │       ├── types.ts                     # Shared TypeScript interfaces
 │       └── components/                  # 3D Scene, TopBar, and 8 drawer panels
 ├── src/valtoryn_facility/valtoryn_facility/
-│   ├── api.py                           # HTTP API (/api/v1/*, /api/v1/v2/*, /twin, /, /wms)
+│   ├── api.py                           # Facade: re-exports the HTTP API below
+│   ├── api_common.py, api_auth.py       # Errors and value coercion; credentials, scopes
+│   ├── api_handler_base.py              # HTTP plumbing: auth, rate limit, audit, send/read
+│   ├── api_routes_v1.py, api_routes_v2.py  # Endpoint methods (/api/v1/*, /api/v1/v2/*)
+│   ├── api_http.py, api_server.py       # FleetApiHandler (route table, /twin, /, /wms); server
+│   ├── order_service.py                 # OrderService core; order_queries.py, order_commands.py
 │   ├── assistant.py                     # Local rule-based warehouse command assistant
 │   ├── coordinator.py                   # Existing reservation & deadlock coordinator
 │   ├── digital_twin/                    # Production Vite build served at /twin
