@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 6 — Digital Twin Snapshots, Historical Playback & State Restoration.
+"""Digital Twin Snapshots, Historical Playback & State Restoration.
 
 Records compact historical frames for live replay scrubbing and supports saving
 and restoring named simulation snapshots: robot positions and battery levels, the

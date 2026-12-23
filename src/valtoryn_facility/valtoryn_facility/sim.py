@@ -4,8 +4,9 @@
 This is a *software* simulation of the coordinator's traffic behaviour: robots
 advance along their reserved lane routes at the facility speed limits, node by
 node, with the clock advanced in fixed steps. It is NOT a physics simulation
-and it does not exercise Gazebo, Nav2 or ros2_control; running two AMRs in the
-Gazebo digital twin remains open Phase 4 work.
+and it does not exercise Gazebo, Nav2 or ros2_control. Multi-robot behaviour in
+Gazebo is checked separately by tools/run_multi_robot_check.py and
+tools/run_3robot_gazebo_check.py (weekly Simulation workflow).
 
 What it does verify is coordination logic: reservation conflicts, queueing,
 speed-limit handling, comms-loss store-and-forward and order lifecycle.

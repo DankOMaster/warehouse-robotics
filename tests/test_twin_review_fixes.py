@@ -247,6 +247,16 @@ class CustomerOrderTests(unittest.TestCase):
             )
         self.assertEqual(len(self.coord.orders), before)
 
+    def test_a_line_without_a_sku_is_rejected_not_defaulted(self):
+        """A missing, empty or blank sku used to become SKU-102 silently."""
+        before = len(self.coord.orders)
+        for bad in ({}, {"sku": None}, {"sku": ""}, {"sku": "   "}, {"quantity": 3}):
+            with self.subTest(item=bad):
+                with self.assertRaisesRegex(ValueError, "item 2: sku is required"):
+                    self.twin.create_customer_order({"items": [{"sku": "SKU-102"}, bad]})
+        self.assertEqual(len(self.coord.orders), before)
+        self.assertEqual(self.twin.oms.orders, {})
+
     def test_a_valid_order_still_creates_one_task_per_item(self):
         before = len(self.coord.orders)
         order = self.twin.create_customer_order(
@@ -324,6 +334,15 @@ class BadInputTests(unittest.TestCase):
             {"items": [{"sku": "SKU-102"}, {"sku": "SKU-103", "quantity": "two"}]},
         )
         self.assertEqual(status, 400)
+        self.assertEqual(len(self.service.coordinator.orders), before)
+
+    def test_an_order_line_without_a_sku_is_a_400(self):
+        before = len(self.service.coordinator.orders)
+        for item in ({}, {"sku": ""}, {"quantity": 2}):
+            with self.subTest(item=item):
+                status, payload = call(self.server, "POST", "/v2/oms/orders", {"items": [item]})
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
         self.assertEqual(len(self.service.coordinator.orders), before)
 
     def test_well_formed_requests_still_succeed(self):

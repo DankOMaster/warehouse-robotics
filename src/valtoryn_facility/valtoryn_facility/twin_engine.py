@@ -387,11 +387,11 @@ class TwinEngine:
                 coord.node_owner,
             )
 
-            # Phase 10: Sync customer OMS orders with robot task states
+            # Sync customer OMS orders with robot task states
             task_states = {o.order_id: o.state.value for o in coord.orders}
             self.oms.sync_with_tasks(task_states, t)
 
-            # Phase 6: Record replay frame periodically
+            # Record a replay frame periodically
             if int(t * 4) % 3 == 0:
                 self.snapshots.record_frame(self.v2_state(), min_interval_s=0.75)
 
@@ -1041,7 +1041,7 @@ class TwinEngine:
                 for b in range(max(0, max_bucket - 9), max_bucket + 1)
             ]
 
-            # Phase 11: Per-robot performance comparison & uptime %
+            # Per-robot performance comparison and uptime %
             maint_snap = self.maintenance.snapshot(sorted(coord.robots))
             maint_by_id = {p["robot_id"]: p for p in maint_snap["profiles"]}
             robot_comparison = []
@@ -1259,7 +1259,7 @@ class TwinEngine:
                 "disclaimer": "Deterministic software simulation — not physical hardware validation or ML-trained control.",
             }
 
-    # ---- Phase 6: Snapshots & Replay -----------------------------------
+    # ---- Snapshots & Replay -----------------------------------
     def save_snapshot(self, name: str = "") -> dict[str, Any]:
         with self._lock:
             coord: FleetCoordinator = self.service.coordinator
@@ -1331,7 +1331,7 @@ class TwinEngine:
         self._log("snapshot", f"Restored snapshot '{snap.name}'")
         return {"restored": snap.meta(), "state": self.v2_state()}
 
-    # ---- Phase 7: Dynamic Task Reassignment ----------------------------
+    # ---- Dynamic Task Reassignment ----------------------------
     def reassign_stalled_tasks(self) -> dict[str, Any]:
         with self.service._lock:
             with self._lock:
@@ -1362,7 +1362,7 @@ class TwinEngine:
                 coord.assign_pending(self.now())
                 return {"reassigned": reassigned, "count": len(reassigned)}
 
-    # ---- Phase 8: Maintenance Actions ----------------------------------
+    # ---- Maintenance Actions ----------------------------------
     def maintenance_snapshot(self) -> dict[str, Any]:
         return self.maintenance.snapshot(sorted(self.service.coordinator.robots))
 
@@ -1399,7 +1399,7 @@ class TwinEngine:
             self._log("maintenance", f"{robot_id} returned to service after maintenance", robot_id)
             return prof
 
-    # ---- Phase 9: Optimization -----------------------------------------
+    # ---- Optimization -----------------------------------------
     def optimization_report(self) -> dict[str, Any]:
         an = self.v2_analytics()
         avg_h = self.maintenance_snapshot()["summary"]["avg_health_score"]
@@ -1423,7 +1423,7 @@ class TwinEngine:
             self._log("optimization", f"Applied priority optimization & congestion_astar to {len(pending)} pending task(s)")
             return {"optimized_pending": len(pending), "algorithm": self.algorithm}
 
-    # ---- Phase 10: Customer Order Management (OMS) ---------------------
+    # ---- Customer Order Management (OMS) ---------------------
     def create_customer_order(self, payload: dict[str, Any]) -> dict[str, Any]:
         customer = str(payload.get("customer_name") or "Customer")
         prio_str = str(payload.get("priority") or "NORMAL").upper()
@@ -1432,13 +1432,15 @@ class TwinEngine:
         raw_items = payload.get("items") or []
         if not isinstance(raw_items, list) or not raw_items:
             raise ValueError("order must include at least one item")
-        # Phase 1: validate every line item before creating anything, so a bad later item
+        # First pass: validate every line item before creating anything, so a bad later item
         # cannot leave tasks running for an order that is then rejected.
         planned: list[tuple[str, Any, str, str, int]] = []
         for position, entry in enumerate(raw_items, start=1):
             if not isinstance(entry, dict):
                 raise ValueError(f"item {position} must be an object")
-            sku = str(entry.get("sku") or "SKU-102").upper()
+            sku = str(entry.get("sku") or "").strip().upper()
+            if not sku:
+                raise ValueError(f"item {position}: sku is required")
             inv = self.inventory.items.get(sku)
             pickup = str(entry.get("pickup_node") or (inv.location_node if inv else "pick_1"))
             drop = str(entry.get("dropoff_node") or default_drop)
@@ -1450,7 +1452,7 @@ class TwinEngine:
             except (TypeError, ValueError):
                 raise ValueError(f"item {position}: quantity must be a whole number") from None
             planned.append((sku, inv, pickup, drop, qty))
-        # Phase 2: create the tasks; undo the ones already created if one of them fails.
+        # Second pass: create the tasks; undo the ones already created if one of them fails.
         line_items: list[OrderLineItem] = []
         try:
             for sku, inv, pickup, drop, qty in planned:
@@ -1531,7 +1533,7 @@ class TwinEngine:
         self._log("oms", f"Retried {retried} failed/cancelled item(s) for {coid}")
         return order.to_dict()
 
-    # ---- Phase 11: Analytics CSV Export --------------------------------
+    # ---- Analytics CSV Export --------------------------------
     def export_analytics_csv(self) -> bytes:
         an = self.v2_analytics()
         buf = io.StringIO()
@@ -1559,7 +1561,7 @@ class TwinEngine:
             ])
         return buf.getvalue().encode("utf-8")
 
-    # ---- Phase 12: Custom Scenario Runner ------------------------------
+    # ---- Custom Scenario Runner ------------------------------
     def run_custom_scenario(self, payload: dict[str, Any]) -> dict[str, Any]:
         spec = self.builder.validate(payload)
         self.reset_simulation(robot_count=len(spec["robots"]))
