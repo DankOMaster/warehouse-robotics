@@ -6,11 +6,14 @@ import json
 import socket
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
+from valtoryn_drive import daemon as daemon_module  # noqa: E402
 from valtoryn_drive.daemon import DriveDaemon, JointSpec  # noqa: E402
 
 
@@ -41,6 +44,57 @@ def read_until_close(sock, timeout=3.0):
     except (socket.timeout, ConnectionResetError):
         pass
     return data
+
+
+class ListenerReadinessTests(unittest.TestCase):
+    """``daemon._listener`` is how callers learn the port, so it must mean "ready".
+
+    It used to be assigned before ``bind`` and ``listen``: a caller that waited for it
+    to be non-None could read port 0 from an unbound socket, or connect before the
+    socket listened, and get "connection refused" (a flaky test, and a race for
+    ``tools/run_hil_check.py``).
+    """
+
+    def test_listener_is_published_only_once_it_is_listening(self):
+        entered, release = threading.Event(), threading.Event()
+
+        class SlowListen(socket.socket):
+            def listen(self, *args):
+                entered.set()
+                release.wait(5)
+                return super().listen(*args)
+
+        fake_socket_module = types.SimpleNamespace(
+            **{name: getattr(socket, name) for name in dir(socket) if not name.startswith("__")}
+        )
+        fake_socket_module.socket = SlowListen
+        daemon = DriveDaemon(
+            bus_spec="virtual:tcp-ready",
+            joints=[JointSpec(name="wheel_left", node_id=2)],
+            control_period=0.01,
+        )
+        try:
+            with mock.patch.object(daemon_module, "socket", fake_socket_module):
+                thread = threading.Thread(
+                    target=daemon.serve_forever, args=("127.0.0.1", 0), daemon=True
+                )
+                thread.start()
+                self.assertTrue(entered.wait(3), "serve_forever never reached listen()")
+                self.assertIsNone(daemon._listener, "published before it was listening")
+                release.set()
+                deadline = time.monotonic() + 3
+                while daemon._listener is None and time.monotonic() < deadline:
+                    time.sleep(0.005)
+                self.assertIsNotNone(daemon._listener)
+                port = daemon._listener.getsockname()[1]
+                self.assertGreater(port, 0)
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as sock:
+                    sock.sendall(b'{"type": "state"}\n')
+                    sock.settimeout(3)
+                    self.assertIn(b"drives", sock.recv(65536))
+        finally:
+            release.set()
+            daemon.stop()
 
 
 class TcpLimitTests(unittest.TestCase):
