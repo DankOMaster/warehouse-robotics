@@ -42,9 +42,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import sys
 from collections import defaultdict
 from pathlib import Path
+
+from valtoryn_tooling._common import iter_jsonl_objects, rmse
 
 EVIDENCE_LEVELS = ("E0", "E1", "E2", "E3", "E4")
 
@@ -55,10 +56,6 @@ def _wrap(a: float) -> float:
 
 def _mean(xs: list[float]) -> float:
     return sum(xs) / len(xs) if xs else float("nan")
-
-
-def _rmse(xs: list[float]) -> float:
-    return math.sqrt(sum(x * x for x in xs) / len(xs)) if xs else float("nan")
 
 
 def _max(xs: list[float]) -> float:
@@ -86,13 +83,13 @@ def _core_metrics(samples: list[dict]) -> dict:
 
     return {
         "samples": len(samples),
-        "position_rmse_m": _num(_rmse(pos_err)),
+        "position_rmse_m": _num(rmse(pos_err)),
         "position_max_m": _num(_max(pos_err)),
-        "yaw_rmse_rad": _num(_rmse(yaw_err)),
+        "yaw_rmse_rad": _num(rmse(yaw_err)),
         "yaw_max_rad": _num(_max(yaw_err)),
-        "vel_rmse_mps": _num(_rmse(vel_err)),
+        "vel_rmse_mps": _num(rmse(vel_err)),
         "vel_max_mps": _num(_max(vel_err)),
-        "wvel_rmse_rads": _num(_rmse(wvel_err)),
+        "wvel_rmse_rads": _num(rmse(wvel_err)),
         "wvel_max_rads": _num(_max(wvel_err)),
     }
 
@@ -137,23 +134,8 @@ def _metrics(samples: list[dict]) -> dict:
 
 
 def load_jsonl(path: str) -> list[dict]:
-    if path == "-":
-        text = sys.stdin.read()
-    else:
-        text = Path(path).read_text(encoding="utf-8")
     samples = []
-    for i, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise SystemExit(f"line {i}: invalid JSON: {exc}")
-        if not isinstance(record, dict):
-            raise SystemExit(
-                f"line {i}: expected a JSON object, got {type(record).__name__}"
-            )
+    for i, record in iter_jsonl_objects(path):
         if "payload_kg" in record:
             try:
                 record["payload_kg"] = float(record["payload_kg"])

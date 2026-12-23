@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import re
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+from valtoryn_tooling._common import sha256_hex
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,14 +20,6 @@ PACKAGE_DIRS = (
     Path("src/valtoryn_lifecycle"),
     Path("src/valtoryn_safety"),
 )
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def verify_facility_data(wheel_name: str, names: list[str], read_text) -> None:
@@ -96,7 +89,7 @@ def build_all(out_dir: Path, wheels_only: bool = False) -> list[Path]:
         if artifact.suffix == ".whl":
             verify_wheel(artifact)
 
-    checksums = [f"{_sha256(p)}  {p.name}" for p in artifacts]
+    checksums = [f"{sha256_hex(p)}  {p.name}" for p in artifacts]
     (out_dir / "SHA256SUMS.txt").write_text(
         "\n".join(checksums) + ("\n" if checksums else ""),
         encoding="utf-8",

@@ -37,7 +37,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import statistics
@@ -49,6 +48,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 
 from valtoryn_tooling import eval_run  # noqa: E402
+from valtoryn_tooling._common import sha256_hex  # noqa: E402
 
 SCHEMA_PATH = ROOT / "schemas" / "e3-campaign.schema.json"
 DEFAULT_THRESHOLDS = ROOT / "config" / "thresholds" / "f-dimensions.yaml"
@@ -171,8 +171,8 @@ def manifest_warnings(manifest: dict) -> list[str]:
     return _semantic_warnings(manifest)
 
 
-def _sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+def _sha256_ref(path: Path) -> str:
+    return "sha256:" + sha256_hex(path)
 
 
 def _check_log(path: Path, condition: dict) -> tuple[list[dict], list[str]]:
@@ -304,7 +304,7 @@ def evaluate(
                 if not path.exists():
                     blockers.append(f"{cid}: log not found: {path}")
                     continue
-                actual = _sha256(path)
+                actual = _sha256_ref(path)
                 if actual != run["checksum"]:
                     blockers.append(
                         f"{cid}: checksum mismatch for {path} (declared {run['checksum']}, got {actual})"

@@ -4,24 +4,16 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import importlib.metadata as importlib_metadata
 import json
 import sys
 import uuid
 from pathlib import Path
 
+from valtoryn_tooling._common import sha256_hex
 from valtoryn_tooling.audit_deps import _is_license_allowed, _meta_str, _normalize_license
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def build_sbom(dist_dir: Path | None = None, timestamp: str | None = None) -> dict:
@@ -61,7 +53,7 @@ def build_sbom(dist_dir: Path | None = None, timestamp: str | None = None) -> di
                     "bom-ref": f"artifact:{artifact.name}",
                     "name": artifact.name,
                     "version": "0.1.0",
-                    "hashes": [{"alg": "SHA-256", "content": _sha256(artifact)}],
+                    "hashes": [{"alg": "SHA-256", "content": sha256_hex(artifact)}],
                 }
             )
 
