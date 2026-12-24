@@ -4,7 +4,7 @@
 > Each row is a source that was opened and read for the cited document. Source IDs are unique across the repository and are cited inline as `[Rxx-Syy]` (research documents) or `[LRS-Syy]` (the language and runtime strategy).
 > The "Accessed" column is the date the source was inspected. Publication/revision dates are copied from the source page where one was visible; "n/a" means none was visible.
 
-Total sources: **486** across **8** research documents, plus **35** primary architecture/runtime sources (`[LRS-S01]`–`[LRS-S35]`) appended below.
+Total sources: **541** across **14** research documents, plus **35** primary architecture/runtime sources (`[LRS-S01]`–`[LRS-S35]`) appended below.
 
 > **Hand-kept sections:** the sections after the research documents belong to documents outside `docs/research`. They have no Sources table to read, so `--build-sources` keeps them exactly as written; edit them here.
 
@@ -549,6 +549,103 @@ Defined in [docs/research/08-safety-and-verification.md](../research/08-safety-a
 | R08-S57 | Automated Guided Vehicles (AGVs) — English summary | Suva, hosted on safe-machines-at-work.org | https://www.safe-machines-at-work.org/fileadmin/user_upload/content/digital_manufacturing/digital_connectivity/Automated_guided_vehicles.pdf | n/a (not stated on page) | 2026-11-07 | AGV hazard overview and mitigation list |
 | R08-S58 | AGV & AMR Safety Standards Have Recently Evolved (manufacturer claim) | Dematic | https://www.dematic.com/en-us/insights/articles/agv-and-amr-safety-standards/ | n/a (not stated on page) | 2026-11-07 | Warning/protective field pattern; muting measures (manufacturer statement) |
 | R08-S59 | Battery Module and Pack Testing for Manufacturers | UL Solutions | https://www.ul.com/services/battery-module-and-pack-testing-manufacturers | n/a (not stated on page) | 2026-11-07 | UL 1973 / UL 2271 named uses; BMS functional safety service |
+
+## 09-ros2-integration-contracts.md (12 sources)
+
+Defined in [docs/research/09-ros2-integration-contracts.md](../research/09-ros2-integration-contracts.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R09-S01 | nav2_bringup bringup_launch.py (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_bringup/launch/bringup_launch.py | n/a (branch head) | 2026-12-24 | Declared launch arguments |
+| R09-S02 | nav2_bringup navigation_launch.py (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_bringup/launch/navigation_launch.py | n/a (branch head) | 2026-12-24 | Collision monitor always started; TF remapping |
+| R09-S03 | launch IncludeLaunchDescription (jazzy) | Open Robotics / ros2 | https://raw.githubusercontent.com/ros2/launch/jazzy/launch/launch/actions/include_launch_description.py | n/a (branch head) | 2026-12-24 | Handling of unknown and missing arguments |
+| R09-S04 | nav2_collision_monitor polygon.cpp (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_collision_monitor/src/polygon.cpp | n/a (branch head) | 2026-12-24 | Meaning of `action_type` |
+| R09-S05 | nav2_bringup nav2_params.yaml (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_bringup/params/nav2_params.yaml | n/a (branch head) | 2026-12-24 | Upstream default polygon |
+| R09-S06 | nav2_collision_monitor collision_monitor_node.cpp (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_collision_monitor/src/collision_monitor_node.cpp | n/a (branch head) | 2026-12-24 | Stop on invalid source |
+| R09-S07 | opennav_docking dock_database.cpp (jazzy) | Nav2 / Open Navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_docking/opennav_docking/src/dock_database.cpp | n/a (branch head) | 2026-12-24 | Dock plugin lookup by instance name |
+| R09-S08 | nav2_docking README (jazzy) | Nav2 / Open Navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_docking/README.md | n/a (branch head) | 2026-12-24 | Example dock configuration |
+| R09-S09 | topic_tools README (jazzy) | ros-tooling | https://raw.githubusercontent.com/ros-tooling/topic_tools/jazzy/README.md | n/a (branch head) | 2026-12-24 | Relay arguments and parameters |
+| R09-S10 | nav2_lifecycle_manager lifecycle_manager.cpp (jazzy) | Nav2 / ros-navigation | https://raw.githubusercontent.com/ros-navigation/navigation2/jazzy/nav2_lifecycle_manager/src/lifecycle_manager.cpp | n/a (branch head) | 2026-12-24 | Bond timeout |
+| R09-S11 | diff_drive_controller parameters (jazzy) | ros-controls | https://raw.githubusercontent.com/ros-controls/ros2_controllers/jazzy/diff_drive_controller/src/diff_drive_controller_parameter.yaml | n/a (branch head) | 2026-12-24 | Command timeout default |
+| R09-S12 | twist_mux README | ros-teleop | https://raw.githubusercontent.com/ros-teleop/twist_mux/rolling/README.md | n/a (branch head) | 2026-12-24 | Priorities and locks for velocity topics |
+
+## 10-vda5050-conformance.md (11 sources)
+
+Defined in [docs/research/10-vda5050-conformance.md](../research/10-vda5050-conformance.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R10-S01 | VDA 5050, Interface for the Communication between Mobile Robots and a Fleet Control, v3.0.1 | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/VDA5050_EN.md | v3.0.1 (date not shown) | 2026-12-24 | Topics, order and cancel rules, error types, factsheet |
+| R10-S02 | VDA5050 repository README | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/README.md | n/a (not stated) | 2026-12-24 | Current version; PDF and document precedence |
+| R10-S03 | connection.schema | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/json_schemas/connection.schema | v3.0.1 tree | 2026-12-24 | Allowed `connectionState` values |
+| R10-S04 | state.schema | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/json_schemas/state.schema | v3.0.1 tree | 2026-12-24 | State document validation |
+| R10-S05 | instantActions.schema | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/json_schemas/instantActions.schema | v3.0.1 tree | 2026-12-24 | `actions` array |
+| R10-S06 | order.schema | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/json_schemas/order.schema | v3.0.1 tree | 2026-12-24 | Order validation |
+| R10-S07 | factsheet.schema | VDA / VDMA / KIT-IFL | https://raw.githubusercontent.com/VDA5050/VDA5050/main/json_schemas/factsheet.schema | v3.0.1 tree | 2026-12-24 | Factsheet message exists as an MQTT topic |
+| R10-S08 | MQTT Version 3.1.1 | OASIS | https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html | 2014-10-29 | 2026-12-24 | Will message belongs to a network connection |
+| R10-S09 | Isaac Mission Dispatch README | NVIDIA | https://raw.githubusercontent.com/nvidia-isaac/isaac_mission_dispatch/main/README.md | update table to 2026-09 | 2026-12-24 | Version 3.0 support, simulator, scope |
+| R10-S10 | vda5050_core README | ROS-Industrial | https://raw.githubusercontent.com/ros-industrial/vda5050_core/main/README.md | n/a (not stated) | 2026-12-24 | Supported version 2.0.0 |
+| R10-S11 | vda-5050-lib.js README | Siemens / coatyio | https://raw.githubusercontent.com/coatyio/vda-5050-lib.js/master/README.md | n/a (not stated) | 2026-12-24 | Supported versions 1.1 to 2.1 |
+
+## 11-fleet-coordination-limits.md (8 sources)
+
+Defined in [docs/research/11-fleet-coordination-limits.md](../research/11-fleet-coordination-limits.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R11-S01 | Priority Inheritance with Backtracking for Iterative Multi-agent Path Finding | K. Okumura, M. Machida, X. Défago, Y. Tamura | https://arxiv.org/abs/1901.11282 | v5, 2022-06-27 | 2026-12-24 | PIBT guarantee and its graph condition (abstract) |
+| R11-S02 | Lifelong Multi-Agent Path Finding in Large-Scale Warehouses | J. Li, A. Tinka, S. Kiesel, J. W. Durham et al. | https://arxiv.org/abs/2005.07371 | v2, 2021-03-12 | 2026-12-24 | RHCR windowed planning (abstract) |
+| R11-S03 | LaCAM: Search-Based Algorithm for Quick Multi-Agent Pathfinding | K. Okumura | https://arxiv.org/abs/2211.13432 | v1, 2022-11-24 | 2026-12-24 | Complete one-shot search (abstract) |
+| R11-S04 | A Feedback Scheme to Reorder a Multi-Agent Execution Schedule by Persistently Optimizing a Switchable Action Dependency Graph | A. Berndt, N. Van Duijkeren, L. Palmieri, T. Keviczky | https://arxiv.org/abs/2010.05254 | v1, 2020-10-11 | 2026-12-24 | Acyclic dependency graph execution (abstract) |
+| R11-S05 | OpenRing: Deadlock-Free Execution of Any Planner on AGV Floors with One-Way Lanes | Z. Lin, A.-T. Nguyen, H. Zhang, Y. Kawahara | https://arxiv.org/abs/2611.27127 | v1, 2026-11-20 (preprint) | 2026-12-24 | Planner and guard separation (abstract) |
+| R11-S06 | Advancing MAPF Toward the Real World: A Scalable Multi-Agent Realistic Testbed (SMART) | J. Yan, Z. Li, W. Kang, K. Zheng et al. | https://arxiv.org/abs/2503.04798 | v3, 2026-04-19 | 2026-12-24 | Evaluation with dynamics and delays (abstract) |
+| R11-S07 | Lifelong Scalable Multi-Agent Realistic Testbed and A Comprehensive Study on Design Choices in Lifelong AGV Fleet Management Systems | J. Yan, Y. Zhang, Z. Liu, H. Zhang et al. | https://arxiv.org/abs/2602.15721 | v1, 2026-02-17 | 2026-12-24 | Lifelong fleet evaluation (abstract) |
+| R11-S08 | Multi-Agent Pathfinding: Definitions, Variants, and Benchmarks | R. Stern, N. Sturtevant, A. Felner, S. Koenig et al. | https://arxiv.org/abs/1906.08291 | v1, 2019-06-19 | 2026-12-24 | Terminology and benchmark maps (abstract) |
+
+## 12-drive-bus-bring-up.md (10 sources)
+
+Defined in [docs/research/12-drive-bus-bring-up.md](../research/12-drive-bus-bring-up.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R12-S01 | Error control protocols | CAN in Automation (CiA) | https://www.can-cia.org/can-knowledge/error-control-protocols | n/a (not stated) | 2026-12-24 | Purpose of the heartbeat protocol |
+| R12-S02 | canopen profiles/p402.py | canopen-python project | https://raw.githubusercontent.com/canopen-python/canopen/master/canopen/profiles/p402.py | n/a (branch head) | 2026-12-24 | CiA 402 transition table |
+| R12-S03 | python-can socketcan.py | hardbyte / python-can | https://raw.githubusercontent.com/hardbyte/python-can/main/can/interfaces/socketcan/socketcan.py | n/a (branch head) | 2026-12-24 | Error frames enabled by default; identifier masking |
+| R12-S04 | linux/can/error.h | Linux kernel | https://raw.githubusercontent.com/torvalds/linux/master/include/uapi/linux/can/error.h | n/a (branch head) | 2026-12-24 | Error class values |
+| R12-S05 | SocketCAN | Linux kernel documentation | https://docs.kernel.org/networking/can.html | n/a (not stated) | 2026-12-24 | Bus-off recovery and `restart-ms` |
+| R12-S06 | canopen emcy.py | canopen-python project | https://raw.githubusercontent.com/canopen-python/canopen/master/canopen/emcy.py | n/a (branch head) | 2026-12-24 | Meaning of emergency code 0x00xx |
+| R12-S07 | ROS2 CANopen README | ROS-Industrial | https://raw.githubusercontent.com/ros-industrial/ros2_canopen/master/README.md | n/a (branch head) | 2026-12-24 | Supported distributions, interfaces, maturity |
+| R12-S08 | Running Hardware Components Asynchronously (jazzy) | ros-controls | https://raw.githubusercontent.com/ros-controls/ros2_control/jazzy/hardware_interface/doc/asynchronous_components.rst | n/a (branch head) | 2026-12-24 | Asynchronous hardware components |
+| R12-S09 | Allan Variance ROS README | Oxford Dynamic Robot Systems Group (ori-drs) | https://raw.githubusercontent.com/ori-drs/allan_variance_ros/master/README.md | n/a (branch head) | 2026-12-24 | Recording length and method |
+| R12-S10 | Preparing Your Data for Use with robot_localization (jazzy) | cra-ros-pkg | https://raw.githubusercontent.com/cra-ros-pkg/robot_localization/jazzy-devel/doc/preparing_sensor_data.rst | n/a (branch head) | 2026-12-24 | Fusing odometry; covariances |
+
+## 13-platform-support-and-eu-dates.md (8 sources)
+
+Defined in [docs/research/13-platform-support-and-eu-dates.md](../research/13-platform-support-and-eu-dates.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R13-S01 | ROS 2 Distributions (source of the Releases page) | Open Robotics | https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/Releases.rst | n/a (branch head) | 2026-12-24 | Jazzy and Lyrical end-of-life dates |
+| R13-S02 | Gazebo Releases | Open Robotics / Gazebo | https://gazebosim.org/docs/latest/releases/ | n/a (not stated) | 2026-12-24 | Harmonic and Jetty end-of-life dates |
+| R13-S03 | Ubuntu release data | endoflife.date | https://endoflife.date/api/ubuntu.json | n/a (API) | 2026-12-24 | Ubuntu 24.04 support end |
+| R13-S04 | Status of Python versions | Python Software Foundation | https://devguide.python.org/versions/ | n/a (not stated) | 2026-12-24 | Python version status and end of life |
+| R13-S05 | Machinery | European Commission | https://single-market-economy.ec.europa.eu/sectors/mechanical-engineering/machinery_en | n/a (not stated) | 2026-12-24 | Application date, guide status |
+| R13-S06 | Cyber Resilience Act | European Commission | https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act | 2026-11-23 (last update) | 2026-12-24 | Entry into force and application dates |
+| R13-S07 | Cyber Resilience Act: open source | European Commission | https://digital-strategy.ec.europa.eu/en/policies/cra-open-source | 2026-11-30 (last update) | 2026-12-24 | Commercial-activity test; steward category |
+| R13-S08 | Cyber Resilience Act: reporting obligations | European Commission | https://digital-strategy.ec.europa.eu/en/policies/cra-reporting | 2026-11-23 (last update) | 2026-12-24 | Reporting deadlines; steward date |
+
+## 14-operator-interface-and-web-security.md (6 sources)
+
+Defined in [docs/research/14-operator-interface-and-web-security.md](../research/14-operator-interface-and-web-security.md).
+
+| ID | Title | Organization / author | URL | Published / revision date | Accessed | What it supports |
+|---|---|---|---|---|---|---|
+| R14-S01 | Web Content Accessibility Guidelines (WCAG) 2.2 | W3C | https://www.w3.org/TR/WCAG22/ | 2024-12-12 | 2026-12-24 | Success criteria and limits |
+| R14-S02 | RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage | IETF | https://www.rfc-editor.org/rfc/rfc6750.txt | 2012-10 | 2026-12-24 | Tokens in headers, not in URLs |
+| R14-S03 | HTML5 Security Cheat Sheet | OWASP | https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/HTML5_Security_Cheat_Sheet.md | n/a (branch head) | 2026-12-24 | Browser storage advice |
+| R14-S04 | Content Security Policy Cheat Sheet | OWASP | https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Content_Security_Policy_Cheat_Sheet.md | n/a (branch head) | 2026-12-24 | `frame-ancestors`, inline scripts |
+| R14-S05 | http.server — HTTP servers | Python Software Foundation | https://docs.python.org/3/library/http.server.html | n/a (current docs) | 2026-12-24 | Not recommended for production |
+| R14-S06 | three.js manual: Cleanup | three.js authors | https://threejs.org/manual/pages/cleanup.html | n/a (not stated) | 2026-12-24 | Explicit disposal of resources |
 
 ## LANGUAGE_AND_RUNTIME_STRATEGY.md (35 sources)
 
