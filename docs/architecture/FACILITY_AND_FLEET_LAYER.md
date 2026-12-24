@@ -19,7 +19,7 @@ Phase 4 adds fleet intelligence (L6) above the single-robot autonomy stack. The 
 | Gazebo multi-robot check | `tools/run_multi_robot_check.py` | Two namespaced robots complete coordinated simulated orders in the CI workflow |
 | HTTP order API | `api.py` (facade), `api_*.py`, `order_*.py`, `tools/serve_fleet_api.py` | Functional prototype; loopback HTTP tests, optional auth/TLS/rate limits/audit log and JSON state file |
 | Restart-safe state | `state_io.py` | Single-document JSON persistence with atomic replace, version and checksum; no database or replication |
-| VDA 5050 v3 MQTT gateway | `vda_mqtt.py` | Thin pluggable MQTT prototype; unit tests use a fake client; live master not tested |
+| VDA 5050 v3 MQTT gateway | `vda_mqtt.py` | Thin pluggable MQTT prototype; tested with a fake client, over TCP with the embedded broker, and in CI with Mosquitto; not tested with an independent fleet controller. Known gaps: [R10](../research/10-vda5050-conformance.md) |
 | Benchmark | `tools/benchmark_fleet.py` | Single-host software benchmark; not a warehouse throughput prediction |
 
 CI (`ci.yml`) gates every change with deterministic checks. The Gazebo/Nav2 scenario suite and the two- and three-robot fleet bring-up checks run in the Simulation workflow (`simulation.yml`, weekly and on demand); its last scheduled run, on 21 December 2026, passed. Current results are kept in [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md), not here.

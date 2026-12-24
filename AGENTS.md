@@ -10,7 +10,7 @@ An open-source platform for autonomous warehouse robots: ROS 2 Jazzy packages, f
 
 ## Current priority
 
-Reducing quality debt comes before new features. The plan is in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md) and the public summary is in [ROADMAP.md](ROADMAP.md). Do not add new planners, UI panels, simulated subsystems, ROS packages or dependencies. Bug fixes, tests, documentation corrections and the open roadmap steps are welcome. Some steps (module splits, UI consolidation) are led by the maintainers; `ROADMAP.md` says which. If a task would collide with one of them, stop and ask.
+Fixing defects from the December 2026 audit comes first, then the milestones in [ROADMAP.md](ROADMAP.md). Exit criteria are in [docs/engineering/DEVELOPMENT_ROADMAP.md](docs/engineering/DEVELOPMENT_ROADMAP.md) and clean-up steps in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md). Work that a milestone or an open issue names is welcome, and so are bug fixes, tests and documentation corrections. Do not add planners, UI panels, simulated subsystems, ROS packages or dependencies that no milestone mentions. Some steps (module splits, UI consolidation) are led by the maintainers; `ROADMAP.md` says which. If a task would collide with one of them, stop and ask.
 
 ## Commands
 

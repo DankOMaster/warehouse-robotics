@@ -50,7 +50,7 @@ Before making a change:
 
 ## Current engineering focus
 
-Reducing quality debt comes before new capability work: claims that outrun the evidence, duplicated and oversized documents and modules, overlapping web interfaces, and committed build output. The sequenced plan, targets and exit criteria are in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md). New planners, UI panels, simulated subsystems and ROS packages wait until the repository-hygiene phase there is complete; bug fixes, security patches and the roadmap steps themselves go ahead as normal.
+The order of work is in [ROADMAP.md](ROADMAP.md): defects from the December 2026 audit first, then milestones for interoperability, fleet size, the operator interface and the drive bench. Work that a milestone or an open issue names can start now. Planners, UI panels, simulated subsystems, ROS packages and dependencies that no milestone mentions need a discussion first. Clean-up steps and their targets are in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md).
 
 ## Local validation
 

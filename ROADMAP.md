@@ -1,50 +1,57 @@
 # Roadmap
 
-This page is for people who want to contribute. It says what the project is working on now, where help is welcome, what the maintainers are handling themselves, and what is on hold. The detailed engineering plan is in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md) and the longer-term phases are in [docs/engineering/DEVELOPMENT_ROADMAP.md](docs/engineering/DEVELOPMENT_ROADMAP.md). What is true about the code today is in [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md).
+What the project is working on, in order, and where you can help. What is true about the code today is in [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md). The exit criteria for each milestone are in the [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md).
 
 ## Where the project is
 
-A research and engineering prototype: fleet and order software, a software simulator, ROS 2 packages and Gazebo/Nav2 checks, all tested in simulation. Nothing is validated on physical robots or certified for safety. See the [README](README.md) for the overview.
+Valtoryn is a research and engineering prototype for warehouse robot fleets: order and fleet software, a software simulator, ROS 2 packages and Gazebo/Nav2 checks. It targets real hardware, but everything so far runs in simulation. Nothing is validated on a physical robot or certified for safety.
 
-## Current focus: making the repository trustworthy
+A full audit in December 2026 and six research notes ([R09](docs/research/09-ros2-integration-contracts.md) to [R14](docs/research/14-operator-interface-and-web-security.md)) decided the order below: first what can mislead or move wrongly, then what connects to other systems, then what makes the fleet larger.
 
-Before new features, the project is bringing claims, documentation, code structure and the web interface in line with what the evidence supports. Phases 0 and 1 (claims, names, screenshots, status documents) are done and phase 2 (documentation) is in progress; the roadmap's status table has the current state.
+## Pick something to work on
 
-What this means for a contribution:
+You do not need a robot. Most of the open work needs only Python and a laptop.
 
-- **Welcome:** bug fixes, tests, documentation corrections, measurements, hardware validation, and the open steps listed below.
-- **On hold:** new planners, UI panels, simulated subsystems, ROS packages and new dependencies. If you have an idea, open a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) before writing code.
+| You know | Start with |
+|---|---|
+| Python, first contribution | [Missing sku returns 404](https://github.com/valtoryn/warehouse-robotics/issues/262) · [Fractional numbers accepted](https://github.com/valtoryn/warehouse-robotics/issues/263) · [Battery inputs](https://github.com/valtoryn/warehouse-robotics/issues/264) · [Empty token file](https://github.com/valtoryn/warehouse-robotics/issues/265) |
+| Algorithms and graphs | [Slow step when orders wait](https://github.com/valtoryn/warehouse-robotics/issues/260) · [Find dead ends in a map](https://github.com/valtoryn/warehouse-robotics/issues/261) |
+| MQTT, VDA 5050, fleet software | [Last will value](https://github.com/valtoryn/warehouse-robotics/issues/256) · [instantActions format](https://github.com/valtoryn/warehouse-robotics/issues/257) · [Errors in the state message](https://github.com/valtoryn/warehouse-robotics/issues/258) · [Test with NVIDIA Mission Dispatch](https://github.com/valtoryn/warehouse-robotics/issues/259) |
+| CAN bus and motor drives | [Error reset](https://github.com/valtoryn/warehouse-robotics/issues/266) · [Bus-off and error frames](https://github.com/valtoryn/warehouse-robotics/issues/267) · [Quick stop](https://github.com/valtoryn/warehouse-robotics/issues/268) |
+| ROS 2 and C++ | [Validate the loop rate](https://github.com/valtoryn/warehouse-robotics/issues/269) · [Try ROS 2 Lyrical](https://github.com/valtoryn/warehouse-robotics/issues/273) · [Path too close to a rack](https://github.com/valtoryn/warehouse-robotics/issues/236) |
+| Web, React, three.js | [Map cut off in /wms](https://github.com/valtoryn/warehouse-robotics/issues/270) · [Sign-in for the 3D view](https://github.com/valtoryn/warehouse-robotics/issues/271) · [3D memory growth](https://github.com/valtoryn/warehouse-robotics/issues/272) |
+| Writing and design decisions | [ADR for the MQTT broker](https://github.com/valtoryn/warehouse-robotics/issues/226) · [ADR for the C++ JSON parser](https://github.com/valtoryn/warehouse-robotics/issues/227) · [ADR for the HTTP server](https://github.com/valtoryn/warehouse-robotics/issues/228) |
+| Drives, sensors, a test bench | [CAN bench](https://github.com/valtoryn/warehouse-robotics/issues/18) · [IMU](https://github.com/valtoryn/warehouse-robotics/issues/19) · [Safety channel](https://github.com/valtoryn/warehouse-robotics/issues/20) |
 
-## Where help is welcome
+Everything else is under [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue) and [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). Comment on an issue before you start. Reviewing a pull request or reproducing a bug helps as much as writing code.
 
-| What | Why it helps | How to check it |
-|---|---|---|
-| **Small defects and dead code** (roadmap steps 3.1 and 3.3): the dead API-key check in `assistant.py` (#223); never-reached branches; packaging of a dashboard file (#230) | Each is a contained fix with a clear test | `bash .github/scripts/python-checks.sh` |
-| **Tests**: the coverage gate is 65% and the target is 75% | Raises confidence for the later refactoring | Coverage report from `python-checks.sh` |
-| **Verify open requirement rows**: some rows in [PRODUCT_REQUIREMENTS.md](docs/architecture/PRODUCT_REQUIREMENTS.md) are marked `[UNRESOLVED]` | Turns a guess into a checked statement with evidence | `python tools/check_docs.py` and `python -m unittest tests.test_requirements_status` |
-| **Decision records** (step 3.4): the embedded MQTT broker, the C++ JSON parser and the `/api/v1/v2` modules have no ADR | Records why they exist, or whether they should | See [ARCHITECTURE_DECISION_RECORDS.md](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md) for the format |
-| **One copy of the worlds and maps** (step 6.2): `worlds/` and `maps/` are duplicated under `src/valtoryn_bringup/` and kept in sync by tests | Removes a source of drift | The consistency tests plus the ROS build in CI |
-| **Measured baselines** (steps 7.1 and 7.2): coordinator throughput, API latency, coverage, complexity | Gives later changes numbers to be compared with | Record the command, machine and commit with every figure |
-| **Hardware bring-up**: CAN bench validation of the drive daemon, IMU integration, safety-channel definition (issues #18 to #22) | The drive path has only ever run against a virtual bus | Needs a CAN adapter and a CiA 402 drive; start from [CAN_BENCH_VALIDATION.md](docs/engineering/CAN_BENCH_VALIDATION.md) |
-| **Review and reproduction**: review open pull requests, reproduce reported bugs | Catches problems early | Comment with what you ran and what you saw |
+## Milestones
 
-Small, self-contained tasks are labelled [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue); larger ones that need no hardware are [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). To avoid two people doing the same work, comment on the issue before you start. If you want to work on a step that has no issue yet, open one named after it (for example "Roadmap step 3.1").
+| # | Milestone | What will be true when it is done | Who |
+|---|---|---|---|
+| 1 | [Commands and gates can be trusted](https://github.com/valtoryn/warehouse-robotics/milestone/1) | One component commands the wheels. Cancelled orders stay cancelled. A check that could not run does not report success | Maintainers; reviews welcome |
+| 2 | [Works with other fleet software](https://github.com/valtoryn/warehouse-robotics/milestone/2) | The VDA 5050 gateway follows version 3.0.1 and has been run with an independent fleet controller | Open to everyone |
+| 3 | [Ten robots in simulation](https://github.com/valtoryn/warehouse-robotics/milestone/3) | The coordinator keeps up with a queue of orders, and more robots move at the same time | Open; the reservation change needs a design first |
+| 4 | [One operator interface](https://github.com/valtoryn/warehouse-robotics/milestone/4) | One page instead of three, readable, usable at 320 pixels, with sign-in | Fixes are open; the merge is led by the maintainers |
+| 5 | [Ready for the drive bench](https://github.com/valtoryn/warehouse-robotics/milestone/5) | Drive software handles bus-off, a lost master and a controlled stop on the virtual bus | Open to everyone |
+| 6 | [First physical robot](https://github.com/valtoryn/warehouse-robotics/milestone/6) | Measured results from a real drive, a real IMU and then a vehicle | Needs hardware |
 
-## Led by the maintainers
+Milestone 1 comes first. Milestones 2 to 5 can run side by side. Milestone 6 needs 5 and an independent safety channel. There are no dates, because the project is run by volunteers.
 
-These touch many of the same files at once, so please do not start them in parallel:
+After that: a second chassis type that is not differential drive, module interfaces for payloads and sensors, and a site pilot. The architecture must not rule these out today, but nobody is building them yet.
 
-- **Splitting the large modules** (`tools/fleet_ros_bridge.py`; `api.py`, `coordinator.py`, `twin_engine.py` and the assistant are already split).
-- **Consolidating the three web pages** (`/`, `/wms`, `/twin`) into one interface, and the visual redesign.
-- **Condensing the research documents** (steps 2.3 and 2.4).
-- **Language and runtime changes.** [ADR-017](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md) is a proposal, not a plan; nothing is migrated without measurements and a decision.
+## Always welcome
 
-If you want to help with one of these, say so in a discussion and the maintainers will tell you how to fit in.
+Bug fixes, tests (the coverage floor is 65 % and the target 75 %), documentation corrections, and measurements that state the command, machine and commit.
 
-## Longer term
+## Please ask first
 
-Not commitments, and none of it starts before the work above: more than one chassis type, physical validation of the drive and safety paths, a site pilot, and richer fleet integration. The phases and their evidence gates are in the [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md).
+Open a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) before you write code for:
+
+- a new planner, simulated subsystem, ROS package, web page or dependency that no milestone mentions;
+- splitting `tools/fleet_ros_bridge.py`, merging the web pages, or condensing the research documents, because these touch many files at once;
+- a change of language or runtime. [ADR-017](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md) is a proposal, not a plan.
 
 ## Getting started
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). If you use an AI coding tool, point it at [AGENTS.md](AGENTS.md). Questions go to [SUPPORT.md](SUPPORT.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md). If you use an AI coding tool, point it at [AGENTS.md](AGENTS.md). Questions go to [SUPPORT.md](SUPPORT.md). The remaining repository clean-up steps are in the [quality roadmap](docs/engineering/QUALITY_ROADMAP.md).

@@ -1,7 +1,8 @@
 # Quality-debt remediation roadmap
 
 > **Status:** Active priority (baseline recorded 2026-12-21 at commit `d839f46`, audited in [Repository quality audit](REPO_QUALITY_AUDIT.md)).
-> **Purpose:** Sequenced, reversible engineering steps to bring repository claims, documentation volume, module boundaries, web UIs, media assets, and packaging hygiene in line with verified evidence. Removing this quality debt takes precedence over adding new features.
+> **Purpose:** Reversible steps that bring claims, documents, modules, web pages, media and packaging in line with the evidence.
+> **Place in the plan (24 December 2026):** this is upkeep that runs next to the milestones in [ROADMAP.md](../../ROADMAP.md). Defects from the [December audit](QA_AUDIT_2026-12-25.md) come first, in milestone 1 of the [development roadmap](DEVELOPMENT_ROADMAP.md). The table below is the only place that records the status of these phases.
 > **Evidence tags:** `[FACT]`, `[CALC]`, `[EST]`, `[REC]`, `[UNRESOLVED]` per [Implementation status](IMPLEMENTATION_STATUS.md).
 
 ## Current status
@@ -11,9 +12,9 @@
 | Preparation | Diagnosis & roadmap (`REPO_QUALITY_AUDIT.md`, `QUALITY_ROADMAP.md`, `LANGUAGE_AND_RUNTIME_STRATEGY.md`, `ADR-017`) | Complete | Audit, roadmap, language strategy, and ADR-017 merged | 3 / 3 docs | Merged to `main` 2026-12-21 |
 | Phase 0 | Feature freeze & baseline gate | Complete | Active PR policy + clean test/doc baseline | 2 / 2 | `CONTRIBUTING.md` focus note; baseline: CI run [50843419540](https://github.com/valtoryn/warehouse-robotics/actions/runs/50843419540) green on `main` at `1f4fe1f` |
 | Phase 1 | Truthfulness pass (names, claims, screenshots, status docs) | Complete | `0` unverified `"AI 2.0"`/`"LIVE"` claims; aligned status dates | 5 / 5 | Fixes highest-credibility findings (`A-01`..`A-08`, `E-01`..`E-04`) |
-| Phase 2 | Documentation consolidation | In progress | Active Markdown `<= 75,000` words `[REC]` (`~69,000` target); `0` stale duplicates | 2 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
+| Phase 2 | Documentation consolidation | In progress | Active Markdown `<= 75,000` words `[REC]`; `0` stale duplicates | 2 / 4 | Preserves `Rxx-Syy` traceability under `check_docs.py` |
 | Phase 3 | Dead-code, speculative-path & duplication removal | In progress | `0` dead branches/broken CLI entrypoints; shared graph/replay helpers | 2 / 4 | Executed behind existing and added unit tests |
-| Phase 4 | Behavior-preserving splits of oversized modules | In progress | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `<= 10` | 3 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
+| Phase 4 | Behavior-preserving splits of oversized modules | In progress | Python modules `<= 600` lines `[REC]` (`<= 500` target); `mypy` overrides `0` (25 today) | 3 / 4 | Splits `api.py`, `coordinator.py`, `twin_engine.py`, `fleet_ros_bridge.py` |
 | Phase 5 | UI consolidation and visual redesign | Not started | `1` operator UI at `/`; `0` clipping/overlap/`< 12px` UI text; `390px` usable | 0 / 4 | Retires `/wms` and merges 2D/3D workflow |
 | Phase 6 | Repository hygiene | In progress | `generated/` untracked (met); single asset tree; CI bundle check | 1 / 4 | Fixes `F-01`..`F-07` |
 | Phase 7 | Measurement baselines | Not started | Recorded CPU, memory, latency, FPS, coverage, and complexity baselines | 0 / 3 | Supplies measured numbers before any runtime migration |
@@ -90,6 +91,7 @@
   - **Risk and rollback:** Low risk; `git revert` restores the GIF if needed.
   - **Size `[EST]`:** S (`1 h`).
   - **Dependencies:** Phase 0.
+  - **Superseded 2026-12-22:** the three screenshots were replaced by captures of `warehouse_ai2`, and a new captioned GIF was added; [docs/images/README.md](../images/README.md) records them. The GIF is 1.57 MB; step 5.4 replaces it.
 
 - [x] **Step 1.2 — Relabel `"AI 2.0"`, marketing adjectives, and passive `"V2X"`/`"Predictive"` names**
   - **Goal:** Replace `"AI 2.0"` (`29` matches across `18` files), `"Smart"`, `"Advanced"`, `"Comprehensive"`, `"Enterprise Client"`, `"production-grade"`, and `"ultra-low-latency"` with plain descriptive terms (`3D Fleet Visualizer`, `Simulated Health Model`, `Horizon Conflict Monitor`, `Multi-Aisle Grid`).
@@ -256,6 +258,8 @@
 1. Zero Python files under `src/` or `tools/` exceed `600` lines `[REC]`.
 2. Zero functions/methods under `src/` exceed `80` lines `[REC]` (`<= 60` target).
 3. `[[tool.mypy.overrides]]` `ignore_errors = true` list in `pyproject.toml` reduced to `0` modules `[REC]`.
+
+**Not an exit criterion:** function length. The audit counted 26 functions over 80 lines under `src/`. They are shortened when a step touches them, not for their own sake.
 4. All existing tests pass without weakening or deleting assertions; public symbols re-exported for compatibility.
 
 - [x] **Step 4.1 — Split `api.py` (`2,450` -> `<= 500` lines per file `[REC]`) and type `FleetApiServer`**
@@ -295,7 +299,7 @@
   - **Risk and rollback:** Low-to-medium risk; preserve `service.twin` public methods tested in `test_warehouse_ai2.py` and `test_advanced_warehouse_ai.py`; rollback via `git revert`.
   - **Size `[EST]`:** M (`6 h`).
   - **Dependencies:** Step 4.2.
-  - **Done 2026-12-23:** (1) `twin_engine.py` (1,602 lines, one 1,533-line class) is a 63-line facade over nine modules of at most 338 lines (`twin_core`, `twin_tick`, `twin_routing`, `twin_fleet`, `twin_tasks`, `twin_orders`, `twin_scenarios`, `twin_state`, `twin_operations`); all 16 section banners are gone. A seeded workload on three fleets (450 steps over 25 kinds of operation: tasks, fleet changes, e-stops, obstacles, routing, snapshots and restores, maintenance, optimization, customer orders with cancel and retry, scenarios, custom scenarios, resets, CSV export) fingerprints the whole state at every step with a fake clock and fake ids: the original code, run from a pristine worktree, and the split, typed code give **identical output (450 fingerprints and the full dumps)**, and the baseline is deterministic (two runs identical). The recorded public surface (44 methods with signatures, attribute set, constants) is identical, and every old code line except the class header appears unchanged in the new modules. `twin_engine` was already type-checked, so the split adds no exemption: mypy passes on all 53 files. (2) `assistant.handle()` (256 lines) is 19 lines: an ordered table of 13 rule methods (`WarehouseAssistant._RULES`, the first that returns a reply wins), the longest 37 lines, with the drop-node code that two rules had copied now one helper (`_drop_node`). A golden of 1,052 prompts (realistic phrases plus seeded random combinations of every trigger word, so that rules matching the same prompt are pinned), run in sequence against a live twin whose state keeps changing, fingerprints each reply and the state after it: the original code and the refactored code give **identical output on all 1,052**, the baseline is deterministic (a run from the live tree and one from a pristine worktree agree), and all 18 intents were reached. `tests/test_assistant_rules.py` pins the rule order, priority cases (confirmed to hold on the original code too), the scenario fall-through and the size limits; `tests/test_twin_modules.py` pins the twin facade. The `OPENAI_API_KEY` check in `assistant.mode` (#223) was deliberately left untouched.
+  - **Done 2026-12-23:** (1) `twin_engine.py` (1,602 lines, one 1,533-line class) is a 63-line facade over nine modules of at most 344 lines (`twin_core`, `twin_tick`, `twin_routing`, `twin_fleet`, `twin_tasks`, `twin_orders`, `twin_scenarios`, `twin_state`, `twin_operations`); all 16 section banners are gone. A seeded workload on three fleets (450 steps over 25 kinds of operation: tasks, fleet changes, e-stops, obstacles, routing, snapshots and restores, maintenance, optimization, customer orders with cancel and retry, scenarios, custom scenarios, resets, CSV export) fingerprints the whole state at every step with a fake clock and fake ids: the original code, run from a pristine worktree, and the split, typed code give **identical output (450 fingerprints and the full dumps)**, and the baseline is deterministic (two runs identical). The recorded public surface (44 methods with signatures, attribute set, constants) is identical, and every old code line except the class header appears unchanged in the new modules. `twin_engine` was already type-checked, so the split adds no exemption: mypy passes on all 53 files. (2) `assistant.handle()` (256 lines) is 19 lines: an ordered table of 13 rule methods (`WarehouseAssistant._RULES`, the first that returns a reply wins), the longest 37 lines, with the drop-node code that two rules had copied now one helper (`_drop_node`). A golden of 1,052 prompts (realistic phrases plus seeded random combinations of every trigger word, so that rules matching the same prompt are pinned), run in sequence against a live twin whose state keeps changing, fingerprints each reply and the state after it: the original code and the refactored code give **identical output on all 1,052**, the baseline is deterministic (a run from the live tree and one from a pristine worktree agree), and all 18 intents were reached. `tests/test_assistant_rules.py` pins the rule order, priority cases (confirmed to hold on the original code too), the scenario fall-through and the size limits; `tests/test_twin_modules.py` pins the twin facade. The `OPENAI_API_KEY` check in `assistant.mode` (#223) was deliberately left untouched.
 
 - [ ] **Step 4.4 — Split `tools/fleet_ros_bridge.py` (`857` lines) and clear remaining `mypy` ignores**
   - **Goal:** Separate ROS node wiring (`fleet_ros_bridge.py`) from goal dispatching/odometry mapping (`bridge_goals.py`, `bridge_telemetry.py`), replace the `13` broad `except Exception` catches (`fleet_ros_bridge.py`) with specific exception types + explicit error logging, and remove the remaining `25` modules from `[[tool.mypy.overrides]]` in `pyproject.toml`.
@@ -356,6 +360,7 @@
   - **Exact files:** `docs/images/*.png`, `README.md`.
   - **Exact commands:**
     - Capture PNGs from `tools/serve_fleet_api.py --sim --facility facilities/warehouse_ai2.yaml --robots 6`, verify file sizes (`<= 250 KB` each `[REC]`), run `python tools/check_docs.py`.
+  - **Media budget `[REC]`:** `docs/images/` at most 1.5 MB in total (1.85 MB today, of which the GIF is 1.57 MB).
   - **Acceptance check:** All committed images pass legibility and provenance checks; `docs/images/` total size `<= 1 MB` `[REC]`; `python tools/check_docs.py` exits `0`.
   - **Risk and rollback:** Low risk; rollback via `git revert`.
   - **Size `[EST]`:** S (`1.5 h`).
