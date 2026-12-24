@@ -3,7 +3,7 @@
 > **Status:** Living record of Phase 1 decisions and remaining evidence. The ROS 2 Jazzy distribution pin and core software/simulation work have progressed; remaining evidence includes physical hardware, site measurements, and external interoperability.
 > Current roadmap: [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md#phase-1--platform-decisions-and-compatibility-gates).
 > Evidence tags per CLAUDE.md; this document records what was checked, when, and what remains open.
-> Last updated: 2026-12-03.
+> Last updated: 2026-12-24. Gate G-A was decided on 2026-12-04 in [ADR-013](../architecture/ARCHITECTURE_DECISION_RECORDS.md): ROS 2 Jazzy on Ubuntu 24.04.
 
 ## Summary
 
@@ -109,7 +109,7 @@ The integration spike must validate the end-to-end software pipeline:
 - Upstream analysis of `ros-industrial/vda5050_interfaces`:
   - Package implements VDA 5050 specification **v2.0.0**.
   - `vda5050_core` / `vda5050_client` master implementation is experimental.
-- VDA 5050 specification is at **v3.0.0** (with non-breaking v3.1.0 in progress).
+- VDA 5050 specification is at **v3.0.1**, checked 2026-12-24. The gateway targets v3.0.0; its gaps are listed in [R10](../research/10-vda5050-conformance.md).
 - Key differences in v3.0: enriched order structure, flexible trajectory definitions, enhanced error and action handling.
 - **Architectural Strategy:** Valtoryn maintains its internal, decoupled facility and task model (`valtoryn_interfaces`). For external fleet integration, Valtoryn will implement a lightweight, purpose-built VDA 5050 v3 JSON/MQTT gateway node rather than depending on lagging upstream v2 interface packages.
 

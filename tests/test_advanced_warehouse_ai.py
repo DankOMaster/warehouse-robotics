@@ -2,14 +2,14 @@
 """Automated regression tests for snapshots, coordination, maintenance, optimization, customer orders and the scenario builder.
 
 Covers real functionality:
-  - Phase 6: Digital Twin snapshots, save/restore, historical replay frames
-  - Phase 7: Cooperative horizons, intersection tokens, simulated robot-to-robot messages, task reassignment
-  - Phase 8: Simulated health model, wear/thermal drift, fault injection, service recovery
-  - Phase 9: Optimization report (efficiency score, shelf placement, batching, priority optimization)
-  - Phase 10: Multi-item customer OMS lifecycle, cancellation, and failed-order recovery
-  - Phase 11: Extended analytics (uptime, delivery success, comparison table, trends, CSV export)
-  - Phase 12: Custom scenario builder validation, save, load/run, delete
-  - Phase 13: Live HTTP API contract verification across all new endpoints
+  - Digital Twin snapshots, save/restore, historical replay frames
+  - Cooperative horizons, intersection tokens, simulated robot-to-robot messages, task reassignment
+  - Simulated health model, wear/thermal drift, fault injection, service recovery
+  - Optimization report (efficiency score, shelf placement, batching, priority optimization)
+  - Multi-item customer OMS lifecycle, cancellation, and failed-order recovery
+  - Extended analytics (uptime, delivery success, comparison table, trends, CSV export)
+  - Custom scenario builder validation, save, load/run, delete
+  - Live HTTP API contract verification across all new endpoints
 """
 from __future__ import annotations
 

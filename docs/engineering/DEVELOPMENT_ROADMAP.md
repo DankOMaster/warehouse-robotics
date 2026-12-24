@@ -1,10 +1,80 @@
 # Development roadmap — Valtoryn platform
 
-> **Status:** Active. This roadmap was last reconciled with the repository on 22 December 2026 for CI, operator cancellation and VDA 5050 instant actions; other statements date from 12 December 2026 or earlier. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for verified software and simulation evidence; earlier work-log entries are historical checkpoints.
+> **Status:** Active. Rebuilt on 24 December 2026 from the [QA audit](QA_AUDIT_2026-12-25.md) and research notes R09 to R14. The [implementation status](IMPLEMENTATION_STATUS.md) is the source of truth for what works; a plan here is not evidence.
 
-## Current priority — Quality-debt remediation
+This document has two parts: the milestones the project is working on with their exit criteria, and the long-term phases they belong to. The short version for contributors is [ROADMAP.md](../../ROADMAP.md). Repository clean-up steps are in the [quality roadmap](QUALITY_ROADMAP.md).
 
-Removing accumulated quality debt takes precedence over new capability development (bug fixes and safety/security patches excepted). The sequenced remediation plan, file-size and word-count targets `[REC]`, and phase exit criteria live in the [Quality roadmap](QUALITY_ROADMAP.md), backed by the baseline [Repository quality audit](REPO_QUALITY_AUDIT.md). As of 22 December 2026 phases 0 and 1 are complete and phase 2 is under way. A shorter public version for contributors, saying where help is welcome and what is on hold, is [ROADMAP.md](../../ROADMAP.md).
+# Part 1: milestones
+
+Order `[REC]`: milestone 1 first; 2 to 5 may overlap; 6 needs 5 and an independent safety channel. A milestone is done when every exit criterion has a test, a CI run or a recorded measurement. Finding IDs refer to the audit and its addendum.
+
+## Milestone 1 — Commands and gates can be trusted
+
+| Work | Findings | Exit criterion |
+|---|---|---|
+| One publisher of the drive command, for every robot | `ROS-01`, `ROS-02` | A ROS check counts exactly one publisher per robot, and a gate denial during navigation stops the robot in Gazebo |
+| Docking configuration that can work | `ROS-03`, `ROS-17` | A configuration test checks the dock type and that each dock is at a charger |
+| A collision monitor that reacts, or is documented as inactive | `ROS-18` | The chosen action is tested in the scenario suite, with results before and after |
+| Order state stays correct after cancel, yield and restart | `PY-01`, `PY-05`, `PY-09` | A regression test for each |
+| Checks fail when evidence is missing | `PY-02`, `PY-03`, `PY-04`, `ROS-12` | Missing metrics, a missing manifest, an empty identity and an unknown version range each give a failure |
+| Lifecycle supervisor reports real states | `ROS-06` | It shows a stopped node as stopped |
+
+## Milestone 2 — Works with other fleet software
+
+Evidence and gap numbers: [R10](../research/10-vda5050-conformance.md).
+
+| Work | Findings | Exit criterion |
+|---|---|---|
+| Messages follow the 3.0.1 schemas in both directions | `VDA-01`, `VDA-03` | All implemented topics are validated in CI against vendored upstream schemas |
+| Orders stop at the released base, or partly released orders are refused | `VDA-02` | A test with a horizon shows the robot never enters an unreleased node |
+| Order identity and updates | `PY-07`, gap G4 | Two robots may use the same `orderId`; an update extends the route or is refused with the specified error |
+| Independent interoperability check | gate G-E | A dated report with versions and commands, including what failed |
+
+## Milestone 3 — Ten robots in simulation
+
+Evidence: [R11](../research/11-fleet-coordination-limits.md).
+
+| Work | Findings | Exit criterion |
+|---|---|---|
+| Step time that does not grow with the queue | `PY-18` | Median step below 125 ms with 40 queued orders and ten robots, measured by `tools/benchmark_fleet.py` on a stated machine `[REC]` |
+| Orders wait when the fleet is busy | `PY-19` | An ADR and a configurable queue limit |
+| Windowed reservation as an alternative to whole-route reservation | ADR-015 | Same maps and seeds: more orders running at once, no lane violation and no deadlock. The current rule stays the default until then |
+| Facility check for dead ends | R11 §2.5 | Reported by `tools/check_facility.py` |
+| Log occupancy next to reservation | #112 | The difference is visible in a run report |
+
+## Milestone 4 — One operator interface
+
+Acceptance limits: [R14](../research/14-operator-interface-and-web-security.md).
+
+| Work | Findings | Exit criterion |
+|---|---|---|
+| Correct the pages we have | `UI-01`, `UI-03`, `UI-04`, `UI-05`, `PY-12` | Sign-in works on every page, replay shows only recorded data, 3D memory is stable |
+| Merge `/`, `/wms` and `/twin` | quality roadmap step 5.2 | One page at `/` covers the tasks of all three |
+| Readable and reachable | `UI-02`, `UI-13` | Contrast at least 4.5:1, labels at least 12 px, no horizontal scrolling of controls at 320 px |
+
+## Milestone 5 — Ready for the drive bench
+
+Evidence: [R12](../research/12-drive-bus-bring-up.md). All of it runs on the virtual bus and remains software evidence.
+
+| Work | Findings | Exit criterion |
+|---|---|---|
+| Reaction to a dead master | `DRV-01` | A master heartbeat exists, and a virtual drive that watches it stops when it ends |
+| Controlled stop before power is removed | `DRV-02` | Tested with a decelerating and a silent virtual drive |
+| Bus-off and error frames | `DRV-03`, `DRV-04` | Injected on the virtual bus and tested |
+| Decide between our master and `ros2_canopen` | ADR needed | Both run the same fault tests; the ADR records the result |
+| Client and master concurrency | `ROS-07`, `ROS-08`, #69 | No blocking connect in the control loop; consistent snapshots |
+
+## Milestone 6 — First physical robot
+
+Phases 5 and 6 below, issues #18 to #22. The order is: bench tests of one drive, IMU data, the independent safety channel, then vehicle runs. Every result is recorded with the hardware used. A safety function is never implemented in ROS.
+
+## Ongoing: platform and upkeep
+
+- Supported platforms are reviewed twice a year. Jazzy, Gazebo Harmonic and Ubuntu 24.04 are supported until May 2029 ([R13](../research/13-platform-support-and-eu-dates.md)).
+- Promised Python versions and tested versions must agree (#274).
+- Test coverage, module size and documentation volume are tracked in the [quality roadmap](QUALITY_ROADMAP.md).
+
+# Part 2: long-term phases
 
 ## Phase 0 — Research, requirements and architecture
 
@@ -20,7 +90,7 @@ Removing accumulated quality debt takes precedence over new capability developme
 | G-B — driver availability | Jazzy baseline checked; candidate drivers identified | Final component selection and physical driver tests |
 | G-C — integration spike | ROS 2 Jazzy integration spike passes in CI | Local host may still require a compatible Linux/ROS environment |
 | G-D — ros2_control compatibility | Jazzy API selected and used by the current build | Reassess before changing ROS distribution |
-| G-E — VDA 5050 v3 support | Thin JSON/MQTT gateway implemented as a prototype | Live-master interoperability and full semantics |
+| G-E — VDA 5050 v3 support | Thin JSON/MQTT gateway implemented as a prototype; known gaps against 3.0.1 are listed in [R10](../research/10-vda5050-conformance.md) | Milestone 2 |
 | G-F — floor and wheel data | **Open** | Site measurements and supplier derating data |
 
 ## Phase 2 — Platform skeleton and hardware abstraction
@@ -39,7 +109,7 @@ Removing accumulated quality debt takes precedence over new capability developme
 
 **Status:** Simulation scope completed and exercised in CI. The stack includes Gazebo Harmonic, `ros_gz`, `gz_ros2_control`, simulated LiDAR, Nav2, localization/SLAM configuration, and BehaviorTree.CPP navigation actions. CI executes the scenario suite, including corridor navigation, turning, static/dynamic obstacle response, and waypoint missions.
 
-Docking and physical payload pick/drop remain explicit fail-closed stubs. The simulation does not prove their functionality.
+Docking and physical payload pick/drop remain explicit fail-closed stubs, and the Nav2 dock configuration has open defects (milestone 1). The simulation does not prove their functionality.
 
 ## Phase 4 — Facility and fleet software
 
@@ -55,7 +125,7 @@ Docking and physical payload pick/drop remain explicit fail-closed stubs. The si
 - HTTP order API with optional bearer-token authentication (named credentials with per-route scopes), TLS, rate limiting, audit logging, optional atomic JSON persistence, and a runtime-only robot progress/ETA report with a lower-bound queue wait estimate.
 - VDA 5050 v3 JSON/state builders and a thin pluggable MQTT gateway.
 
-**Remaining:** live VDA 5050 master interoperability; upstream RMF/LIF import validation; real WMS contract validation; time-windowed reservations, deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); validation of the implemented operator cancellation and VDA 5050 instant actions against a live master; persistence suitable for production use, secret rotation, audit retention and deployment hardening (credential scopes exist; see the facility layer document); multi-host throughput; richer horizon/action semantics; and physical fleet testing.
+**Remaining:** VDA 5050 conformance and interoperability (milestone 2); upstream RMF/LIF import validation; real WMS contract validation; time-windowed reservations, deferred (ADR-015; the progress/ETA report exists, but delay and ETA do not propagate into reservations); validation of the implemented operator cancellation and VDA 5050 instant actions against a live master; persistence suitable for production use, secret rotation, audit retention and deployment hardening (credential scopes exist; see the facility layer document); multi-host throughput; richer horizon/action semantics; and physical fleet testing.
 
 See [Facility and fleet layer](../architecture/FACILITY_AND_FLEET_LAYER.md).
 
@@ -82,15 +152,6 @@ Tracked work: [#21](https://github.com/valtoryn/warehouse-robotics/issues/21), [
 **Objective:** expand beyond the reference differential-drive chassis, formalize mechanical/electrical module interfaces, and implement controlled reconfiguration for non-safety modules.
 
 **Status:** Planned. No claim of omnidirectional, swerve, hot-swap, or general mechanical modularity is made today.
-
-## Current engineering priorities
-
-1. Complete and bench-validate the physical drive path before describing it as a usable hardware backend.
-2. Define and validate the independent safety-domain channel with the safety workstream; preserve degraded/deny semantics across software interfaces without treating ROS as the protective function.
-3. Integrate a real IMU and collect measured calibration data.
-4. Execute physical E3 validation with traceable ground truth, payload and floor coverage.
-5. Only after prerequisite evidence exists, execute the bounded E4 site pilot.
-6. Close external interoperability gaps (VDA 5050 master, RMF/LIF upstream tools, and WMS contract).
 
 ## Explicit non-goals and release constraints
 
