@@ -533,7 +533,7 @@ class VdaMqttGateway:
             "robot_id": robot_id,
         }
         try:
-            self.service.submit_order(body, f"vda:{robot_id}:{order_id}")
+            self.service.submit_order(body, f"vda:{robot_id}:{order_id}:{update_id}")
             self._accepted_orders[order_id] = (robot_id, update_id)
             self._last_order_id[robot_id] = order_id
             if self.auto_dispatch:
