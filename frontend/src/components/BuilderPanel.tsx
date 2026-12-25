@@ -6,6 +6,7 @@ import type { AlgorithmMode, CustomScenarioConfig } from '../types';
 
 export function BuilderPanel() {
   const showToast = useTwinStore((s) => s.showToast);
+  const facility = useTwinStore((s) => s.state?.facility);
   const [saved, setSaved] = useState<CustomScenarioConfig[]>([]);
   const [name, setName] = useState('Custom Peak Ops');
   const [robotCount, setRobotCount] = useState(8);
@@ -30,26 +31,39 @@ export function BuilderPanel() {
     refresh();
   }, [refresh]);
 
-  const buildConfig = (): CustomScenarioConfig => ({
-    name: name.trim() || 'Custom Scenario',
-    width_m: widthM,
-    depth_m: depthM,
-    algorithm,
-    sim_speed: 2.0,
-    robots: Array.from({ length: robotCount }, (_, i) => ({
-      robot_id: `amr_${String(i + 1).padStart(2, '0')}`,
-      at_node: '',
-      battery: Math.max(0.1, Math.min(1, batteryPct / 100)),
-    })),
-    shelves: addShelf ? [{ label: 'Custom Rack X', x: -10.5, y: 0.0 }] : [],
-    obstacles: addObstacle ? [{ label: 'Builder Hazard', edge_ids: ['e_bmid_bme'], node_ids: [] }] : [],
-    tasks: Array.from({ length: taskCount }, (_, i) => ({
-      pickup_node: `pick_${(i % 4) + 1}`,
-      dropoff_node: `drop_${((i + 1) % 4) + 1}`,
-      priority: i % 3,
-      sku: `SKU-10${(i % 8) + 1}`,
-    })),
-  });
+  const buildConfig = (): CustomScenarioConfig => {
+    const nodeIds = facility?.nodes.map((n) => n.id) ?? [];
+    const edgeIds = facility?.edges.map((e) => e.id) ?? [];
+    const pickCandidates = nodeIds.filter((id) => id.startsWith('pick_'));
+    const dropCandidates = nodeIds.filter((id) => id.startsWith('drop_'));
+    const picks = pickCandidates.length > 0 ? pickCandidates : nodeIds;
+    const drops = dropCandidates.length > 0 ? dropCandidates : [...nodeIds].reverse();
+    const obstacleEdge = edgeIds.includes('e_bmid_bme') ? 'e_bmid_bme' : edgeIds[0];
+
+    return {
+      name: name.trim() || 'Custom Scenario',
+      width_m: widthM,
+      depth_m: depthM,
+      algorithm,
+      sim_speed: 2.0,
+      robots: Array.from({ length: robotCount }, (_, i) => ({
+        robot_id: `amr_${String(i + 1).padStart(2, '0')}`,
+        at_node: '',
+        battery: Math.max(0.1, Math.min(1, batteryPct / 100)),
+      })),
+      shelves: addShelf ? [{ label: 'Custom Rack X', x: -10.5, y: 0.0 }] : [],
+      obstacles:
+        addObstacle && (obstacleEdge || !facility)
+          ? [{ label: 'Builder Hazard', edge_ids: [obstacleEdge ?? 'e_bmid_bme'], node_ids: [] }]
+          : [],
+      tasks: Array.from({ length: taskCount }, (_, i) => ({
+        pickup_node: picks.length > 0 ? picks[i % picks.length] : `pick_${(i % 4) + 1}`,
+        dropoff_node: drops.length > 0 ? drops[(i + 1) % drops.length] : `drop_${((i + 1) % 4) + 1}`,
+        priority: i % 3,
+        sku: `SKU-10${(i % 8) + 1}`,
+      })),
+    };
+  };
 
   const exportJson = (cfg: CustomScenarioConfig) => {
     const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });

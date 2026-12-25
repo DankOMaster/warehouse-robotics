@@ -151,7 +151,11 @@ class ScenarioMixin(_Host):
         return {"scenario": spec.to_dict(), "state": self.v2_state()}
 
     def run_custom_scenario(self, payload: dict[str, Any]) -> dict[str, Any]:
-        spec = self.builder.validate(payload)
+        spec = self.builder.validate(
+            payload,
+            valid_nodes=self.facility.nodes,
+            valid_edges=self.facility.edges,
+        )
         self.reset_simulation(robot_count=len(spec["robots"]))
         with self.service._lock:
             with self._lock:
@@ -165,7 +169,7 @@ class ScenarioMixin(_Host):
                 coord.robots.clear()
                 spawn_nodes = sorted(self.facility.nodes)
                 for idx, r in enumerate(spec["robots"]):
-                    nid = r["at_node"] if r["at_node"] in self.facility.nodes else spawn_nodes[idx % len(spawn_nodes)]
+                    nid = r["at_node"] or spawn_nodes[idx % len(spawn_nodes)]
                     coord.robots[r["robot_id"]] = RobotState(
                         robot_id=r["robot_id"],
                         at_node=nid,
@@ -178,11 +182,9 @@ class ScenarioMixin(_Host):
                     if obs.get("edge_ids") or obs.get("node_ids"):
                         self.add_obstacle(obs)
         for task in spec["tasks"]:
-            p = task["pickup_node"] if task["pickup_node"] in self.facility.nodes else next(iter(self.facility.nodes))
-            d = task["dropoff_node"] if task["dropoff_node"] in self.facility.nodes else next(iter(reversed(list(self.facility.nodes))))
             self.create_v2_task(
-                pickup_node=p,
-                dropoff_node=d,
+                pickup_node=task["pickup_node"],
+                dropoff_node=task["dropoff_node"],
                 priority=task["priority"],
                 sku=task["sku"] or None,
             )

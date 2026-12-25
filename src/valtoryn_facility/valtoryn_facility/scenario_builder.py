@@ -12,7 +12,10 @@ import math
 import threading
 import time
 import uuid
+from collections.abc import Collection
 from typing import Any
+
+from .api_common import ORDER_ID_PATTERN
 
 
 def _number(value: Any, field: str) -> float:
@@ -45,6 +48,24 @@ def _list_of(value: Any, field: str, item_type: type) -> list[Any]:
     return value
 
 
+def _optional_str(value: Any, field: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    return value
+
+
+def _robot_id(value: Any, field: str, default: str) -> str:
+    text = _optional_str(value, field)
+    rid = text or default
+    if not ORDER_ID_PATTERN.fullmatch(rid):
+        raise ValueError(
+            f"{field} must be 1-64 characters from A-Z a-z 0-9 . _ : - and start with a letter or digit"
+        )
+    return rid
+
+
 class ScenarioBuilderStore:
     """Thread-safe repository for user-authored custom warehouse scenarios."""
 
@@ -53,7 +74,12 @@ class ScenarioBuilderStore:
         self._saved: dict[str, dict[str, Any]] = {}
 
     @staticmethod
-    def validate(payload: dict[str, Any]) -> dict[str, Any]:
+    def validate(
+        payload: dict[str, Any],
+        *,
+        valid_nodes: Collection[str] | None = None,
+        valid_edges: Collection[str] | None = None,
+    ) -> dict[str, Any]:
         name = str(payload.get("name") or "").strip()
         if not name:
             raise ValueError("scenario name is required")
@@ -67,12 +93,20 @@ class ScenarioBuilderStore:
 
         raw_robots = _list_of(payload.get("robots", []), "robots", dict)
         robots: list[dict[str, Any]] = []
+        seen_robot_ids: set[str] = set()
         for idx, r in enumerate(raw_robots[:30]):
             battery = _number(r.get("battery", 0.9), f"robots[{idx}].battery")
+            rid = _robot_id(r.get("robot_id"), f"robots[{idx}].robot_id", f"amr_{idx + 1:02d}")
+            if rid in seen_robot_ids:
+                raise ValueError(f"robots[{idx}].robot_id duplicates {rid!r}")
+            seen_robot_ids.add(rid)
+            at_node = _optional_str(r.get("at_node"), f"robots[{idx}].at_node")
+            if valid_nodes is not None and at_node and at_node not in valid_nodes:
+                raise ValueError(f"robots[{idx}].at_node unknown node {at_node!r}")
             robots.append(
                 {
-                    "robot_id": str(r.get("robot_id") or f"amr_{idx + 1:02d}"),
-                    "at_node": str(r.get("at_node") or ""),
+                    "robot_id": rid,
+                    "at_node": at_node,
                     "battery": round(max(0.05, min(1.0, battery)), 2),
                 }
             )
@@ -88,24 +122,43 @@ class ScenarioBuilderStore:
             for i, s in enumerate(_list_of(payload.get("shelves", []), "shelves", dict)[:20])
         ]
 
-        obstacles = [
-            {
-                "label": str(o.get("label") or f"Obstacle {i + 1}"),
-                "edge_ids": _list_of(o.get("edge_ids", []), f"obstacles[{i}].edge_ids", str).copy(),
-                "node_ids": _list_of(o.get("node_ids", []), f"obstacles[{i}].node_ids", str).copy(),
-            }
-            for i, o in enumerate(_list_of(payload.get("obstacles", []), "obstacles", dict)[:15])
-        ]
+        obstacles: list[dict[str, Any]] = []
+        for i, o in enumerate(_list_of(payload.get("obstacles", []), "obstacles", dict)[:15]):
+            edge_ids = _list_of(o.get("edge_ids", []), f"obstacles[{i}].edge_ids", str).copy()
+            node_ids = _list_of(o.get("node_ids", []), f"obstacles[{i}].node_ids", str).copy()
+            if valid_edges is not None:
+                for eid in edge_ids:
+                    if eid not in valid_edges:
+                        raise ValueError(f"obstacles[{i}].edge_ids unknown edge {eid!r}")
+            if valid_nodes is not None:
+                for nid in node_ids:
+                    if nid not in valid_nodes:
+                        raise ValueError(f"obstacles[{i}].node_ids unknown node {nid!r}")
+            obstacles.append(
+                {
+                    "label": str(o.get("label") or f"Obstacle {i + 1}"),
+                    "edge_ids": edge_ids,
+                    "node_ids": node_ids,
+                }
+            )
 
-        tasks = [
-            {
-                "pickup_node": str(t.get("pickup_node") or "pick_1"),
-                "dropoff_node": str(t.get("dropoff_node") or "drop_1"),
-                "priority": max(0, min(3, _integer(t.get("priority", 1), f"tasks[{i}].priority"))),
-                "sku": str(t.get("sku") or ""),
-            }
-            for i, t in enumerate(_list_of(payload.get("tasks", []), "tasks", dict)[:30])
-        ]
+        tasks: list[dict[str, Any]] = []
+        for i, t in enumerate(_list_of(payload.get("tasks", []), "tasks", dict)[:30]):
+            pickup_node = _optional_str(t.get("pickup_node"), f"tasks[{i}].pickup_node") or "pick_1"
+            dropoff_node = _optional_str(t.get("dropoff_node"), f"tasks[{i}].dropoff_node") or "drop_1"
+            if valid_nodes is not None:
+                if pickup_node not in valid_nodes:
+                    raise ValueError(f"tasks[{i}].pickup_node unknown node {pickup_node!r}")
+                if dropoff_node not in valid_nodes:
+                    raise ValueError(f"tasks[{i}].dropoff_node unknown node {dropoff_node!r}")
+            tasks.append(
+                {
+                    "pickup_node": pickup_node,
+                    "dropoff_node": dropoff_node,
+                    "priority": max(0, min(3, _integer(t.get("priority", 1), f"tasks[{i}].priority"))),
+                    "sku": _optional_str(t.get("sku"), f"tasks[{i}].sku"),
+                }
+            )
 
         return {
             "name": name,
