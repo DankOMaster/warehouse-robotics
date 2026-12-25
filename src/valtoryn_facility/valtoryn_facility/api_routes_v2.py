@@ -248,9 +248,15 @@ class V2RoutesMixin(_Host):
     def get_v2_maintenance(self, match, body, query) -> dict[str, Any]:
         return self.service.twin.maintenance_snapshot()
 
+    def _maintenance_robot_id(self, body: dict[str, Any]) -> str:
+        rid = _required_text(body.get("robot_id"), "robot_id")
+        self.service._robot(rid)
+        return rid
+
     def post_v2_maintenance_fault(self, match, body, query) -> dict[str, Any]:
+        """Inject a fault for one fleet robot. Omitting robot_id is a bad request (400)."""
+        rid = self._maintenance_robot_id(body)
         try:
-            rid = str(body["robot_id"])
             kind = str(body.get("fault_kind") or "motor_overtemp")
             prof = self.service.twin.maintenance.simulate_fault(rid, kind, self.service.twin.now())
             self.service.twin.coordination.emit_maintenance_alert(self.service.twin.now(), rid, f"Simulated fault: {kind}")
@@ -259,9 +265,10 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_maintenance_schedule(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        rid = self._maintenance_robot_id(body)
         try:
             job = self.service.twin.maintenance.schedule_service(
-                str(body["robot_id"]),
+                rid,
                 str(body.get("task_type") or "preventive_inspection"),
                 str(body.get("note") or ""),
                 self.service.twin.now(),

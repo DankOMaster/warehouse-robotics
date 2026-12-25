@@ -68,6 +68,32 @@ class RobotIdInputTests(ScopeTestBase):
             with self.subTest(robot_id=bad):
                 self.assert_refused("/v2/robots/remove", {"robot_id": bad}, "robot_id")
 
+    def test_maintenance_refuses_invalid_ids_without_creating_records(self) -> None:
+        maintenance = self.service.twin.maintenance
+        profiles = set(maintenance.profiles)
+        for action in ("fault", "schedule"):
+            path = f"/v2/maintenance/{action}"
+            with self.subTest(action=action):
+                status, payload = self.call("POST", path, {"robot_id": "nope"})
+                self.assertEqual(status, 404, payload)
+                self.assertEqual(payload["error"]["code"], "ROBOT_NOT_FOUND")
+                self.assert_refused(path, {}, "robot_id")
+                for bad in (*NOT_TEXT, None, " "):
+                    with self.subTest(robot_id=bad):
+                        self.assert_refused(path, {"robot_id": bad}, "robot_id")
+        self.assertEqual(set(maintenance.profiles), profiles)
+        self.assertFalse(maintenance.history)
+        self.assertFalse(maintenance.scheduled)
+
+    def test_maintenance_accepts_a_fleet_robot(self) -> None:
+        rid = next(iter(self.service.coordinator.robots))
+        status, payload = self.call("POST", "/v2/maintenance/fault", {"robot_id": rid})
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(payload["profile"]["robot_id"], rid)
+        status, payload = self.call("POST", "/v2/maintenance/schedule", {"robot_id": rid})
+        self.assertEqual(status, 201, payload)
+        self.assertEqual(payload["job"]["robot_id"], rid)
+
     def test_a_task_with_a_malformed_robot_or_sku_is_not_queued(self) -> None:
         for field in ("robot_id", "sku"):
             for bad in NOT_TEXT:
