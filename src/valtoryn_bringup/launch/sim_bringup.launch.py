@@ -17,6 +17,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
@@ -174,31 +175,7 @@ def launch_setup(context, *args, **kwargs):
         delayed_ddc,
     ]
 
-    # Optional safety gate (issue #88). Off by default: no SafetyStatus
-    # publisher exists in simulation, so the fail-closed gate would hold the
-    # robot at zero velocity. When enabled, warehouse_sim.launch.py also turns
-    # the collision monitor off so the gate is the only publisher of the drive
-    # command topic.
-    actions.append(
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(
-                    get_package_share_directory("valtoryn_bringup"),
-                    "launch",
-                    "safety_gate.launch.py",
-                )
-            ),
-            launch_arguments={
-                "cmd_vel_in": "/cmd_vel_smoothed",
-                "cmd_vel_out": "/diff_drive_controller/cmd_vel",
-                "use_sim_time": "True",
-                # Simulation has no safety domain, so the gate is fed by a
-                # clearly labelled simulated source. Never use it on hardware.
-                "simulated_status": "True",
-            }.items(),
-            condition=IfCondition(LaunchConfiguration("safety_gate")),
-        )
-    )
+    actions += _safety_gate_actions("")
 
     # Optional second and third namespaced robots (multi-robot fleet simulation).
     extra_robots = [
@@ -210,8 +187,41 @@ def launch_setup(context, *args, **kwargs):
             actions += _build_extra_robot_actions(
                 context, prefix, ns, model_name, default_urdf
             )
+            actions += _safety_gate_actions(ns)
 
     return actions
+
+
+def _safety_gate_actions(ns: str) -> list:
+    """Safety gate for the robot in namespace ``ns`` (issue #88), started only with ``safety_gate:=True``.
+
+    Off by default: simulation has no safety domain, and without a SafetyStatus
+    source the gate holds the robot at zero velocity. The group is scoped so that
+    ``namespace`` does not reach the Nav2 launch files included afterwards.
+    """
+    return [
+        GroupAction(
+            actions=[
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(
+                            get_package_share_directory("valtoryn_bringup"),
+                            "launch",
+                            "safety_gate.launch.py",
+                        )
+                    ),
+                    launch_arguments={
+                        "namespace": ns,
+                        "use_sim_time": "True",
+                        # Simulation has no safety domain, so the gate is fed by a
+                        # clearly labelled simulated source. Never use it on hardware.
+                        "simulated_status": "True",
+                    }.items(),
+                )
+            ],
+            condition=IfCondition(LaunchConfiguration("safety_gate")),
+        )
+    ]
 
 
 def _build_extra_robot_actions(

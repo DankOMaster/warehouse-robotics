@@ -83,6 +83,8 @@ In our configuration the monitor is a data-freshness check. It does not react to
 4. [REC] Set `type: "simple_charging_dock"` and move the dock to a charger node. Add one docking goal to the simulation.
 5. [REC] Choose one TF design. A namespaced `/tf` per robot follows Nav2 and removes the relays; record it as an ADR.
 
+**Update, 25 December 2026:** recommendations 1 and 2 are implemented, and the configuration part of 4. The findings above describe the code before that change.
+
 ## 4. Limitations of this research
 
 The Nav2 documentation site could not be read page by page, so findings cite source code on the `jazzy` branch, which can

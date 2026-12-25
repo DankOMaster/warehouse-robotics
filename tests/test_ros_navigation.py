@@ -272,8 +272,10 @@ class RosWarehouseNavigationTests(unittest.TestCase):
     def _stop_robot(self):
         """Brake and bring the robot to a complete physical standstill."""
         if not hasattr(self, "_stop_cmd_pub"):
+            # With the safety gate on, only the gate may publish the drive command.
+            gated = "safety_gate_consumer" in self.node.get_node_names()
             self._stop_cmd_pub = self.node.create_publisher(
-                TwistStamped, "/diff_drive_controller/cmd_vel", 10
+                TwistStamped, "/cmd_vel_monitored" if gated else "/diff_drive_controller/cmd_vel", 10
             )
         stop_cmd = TwistStamped()
         stop_cmd.header.stamp = self.node.get_clock().now().to_msg()
