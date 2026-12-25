@@ -6,7 +6,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from .api_common import ROBOT_NOT_FOUND, ApiError, _float_value, _int_value, _optional_text
+from .api_common import (
+    ROBOT_NOT_FOUND,
+    ApiError,
+    _float_value,
+    _int_value,
+    _optional_text,
+    _required_text,
+)
 
 
 if TYPE_CHECKING:
@@ -134,10 +141,11 @@ class V2RoutesMixin(_Host):
         }
 
     def post_v2_inventory_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        sku = _required_text(body.get("sku"), "sku")
         try:
             item = self.service.twin.inventory.add_item(
-                sku=str(body["sku"]),
-                name=str(body.get("name", body["sku"])),
+                sku=sku,
+                name=str(body.get("name", sku)),
                 category=str(body.get("category", "General")),
                 location_node=str(body.get("location_node", "pick_1")),
                 shelf_code=str(body.get("shelf_code", "Shelf A1")),
@@ -153,13 +161,12 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_inventory_replenish(self, match, body, query) -> dict[str, Any]:
-        sku = body.get("sku")
-        if sku is None or not str(sku).strip():
-            raise ApiError(400, "INVALID_REQUEST", "'sku' is required")
+        sku = _required_text(body.get("sku"), "sku")
+        quantity = _int_value(body.get("quantity", 20), "quantity")
         try:
             return self.service.twin.inventory.replenish(
-                sku=str(sku),
-                quantity=_int_value(body.get("quantity", 20), "quantity"),
+                sku=sku,
+                quantity=quantity,
                 timestamp=self.service.twin.now(),
                 note=str(body.get("note") or "Operator replenishment"),
             )
