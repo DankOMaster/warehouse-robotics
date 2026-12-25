@@ -10,8 +10,11 @@ Run: python -m unittest tests.test_motion_gate -v
 """
 from __future__ import annotations
 
+import ast
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -20,7 +23,9 @@ from valtoryn_safety.motion_gate import (  # noqa: E402
     REASON_ALLOW_DEGRADED,
     REASON_DENY,
     REASON_INVALID,
+    REASON_NO_REQUEST,
     REASON_NO_VERDICT,
+    REASON_REQUEST_STALE,
     REASON_STALE,
     MotionGateCore,
 )
@@ -29,6 +34,7 @@ from valtoryn_safety.safety_gate import (  # noqa: E402
     verdict_code,
     verdict_from_code,
 )
+from valtoryn_tooling.run_multi_robot_check import publisher_nodes  # noqa: E402
 from valtoryn_safety.sim_safety_status_node import (  # noqa: E402
     SIMULATED_STATE_ID,
     status_values,
@@ -144,6 +150,38 @@ class MotionGateCoreTests(unittest.TestCase):
                     MotionGateCore(**kwargs)
 
 
+class RequestFreshnessTests(unittest.TestCase):
+    """The gate repeats its output, so it must not repeat a request nobody makes any more."""
+
+    def test_a_fresh_request_passes(self):
+        core = core_with(Verdict.ALLOW)
+        core.on_request(0.4, -0.2, receipt=100.0)
+        command = core.output(now=100.1)
+        self.assertEqual((command.linear_x, command.angular_z), (0.4, -0.2))
+
+    def test_no_request_publishes_zero(self):
+        command = core_with(Verdict.ALLOW).output(now=100.0)
+        self.assertEqual((command.linear_x, command.allowed), (0.0, False))
+        self.assertEqual(command.reason, REASON_NO_REQUEST)
+
+    def test_an_old_request_publishes_zero_while_the_verdict_is_still_allow(self):
+        core = core_with(Verdict.ALLOW)
+        core.on_request(0.4, 0.2, receipt=100.0)
+        core.on_gate(Verdict.ALLOW, receipt=100.6)
+        command = core.output(now=100.6)
+        self.assertEqual((command.linear_x, command.angular_z), (0.0, 0.0))
+        self.assertFalse(command.allowed)
+        self.assertEqual(command.reason, REASON_REQUEST_STALE)
+
+    def test_the_verdict_is_reported_before_the_request(self):
+        self.assertEqual(core_with(Verdict.DENY).output(now=100.0).reason, REASON_DENY)
+
+    def test_a_bad_request_timeout_is_refused(self):
+        for value in (0.0, -1.0, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                MotionGateCore(request_timeout=value)
+
+
 class VerdictCodeTests(unittest.TestCase):
     def test_codes_round_trip(self):
         for verdict in (Verdict.ALLOW, Verdict.ALLOW_DEGRADED, Verdict.DENY):
@@ -184,6 +222,82 @@ class SimulatedStatusTests(unittest.TestCase):
         text = source.read_text(encoding="utf-8")
         self.assertIn("SIMULATED SafetyStatus source", text)
         self.assertIn("safety domain and say nothing about real safety", text)
+
+
+class SimulatedStopTests(unittest.TestCase):
+    def test_the_simulated_source_can_report_an_emergency_stop(self):
+        values = status_values(emergency_stop_active=True)
+        self.assertTrue(values["emergency_stop_active"])
+        self.assertIn("SIMULATED", values["safety_state_id"])
+        self.assertNotIn("HEALTHY", values["safety_state_id"])
+
+
+class DriveCommandRoutingTests(unittest.TestCase):
+    """With the gate on, velocity goes smoother -> collision monitor -> gate -> controller."""
+
+    BRINGUP = ROOT / "src" / "valtoryn_bringup"
+
+    def constant(self, launch_file: str, name: str) -> str:
+        tree = ast.parse((self.BRINGUP / "launch" / launch_file).read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+                return ast.literal_eval(node.value)
+        self.fail(f"{launch_file} does not define {name}")
+
+    def test_no_launch_file_relies_on_an_argument_nav2_does_not_have(self):
+        for path in sorted((self.BRINGUP / "launch").glob("*.launch.py")):
+            with self.subTest(path.name):
+                self.assertNotIn("use_collision_monitor", path.read_text(encoding="utf-8"))
+
+    def test_the_monitor_output_is_the_gate_input(self):
+        monitored = self.constant("nav2.launch.py", "GATE_INPUT_TOPIC")
+        self.assertEqual(monitored, self.constant("safety_gate.launch.py", "GATE_INPUT_TOPIC"))
+        # Relative, so that each robot's namespace applies to both ends.
+        self.assertFalse(monitored.startswith("/"))
+
+    def test_without_the_gate_every_monitor_feeds_its_own_controller(self):
+        for name, prefix in (("nav2_params", ""), ("nav2_params_amr02", "/amr02"), ("nav2_params_amr03", "/amr03")):
+            with self.subTest(name):
+                params = yaml.safe_load((self.BRINGUP / "config" / f"{name}.yaml").read_text(encoding="utf-8"))
+                monitor = params["collision_monitor"]["ros__parameters"]
+                self.assertEqual(monitor["cmd_vel_out_topic"], f"{prefix}/diff_drive_controller/cmd_vel")
+
+    def test_every_robot_gets_its_own_gate(self):
+        text = (self.BRINGUP / "launch" / "sim_bringup.launch.py").read_text(encoding="utf-8")
+        self.assertIn('_safety_gate_actions("")', text)
+        self.assertIn("_safety_gate_actions(ns)", text)
+
+    def test_gate_topics_follow_the_robot_namespace(self):
+        for name in ("safety_monitor_node", "safety_gate_consumer_node", "sim_safety_status_node"):
+            source = (ROOT / "src/valtoryn_safety/valtoryn_safety" / f"{name}.py").read_text(encoding="utf-8")
+            strings = [n.value for n in ast.walk(ast.parse(source))
+                       if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+            with self.subTest(name):
+                self.assertEqual([v for v in strings if v.startswith("/")], [])
+
+
+class PublisherListTests(unittest.TestCase):
+    """The two-robot check reads publishers from ``ros2 topic info -v``."""
+
+    ENDPOINT = ("Node name: {name}\nNode namespace: /\nTopic type: geometry_msgs/msg/TwistStamped\n"
+                "Topic type hash: RIHS01_00\nEndpoint type: {kind}\nGID: 01.0f\nQoS profile:\n"
+                "  Reliability: RELIABLE\n")
+
+    def info(self, *endpoints: tuple[str, str]) -> str:
+        return "Type: geometry_msgs/msg/TwistStamped\n\n" + "\n".join(
+            self.ENDPOINT.format(name=name, kind=kind) for name, kind in endpoints)
+
+    def test_only_publishers_are_listed(self):
+        text = self.info(("collision_monitor", "PUBLISHER"), ("safety_gate_consumer", "PUBLISHER"),
+                         ("diff_drive_controller", "SUBSCRIPTION"))
+        self.assertEqual(publisher_nodes(text), ["collision_monitor", "safety_gate_consumer"])
+
+    def test_a_subscriber_listed_first_is_not_taken_for_the_publisher(self):
+        text = self.info(("diff_drive_controller", "SUBSCRIPTION"), ("collision_monitor", "PUBLISHER"))
+        self.assertEqual(publisher_nodes(text), ["collision_monitor"])
+
+    def test_a_missing_topic_has_no_publishers(self):
+        self.assertEqual(publisher_nodes("Unknown topic '/x'"), [])
 
 
 class WiringTests(unittest.TestCase):
@@ -233,7 +347,7 @@ class WiringTests(unittest.TestCase):
 
     def test_monitor_publishes_the_three_way_verdict(self):
         node = self.read("src/valtoryn_safety/valtoryn_safety/safety_monitor_node.py")
-        self.assertIn("/safety_gate_status", node)
+        self.assertIn('"safety_gate_status"', node)
         self.assertIn("verdict_code", node)
 
     def test_simulation_uses_the_labelled_simulated_status_source(self):

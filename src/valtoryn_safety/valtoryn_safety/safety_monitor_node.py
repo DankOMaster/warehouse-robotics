@@ -4,10 +4,10 @@
 Subscribes to ``SafetyStatus`` messages (published by the safety-domain
 interface, HA-6) and publishes the motion verdict two ways:
 
-- ``SafetyGateStatus`` on ``/safety_gate_status``: the three-way verdict
+- ``SafetyGateStatus`` on ``safety_gate_status``: the three-way verdict
   (ALLOW, ALLOW_DEGRADED, DENY), its name and reasons, and
   ``motion_allowed`` (issue #88).
-- ``std_msgs/Bool`` on ``/safety_gate``: kept for existing consumers. It can
+- ``std_msgs/Bool`` on ``safety_gate``: kept for existing consumers. It can
   only say allowed or not allowed, so it cannot express ALLOW_DEGRADED.
 
 This node is deliberately dumb: all policy lives in ``safety_gate.evaluate``.
@@ -108,11 +108,11 @@ def main() -> int:
                 depth=1,
             )
             self.create_subscription(
-                SafetyStatus, "/safety_status", self._on_status, qos
+                SafetyStatus, "safety_status", self._on_status, qos
             )
-            self._pub = self.create_publisher(Bool, "/safety_gate", 10)
+            self._pub = self.create_publisher(Bool, "safety_gate", 10)
             self._status_pub = self.create_publisher(
-                SafetyGateStatus, "/safety_gate_status", 10
+                SafetyGateStatus, "safety_gate_status", 10
             )
             self.create_timer(0.05, self._tick)
 

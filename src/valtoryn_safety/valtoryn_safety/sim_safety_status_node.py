@@ -6,6 +6,9 @@ degraded) ``SafetyStatus`` sample so that the safety gate has something to
 consume in Gazebo/Nav2 runs. The node name, the log line at start-up and the
 ``safety_state_id`` all say that the data is simulated.
 
+The ``emergency_stop_active`` parameter can be changed while the node runs, so a
+test can check that the robot stops.
+
 Use it only in simulation. On hardware the status must come from the
 independent safety domain (HA-6); this node says nothing about real safety.
 """
@@ -15,16 +18,19 @@ import math
 
 DEFAULT_PUBLISH_RATE_HZ = 20.0
 SIMULATED_STATE_ID = "SIMULATED_HEALTHY"
+SIMULATED_STOP_ID = "SIMULATED_EMERGENCY_STOP"
 
 
-def status_values(degraded_mode: bool = False) -> dict[str, object]:
-    """Field values for one simulated healthy sample."""
+def status_values(
+    degraded_mode: bool = False, emergency_stop_active: bool = False
+) -> dict[str, object]:
+    """Field values for one simulated sample; healthy unless asked otherwise."""
     return {
         "safety_domain_alive": True,
-        "emergency_stop_active": False,
+        "emergency_stop_active": emergency_stop_active,
         "protective_field_clear": True,
         "degraded_mode": degraded_mode,
-        "safety_state_id": SIMULATED_STATE_ID,
+        "safety_state_id": SIMULATED_STOP_ID if emergency_stop_active else SIMULATED_STATE_ID,
         "battery_soc": 100.0,
     }
 
@@ -46,11 +52,12 @@ def main() -> int:
             super().__init__("simulated_safety_status")
             self.declare_parameter("publish_rate", DEFAULT_PUBLISH_RATE_HZ)
             self.declare_parameter("degraded_mode", False)
+            self.declare_parameter("emergency_stop_active", False)
             rate = float(self.get_parameter("publish_rate").value)
             if not math.isfinite(rate) or rate <= 0.0:
                 raise ValueError("publish_rate must be a positive finite number")
             self._degraded = bool(self.get_parameter("degraded_mode").value)
-            self._pub = self.create_publisher(SafetyStatus, "/safety_status", 10)
+            self._pub = self.create_publisher(SafetyStatus, "safety_status", 10)
             self.create_timer(1.0 / rate, self._tick)
             self.get_logger().warn(
                 "SIMULATED SafetyStatus source: these samples are not from a "
@@ -61,7 +68,8 @@ def main() -> int:
         def _tick(self) -> None:
             msg = SafetyStatus()
             msg.stamp = self.get_clock().now().to_msg()
-            for name, value in status_values(self._degraded).items():
+            stopped = bool(self.get_parameter("emergency_stop_active").value)
+            for name, value in status_values(self._degraded, stopped).items():
                 setattr(msg, name, value)
             self._pub.publish(msg)
 

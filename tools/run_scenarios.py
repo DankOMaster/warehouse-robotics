@@ -342,10 +342,10 @@ def run_scenarios(
                 metrics_file.unlink()
 
             run_start = time.time()
-            test_cmd = (
-                f"source {setup_file} && "
-                f"python3 -m unittest tests/test_ros_navigation.py -v"
-            )
+            test_files = "tests/test_ros_navigation.py"
+            if safety_gate:
+                test_files += " tests/test_ros_safety_gate.py"
+            test_cmd = f"source {setup_file} && python3 -m unittest {test_files} -v"
             test_proc = subprocess.run(
                 ["bash", "-c", test_cmd],
                 capture_output=True, text=True, timeout=timeout_sec,

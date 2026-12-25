@@ -23,6 +23,7 @@
   <depend>ros_gz_bridge</depend>
   <depend>gz_ros2_control</depend>
   <depend>nav2_bringup</depend>
+  <depend>nav2_common</depend>
   <depend>slam_toolbox</depend>
   <depend>valtoryn_interfaces</depend>
 
