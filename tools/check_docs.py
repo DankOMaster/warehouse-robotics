@@ -81,7 +81,7 @@ def md_files() -> list[Path]:
 
 def slugify(heading: str) -> str:
     """Approximate GitHub's heading-anchor algorithm."""
-    s = re.sub(r"[`*_]", "", heading.strip().lower())
+    s = re.sub(r"[`*]", "", heading.strip().lower())
     s = re.sub(r"[^\w\- ]", "", s, flags=re.UNICODE)
     return s.replace(" ", "-")
 

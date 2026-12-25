@@ -34,6 +34,41 @@ def write(root: Path, rel: str, text: str) -> Path:
     return path
 
 
+class SlugifyTests(unittest.TestCase):
+    """GitHub keeps underscores in heading anchors (issue #238)."""
+
+    def test_underscores_are_kept(self):
+        self.assertEqual(check_docs.slugify("Foo_bar"), "foo_bar")
+        self.assertEqual(check_docs.slugify("snake_case_name"), "snake_case_name")
+
+    def test_backticked_identifier_keeps_underscore(self):
+        self.assertEqual(
+            check_docs.slugify("`valtoryn_facility` package"),
+            "valtoryn_facility-package",
+        )
+
+    def test_checker_accepts_underscore_anchor_and_reports_stripped_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = write(
+                root,
+                "docs/setup.md",
+                "## ros2_control setup\n\n[ok](#ros2_control-setup)\n",
+            )
+            with mock.patch.object(check_docs, "ROOT", root):
+                self.assertEqual(check_docs.check_links([doc]), [])
+
+                write(
+                    root,
+                    "docs/setup.md",
+                    "## ros2_control setup\n\n[bad](#ros2control-setup)\n",
+                )
+                self.assertEqual(
+                    check_docs.check_links([doc]),
+                    ["docs/setup.md: missing anchor -> #ros2control-setup"],
+                )
+
+
 @unittest.skipUnless(HAS_GIT, "git is not available")
 class GitFileListTests(unittest.TestCase):
     """The file list comes from git, so ignored paths are never scanned."""
