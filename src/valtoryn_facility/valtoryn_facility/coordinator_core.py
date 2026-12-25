@@ -101,6 +101,7 @@ class FleetCoordinatorBase:
 
     def _touch_time(self, t: float | None) -> float:
         now = self.last_t if t is None else float(t)
+        self.last_t = max(self.last_t, now)
         if now > self._analytics_now:
             self._analytics_now = now
         if self._analytics_t0 is None:
@@ -206,7 +207,6 @@ class FleetCoordinatorBase:
 
     def _log(self, t: float, message: str) -> None:
         self._touch_time(t)
-        self.last_t = max(self.last_t, float(t))
         self.events.append(f"t={t:.2f} {message}")
         self.events_logged += 1
         excess = len(self.events) - self.MAX_EVENTS
