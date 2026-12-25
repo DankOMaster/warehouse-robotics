@@ -29,10 +29,10 @@ interface) works. ``paho-mqtt`` is an optional dependency — tests inject a
 fake client, so no broker is needed for unit coverage.
 
 Honest boundaries: order documents are validated against the vendored v3
-schema and then mapped onto the internal order contract (first/last horizon
-node become pickup/dropoff). Full horizon-level order semantics (per-edge
-released flags, action states) are published but not yet executed
-node-by-node — the bridge/coordinator still drives routes.
+schema and then mapped onto the internal order contract (first/last node
+become pickup/dropoff). An order that is not fully released, or an update of
+an accepted order, is refused (``vda_orders.py``): the gateway cannot stop at
+the end of the base. The coordinator still chooses the route.
 """
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ from typing import Any, Callable, Protocol
 from .api import OrderService
 from .exporters import vehicle_state
 from .facility_model import FacilityMap, repo_root
+from .vda_orders import order_problem, structure_problem
 
 log = logging.getLogger("valtoryn_facility.vda_mqtt")
 
@@ -197,7 +198,7 @@ class VdaMqttGateway:
         self._instant_action_states: dict[str, list[dict[str, Any]]] = {
             rid: [] for rid in self.robots
         }
-        self._order_update_ids: dict[str, int] = {}
+        self._accepted_orders: dict[str, tuple[str, int]] = {}  # orderId -> robot, orderUpdateId
         self._last_order_id: dict[str, str] = {}
         self._order_schema = order_schema if order_schema is not None else load_order_schema()
         if self._order_schema is None:
@@ -498,15 +499,7 @@ class VdaMqttGateway:
                     where = "/".join(str(p) for p in error.absolute_path) or "<root>"
                     return f"schema violation at {where}: {error.message}"
                 return None
-        # Structural fallback when the schema or jsonschema is unavailable.
-        if not isinstance(document.get("orderId"), str) or not document["orderId"]:
-            return "'orderId' must be a non-empty string"
-        nodes = document.get("nodes")
-        if not isinstance(nodes, list) or not all(
-            isinstance(n, dict) and isinstance(n.get("nodeId"), str) for n in nodes
-        ):
-            return "'nodes' must be a list of objects with a string 'nodeId'"
-        return None
+        return structure_problem(document)
 
     def set_order_handler(self, robot_id: str, handler: OrderHandler) -> None:
         """Override how an inbound VDA order is turned into work."""
@@ -514,21 +507,22 @@ class VdaMqttGateway:
 
     def _default_order_handler(self, robot_id: str, document: dict[str, Any]) -> None:
         order_id = str(document.get("orderId", ""))
-        nodes = document.get("nodes") or []
-        node_ids = [str(n.get("nodeId", "")) for n in nodes]
-        unknown = [n for n in node_ids if n not in self.facility.nodes]
-        if unknown:
-            # Never silently drop nodes: that would map pickup/dropoff onto
-            # the wrong places.
-            self._on_error(
-                f"order {order_id!r} on {robot_id}: node(s) {unknown} not in the facility map"
-            )
+        update_id = int(document.get("orderUpdateId", 0))
+        known = self._accepted_orders.get(order_id)
+        if known == (robot_id, update_id):
+            log.info("order %s received again; already accepted", order_id)
             return
-        if not order_id or len(node_ids) < 2:
-            self._on_error(
-                f"order {order_id!r} on {robot_id}: need orderId and >=2 horizon nodes"
+        if known is not None:
+            problem: str | None = (
+                "different request for an accepted order; order updates are not supported" if known[0] == robot_id
+                else f"this orderId is already used by {known[0]}"
             )
+        else:
+            problem = order_problem(document, self.facility)
+        if problem is not None:
+            self._on_error(f"order {order_id!r} on {robot_id}: {problem}")
             return
+        node_ids = [str(n["nodeId"]) for n in document["nodes"]]
         body = {
             "order_id": order_id,
             "task_type": "vda5050_order",
@@ -539,8 +533,8 @@ class VdaMqttGateway:
             "robot_id": robot_id,
         }
         try:
-            self.service.submit_order(body, f"vda:{order_id}")
-            self._order_update_ids[order_id] = int(document.get("orderUpdateId", 0))
+            self.service.submit_order(body, f"vda:{robot_id}:{order_id}:{update_id}")
+            self._accepted_orders[order_id] = (robot_id, update_id)
             self._last_order_id[robot_id] = order_id
             if self.auto_dispatch:
                 self.service.dispatch({})
@@ -607,7 +601,7 @@ class VdaMqttGateway:
                 if active is not None
                 else self._last_order_id.get(robot_id, "")
             )
-            order_update_id = self._order_update_ids.get(order_id, 0) if order_id else 0
+            order_update_id = self._accepted_orders.get(order_id, ("", 0))[1]
             route_nodes = coord.routes.get(robot_id, ())
             route_edges = coord.route_edges.get(robot_id, ())
             route_idx = coord.route_index.get(robot_id, 0)

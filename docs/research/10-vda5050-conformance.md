@@ -36,6 +36,8 @@ was involved. Broader VDA 5050 background is in R07.
 | G7 | Second order while one is active | Refuse with `OTHER_ORDER_ACTIVE` | Queued silently |
 | G8 | Any refused order or unknown cancel | Report in `state.errors` with a predefined type, for example `NO_ORDER_TO_CANCEL` | `errors` stays empty; the reason goes only to a local callback |
 
+**Update, 25 December 2026:** G3 is closed by refusal. The gateway no longer accepts an order that is not fully released.
+
 G1 to G4 stop a third-party fleet controller from working with the gateway. G3 matters most: a fleet controller uses the
 release boundary to keep robots apart, and the gateway ignores it.
 

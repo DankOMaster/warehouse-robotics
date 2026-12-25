@@ -18,7 +18,7 @@ SKIP_PARTS = {"build", "__pycache__", "digital_twin", "node_modules", ".venv"}
 KNOWN_OVERSIZED = {
     "tools/fleet_ros_bridge.py": 861,
     "src/valtoryn_facility/valtoryn_facility/facility_model.py": 726,
-    "src/valtoryn_facility/valtoryn_facility/vda_mqtt.py": 723,
+    "src/valtoryn_facility/valtoryn_facility/vda_mqtt.py": 717,
     "tools/run_3robot_gazebo_check.py": 646,
     "tools/run_drive_bench_check.py": 627,
 }
