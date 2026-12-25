@@ -7,14 +7,16 @@ AMRs, per-robot gz_ros2_control/controller_manager/Nav2 namespaces), then checks
   1. ``/navigate_to_pose`` and ``/amr02/navigate_to_pose`` action servers active
   2. ``/scan`` and ``/amr02/scan`` both publishing
   3. ``amr02_odom -> amr02_base_link`` TF chain exists (disjoint from robot 1)
-  4. One navigation goal per robot reaches its target (action SUCCEEDED)
+  4. Each robot's drive command topic has exactly one publisher: its collision
+     monitor, or with ``--safety-gate`` its safety gate
+  5. One navigation goal per robot reaches its target (action SUCCEEDED)
 
 This is a *simulation* check of the fleet bring-up path — not physical
 validation. Requires the same Linux/ROS 2 Jazzy + Gazebo Harmonic host as
 ``run_scenarios.py``.
 
 Usage:
-  python3 tools/run_multi_robot_check.py [--timeout SEC]
+  python3 tools/run_multi_robot_check.py [--timeout SEC] [--safety-gate]
 """
 from __future__ import annotations
 
@@ -303,9 +305,34 @@ def run_fleet_orders(setup: Path) -> bool:
         _stop_process_group(bridge, timeout=10.0)
 
 
+def publisher_nodes(topic_info: str) -> list[str]:
+    """Node names of the publishers in the output of ``ros2 topic info -v``."""
+    return re.findall(r"Node name: (\S+)(?:\n(?!Node name:).*)*?\nEndpoint type: PUBLISHER", topic_info)
+
+
+def check_drive_publishers(setup: Path, safety_gate: bool) -> bool:
+    """True when exactly the expected node commands the wheels of each robot."""
+    expected = ["safety_gate_consumer" if safety_gate else "collision_monitor"]
+    ok = True
+    for ns in ("", "/amr02"):
+        topic = f"{ns}/diff_drive_controller/cmd_vel"
+        info = bash_retry(
+            f"ros2 topic info -v {topic}", setup, 30,
+            ok=lambda r: publisher_nodes(r.stdout) == expected,
+        )
+        found = publisher_nodes(info.stdout)
+        ok = ok and found == expected
+        print(f"  [{'PASS' if found == expected else 'FAIL'}] {topic} published by {found}, expected {expected}")
+    return ok
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument(
+        "--safety-gate", action="store_true",
+        help="run one fail-closed safety gate per robot, fed by a simulated status source",
+    )
     args = parser.parse_args()
 
     prereqs = {
@@ -338,6 +365,7 @@ def main() -> int:
         f"headless:=True fleet:=True "
         f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'} "
         f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}"
+        + (" safety_gate:=True" if args.safety_gate else "")
     )
     print("Launching fleet simulation (this takes a few minutes)...")
     popen_kwargs: dict[str, Any] = {"start_new_session": True} if hasattr(os, "setsid") else {}
@@ -389,6 +417,7 @@ def main() -> int:
         }
         for name, passed in checks.items():
             print(f"  [{'PASS' if passed else 'FAIL'}] {name}")
+        one_publisher = check_drive_publishers(setup, args.safety_gate)
 
         # One concurrent navigation goal per robot
         g1, d1 = send_goal(setup, "/navigate_to_pose", -5.0, 0.0)
@@ -400,7 +429,7 @@ def main() -> int:
         # routes through each robot's Nav2 stack and reports order state.
         fleet_ok = run_fleet_orders(setup)
 
-        all_ok = all(checks.values()) and g1 and g2 and fleet_ok
+        all_ok = all(checks.values()) and one_publisher and g1 and g2 and fleet_ok
         print(f"Fleet sim log: {log}")
         return EXIT_SUCCESS if all_ok else EXIT_CHECK_FAILED
     finally:

@@ -7,7 +7,8 @@ and a velocity request, and checks the velocity the gate publishes:
 1. healthy status        -> ALLOW, the request passes through;
 2. emergency stop        -> DENY, zero velocity;
 3. degraded mode         -> ALLOW_DEGRADED, scaled velocity;
-4. no status             -> verdict goes stale, zero velocity.
+4. no request            -> the last request expires, zero velocity;
+5. no status             -> verdict goes stale, zero velocity.
 
 The status source is synthetic: this checks the wiring and the fail-closed
 policy, not a safety domain and not physical behaviour.
@@ -112,30 +113,37 @@ def main() -> int:
             setattr(msg, key, value)
         return msg
 
+    def request_motion() -> None:
+        twist = TwistStamped()
+        twist.header.stamp = node.get_clock().now().to_msg()
+        twist.twist.linear.x = REQUEST_LINEAR
+        cmd_pub.publish(twist)
+
     def drive(seconds: float, status: SafetyStatus | None) -> None:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             if status is not None:
                 status.stamp = node.get_clock().now().to_msg()
                 status_pub.publish(status)
-            twist = TwistStamped()
-            twist.header.stamp = node.get_clock().now().to_msg()
-            twist.twist.linear.x = REQUEST_LINEAR
-            cmd_pub.publish(twist)
+            request_motion()
             rclpy.spin_once(node, timeout_sec=0.02)
             time.sleep(0.03)
 
-    def settle(seconds: float = 0.6, status: SafetyStatus | None = None) -> None:
+    def settle(
+        seconds: float = 0.6, status: SafetyStatus | None = None, request: bool = True
+    ) -> None:
         """Keep reading the output after a phase so late samples arrive.
 
-        ``status`` must be published again here, or the verdict goes stale
-        during the wait and the gate correctly stops.
+        ``status`` and the request must be published again here, or they go
+        stale during the wait and the gate correctly stops.
         """
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             if status is not None:
                 status.stamp = node.get_clock().now().to_msg()
                 status_pub.publish(status)
+            if request:
+                request_motion()
             rclpy.spin_once(node, timeout_sec=0.02)
 
     failures: list[str] = []
@@ -183,6 +191,13 @@ def main() -> int:
             settle(status=degraded)
             expect_verdict("degraded", "allow_degraded", True)
             expect_linear("degraded", REQUEST_LINEAR * DEGRADED_SCALE, since)
+
+            # Nobody asks for motion any more: the last request must expire.
+            drive(0.5, healthy)
+            since = time.monotonic()
+            settle(1.0, status=healthy, request=False)
+            expect_verdict("no request", "allow", True)
+            expect_linear("no request", 0.0, since)
 
             # No status at all: the verdict must go stale and the gate must stop.
             since = time.monotonic()

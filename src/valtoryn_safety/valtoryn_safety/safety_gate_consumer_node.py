@@ -4,19 +4,21 @@
 The safety monitor only publishes a verdict. This node is the consumer that
 acts on it:
 
-- subscribes to ``SafetyGateStatus`` on ``/safety_gate_status``;
-- subscribes to the requested velocity on ``/cmd_vel_in`` (``TwistStamped``);
-- publishes the velocity that may be sent to the drive on ``/cmd_vel_out``
+- subscribes to ``SafetyGateStatus`` on ``safety_gate_status``;
+- subscribes to the requested velocity on ``cmd_vel_in`` (``TwistStamped``);
+- publishes the velocity that may be sent to the drive on ``cmd_vel_out``
   at ``publish_rate``.
 
+Topic names are relative, so one gate per robot can run in the robot's namespace.
+
 The rule lives in :class:`valtoryn_safety.motion_gate.MotionGateCore`: no
-verdict, a stale verdict, or DENY publishes zero. ALLOW passes the request
-through. ALLOW_DEGRADED scales it by ``degraded_speed_scale``.
+verdict, a stale verdict, or DENY publishes zero, and so does a request older
+than ``request_timeout``. ALLOW passes the request through. ALLOW_DEGRADED scales it by ``degraded_speed_scale``.
 
 This node is not a safety-rated stop path. It only stops asking for motion;
 the protective function stays in the independent safety domain. It must be
 the only publisher of the drive command topic, so route Nav2 to
-``/cmd_vel_in`` and let this node publish the controller topic.
+``cmd_vel_in`` and let this node publish the controller topic.
 
 The node needs ROS 2 (rclpy, geometry_msgs, valtoryn_interfaces). The policy
 core is unit-tested without ROS in
@@ -30,6 +32,7 @@ import time
 from .motion_gate import (
     DEFAULT_DEGRADED_SPEED_SCALE,
     DEFAULT_GATE_TIMEOUT_S,
+    DEFAULT_REQUEST_TIMEOUT_S,
     MotionGateCore,
 )
 from .safety_gate import Verdict, verdict_from_code
@@ -55,23 +58,24 @@ def main() -> int:
         def __init__(self) -> None:
             super().__init__("safety_gate_consumer")
             self.declare_parameter("gate_timeout", DEFAULT_GATE_TIMEOUT_S)
+            self.declare_parameter("request_timeout", DEFAULT_REQUEST_TIMEOUT_S)
             self.declare_parameter("degraded_speed_scale", DEFAULT_DEGRADED_SPEED_SCALE)
             self.declare_parameter("publish_rate", DEFAULT_PUBLISH_RATE_HZ)
-            self.declare_parameter("gate_topic", "/safety_gate_status")
-            self.declare_parameter("input_topic", "/cmd_vel_in")
-            self.declare_parameter("output_topic", "/cmd_vel_out")
+            self.declare_parameter("gate_topic", "safety_gate_status")
+            self.declare_parameter("input_topic", "cmd_vel_in")
+            self.declare_parameter("output_topic", "cmd_vel_out")
 
             self._core = MotionGateCore(
                 gate_timeout=float(self.get_parameter("gate_timeout").value),
                 degraded_speed_scale=float(
                     self.get_parameter("degraded_speed_scale").value
                 ),
+                request_timeout=float(self.get_parameter("request_timeout").value),
             )
             publish_rate = float(self.get_parameter("publish_rate").value)
             if not math.isfinite(publish_rate) or publish_rate <= 0.0:
                 raise ValueError("publish_rate must be a positive finite number")
 
-            self._request = (0.0, 0.0)
             self._last_reason: str | None = None
 
             # A verdict is liveness information, so it must be fresh on
@@ -108,12 +112,12 @@ def main() -> int:
             self._core.on_gate(verdict, time.monotonic())
 
         def _on_request(self, msg: TwistStamped) -> None:
-            self._request = (float(msg.twist.linear.x), float(msg.twist.angular.z))
+            self._core.on_request(
+                float(msg.twist.linear.x), float(msg.twist.angular.z), time.monotonic()
+            )
 
         def _tick(self) -> None:
-            command = self._core.command(
-                self._request[0], self._request[1], time.monotonic()
-            )
+            command = self._core.output(time.monotonic())
             out = TwistStamped()
             out.header.stamp = self.get_clock().now().to_msg()
             out.twist.linear.x = command.linear_x

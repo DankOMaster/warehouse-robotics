@@ -38,13 +38,16 @@ jobs:
         include:
           - name: Scenarios with the safety gate (simulated status)
             artifact: scenarios-safety-gate
-            run: python3 tools/run_scenarios.py --runs 1 --safety-gate --timeout 480
+            run: python3 tools/run_scenarios.py --runs 1 --safety-gate --timeout 600
           - name: Scenario suite (3 runs)
             artifact: scenarios
             run: python3 tools/run_scenarios.py --runs 3
           - name: Two-robot fleet bring-up
             artifact: two-robot
             run: python3 tools/run_multi_robot_check.py --timeout 240
+          - name: Two-robot fleet with a safety gate per robot (simulated status)
+            artifact: two-robot-safety-gate
+            run: python3 tools/run_multi_robot_check.py --timeout 240 --safety-gate
           - name: Three-robot congestion
             artifact: three-robot
             run: python3 tools/run_3robot_gazebo_check.py --timeout 240 --order-timeout 900

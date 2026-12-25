@@ -116,7 +116,7 @@ class GatePolicyTests(unittest.TestCase):
         strategy = load("simulation.yml")["jobs"]["simulation"]["strategy"]
         self.assertIs(strategy["fail-fast"], False)
         legs = strategy["matrix"]["include"]
-        self.assertEqual(len(legs), 4)
+        self.assertEqual(len(legs), 5)
         self.assertEqual(len({leg["artifact"] for leg in legs}), len(legs))
         self.assertEqual(len({leg["name"] for leg in legs}), len(legs))
 

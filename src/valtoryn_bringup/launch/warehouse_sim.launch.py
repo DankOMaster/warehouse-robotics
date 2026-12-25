@@ -133,15 +133,12 @@ def generate_launch_description() -> LaunchDescription:
         }.items(),
     )
 
-    # The velocity gate must be the only publisher of the drive command
-    # topic, so the collision monitor is off when the gate runs. To keep the
-    # monitor, point its cmd_vel_out_topic at the gate input instead.
+    # The velocity gate must be the only publisher of the drive command topic,
+    # so each Nav2 stack is told to send its velocity to the gate when it runs.
     nav2 = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(nav2_launch_path),
         launch_arguments={
-            "use_collision_monitor": PythonExpression(
-                ["'False' if '", safety_gate, "' == 'True' else 'True'"]
-            ),
+            "safety_gate": safety_gate,
         }.items(),
         condition=UnlessCondition(slam),
     )
@@ -153,6 +150,7 @@ def generate_launch_description() -> LaunchDescription:
             "namespace": "amr02",
             "use_namespace": "True",
             "params_file": find_file("config/nav2_params_amr02.yaml"),
+            "safety_gate": safety_gate,
         }.items(),
         condition=IfCondition(
             PythonExpression(["'", fleet, "' == 'True' and '", slam, "' != 'True'"])
@@ -166,6 +164,7 @@ def generate_launch_description() -> LaunchDescription:
             "namespace": "amr03",
             "use_namespace": "True",
             "params_file": find_file("config/nav2_params_amr03.yaml"),
+            "safety_gate": safety_gate,
         }.items(),
         condition=IfCondition(
             PythonExpression(["'", third_robot, "' == 'True' and '", slam, "' != 'True'"])
