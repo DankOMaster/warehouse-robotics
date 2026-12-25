@@ -32,11 +32,13 @@ was involved. Broader VDA 5050 background is in R07.
 | G3 | Order whose base is released only to the second node | A robot may drive only the released base; the horizon is a preview [R10-S01] | Drives to the last node of the *horizon* and reports the order complete |
 | G4 | Order update (same `orderId`, next `orderUpdateId`) | Updates extend the base from the last released node | Rejected as a reused idempotency key |
 | G5 | Order with a `pick` action | Unsupported actions must be refused with `INVALID_ORDER_ACTION` | Accepted; the action is dropped and never appears in `actionStates` |
-| G6 | Order with a single node | Valid under the schema [R10-S06] | Rejected: at least two nodes required |
+| G6 | Order with a single node | Valid under the schema [R10-S06]; the first node shall be trivially reachable [R10-S01] | Closed: accepted when the robot stands on the node (completes without driving), refused with `START_NODE_OUT_OF_RANGE` otherwise |
 | G7 | Second order while one is active | Refuse with `OTHER_ORDER_ACTIVE` | Queued silently |
 | G8 | Any refused order or unknown cancel | Report in `state.errors` with a predefined type, for example `NO_ORDER_TO_CANCEL` | `errors` stays empty; the reason goes only to a local callback |
 
 **Update, 25 December 2026:** G3 is closed by refusal. The gateway no longer accepts an order that is not fully released.
+
+**Update, 25 December 2026:** G6 is closed. A single-node order is accepted only when the robot already stands on that node; otherwise the gateway refuses it with `START_NODE_OUT_OF_RANGE` (VDA 5050 v3.0.1 section 6.1.4.7 and Table 9).
 
 G1 to G4 stop a third-party fleet controller from working with the gateway. G3 matters most: a fleet controller uses the
 release boundary to keep robots apart, and the gateway ignores it.

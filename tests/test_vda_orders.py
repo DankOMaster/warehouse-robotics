@@ -82,5 +82,30 @@ class OrderIdentityTests(GatewayOrderTests):
         self.assertIn("amr_01", self.errors[0])
 
 
+class SingleNodeTests(GatewayOrderTests):
+    def single_node_order(self, node_id: str) -> dict:
+        return to_vda5050_order(self.service.facility, "o-1", [node_id])
+
+    def test_a_single_node_order_completes_without_driving_when_robot_is_there(self) -> None:
+        self.send(self.single_node_order("pick_1"))
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.accepted(), [("o-1", "pick_1")])
+        self.service.dispatch({})
+        self.assertEqual(self.service.order("o-1")["state"], "COMPLETED")
+        state = self.gateway.build_state_from_coordinator("amr_01")
+        self.assertEqual(state["orderId"], "o-1")
+        self.assertFalse(state["driving"])
+        self.assertEqual(state["lastNodeId"], "pick_1")
+        self.assertEqual(state["nodeStates"], [])
+        self.assertEqual(state["edgeStates"], [])
+
+    def test_a_single_node_order_is_refused_when_robot_is_elsewhere(self) -> None:
+        self.send(self.single_node_order("pick_2"))
+        self.assertEqual(self.accepted(), [])
+        self.assertEqual(len(self.errors), 1)
+        self.assertIn("START_NODE_OUT_OF_RANGE", self.errors[0])
+        self.assertEqual(self.gateway.build_state_from_coordinator("amr_01")["orderId"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -405,9 +405,11 @@ class ExporterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_horizon_update(order, 2)
 
-    def test_vda5050_single_node_route_rejected(self):
-        with self.assertRaises(ValueError):
-            to_vda5050_order(self.facility, "order-1", ["pick_1"])
+    def test_vda5050_single_node_route_is_accepted(self):
+        order = to_vda5050_order(self.facility, "order-1", ["pick_1"])
+        self.assertEqual([n["nodeId"] for n in order["nodes"]], ["pick_1"])
+        self.assertTrue(order["nodes"][0]["released"])
+        self.assertEqual(order["edges"], [])
 
 
 class DispatchTests(unittest.TestCase):
