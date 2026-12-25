@@ -214,7 +214,7 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/routing/compare` | Benchmark all 3 pathfinding algorithms on any `(start, goal)` pair |
 | `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles |
 | `GET` | `/api/v1/v2/inventory` | Query SKU catalog, search/low-stock filter, alerts, and movements |
-| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
+| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text, and `location_node` must be a node of the facility. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
 | `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry. 400 for a missing `sku`, 404 for an unknown one |
 | `POST` | `/api/v1/v2/assistant` | Execute natural-language command via local rule-based parser |
 | `GET/POST` | `/api/v1/v2/scenarios` (`/run`) | List or launch any of the 7 predefined warehouse scenarios |
@@ -225,7 +225,7 @@ All endpoints are served under `/api/v1/v2`:
 | `GET/POST` | `/api/v1/v2/maintenance` (`/fault`, `/schedule`, `/{id}/start`, `/{id}/complete`) | Simulated health monitoring, fault injection & service workflow. 400 for a missing `robot_id`, 404 for an unknown robot |
 | `GET/POST` | `/api/v1/v2/optimization` (`/apply-priority`) | Efficiency breakdown, shelf placement, batching & priority optimizer |
 | `GET/POST` | `/api/v1/v2/oms/orders` (`/{id}/cancel`, `/{id}/retry`) | Multi-item customer order lifecycle & failed-order recovery |
-| `GET/POST/DELETE` | `/api/v1/v2/builder/scenarios` (`/run`, `/{id}`) | Save, load, delete, and run custom scenarios |
+| `GET/POST/DELETE` | `/api/v1/v2/builder/scenarios` (`/run`, `/{id}`) | Save, load, delete, and run custom scenarios. 400 names the field with the wrong type; unknown nodes and robot ids are not checked yet ([#368](https://github.com/valtoryn/warehouse-robotics/issues/368)) |
 
 **Authorization.** When the server runs with `--credentials-file`, reads and `POST /v2/routing/compare` (pure computation) are open to every credential. Control-plane routes need the `operator` scope: e-stop and release, per-robot e-stop, simulation reset, adding and removing robots, clearing tasks, the routing algorithm, obstacles, scenario and builder runs, snapshots, coordination reassignment, maintenance, optimization, and the assistant (which can issue all of those). Order and inventory routes (`auto-assign`, tasks, task generation, inventory items and replenishment, customer orders and their cancel/retry) need `wms` or `operator`. A robot-gateway credential (`gateway:<robot_id>`) reaches none of them. `tests/test_v2_authorization.py` fails if a state-changing route is added without a scope decision. Without `--credentials-file` and without a bearer token the server stays open, as before: use it on a trusted network only.
 
