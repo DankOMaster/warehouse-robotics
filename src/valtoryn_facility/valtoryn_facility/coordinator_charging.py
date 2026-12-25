@@ -5,6 +5,7 @@ Split out of ``coordinator.py`` (roadmap step 4.2); the methods are unchanged.
 from __future__ import annotations
 
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from .coordinator_models import (
@@ -17,6 +18,18 @@ if TYPE_CHECKING:
     from .coordinator_core import FleetCoordinatorBase as _Host
 else:  # at run time the mixin has no base: the class it is mixed into supplies everything
     _Host = object
+
+
+def _finite_number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"{name} must be a finite number, got {value!r}") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return number
 
 
 class ChargingMixin(_Host):
@@ -127,11 +140,13 @@ class ChargingMixin(_Host):
         (which model battery in simulation): a docked robot that reports at or
         above ``charge_resume`` returns to service, and an idle robot below
         ``charge_threshold`` is sent to a charger. Raises ``ValueError`` for a
-        non-finite or out-of-range level and ``KeyError`` for an unknown robot."""
-        if not (level == level and 0.0 <= level <= 1.0):
+        non-numeric, boolean, non-finite or out-of-range level and ``KeyError``
+        for an unknown robot."""
+        numeric_level = _finite_number(level, "battery level")
+        if not (0.0 <= numeric_level <= 1.0):
             raise ValueError(f"battery level must be within 0..1, got {level!r}")
         robot = self.robots[robot_id]
-        robot.battery = float(level)
+        robot.battery = numeric_level
         task = self.charge_tasks.get(robot_id)
         if task is not None:
             if task.docked and robot.battery >= self.charge_resume:
@@ -140,8 +155,15 @@ class ChargingMixin(_Host):
             self.maybe_send_to_charge(robot_id, t)
 
     def consume_distance(self, robot_id: str, distance: float) -> None:
+        """Drain battery according to distance travelled (metres).
+
+        Raises ``ValueError`` for a non-numeric, boolean, non-finite or
+        negative distance and ``KeyError`` for an unknown robot."""
+        travel = _finite_number(distance, "distance")
+        if travel < 0.0:
+            raise ValueError(f"distance must be >= 0, got {distance!r}")
         robot = self.robots[robot_id]
-        robot.battery = max(0.0, robot.battery - distance / self.battery_range_m)
+        robot.battery = min(1.0, max(0.0, robot.battery - travel / self.battery_range_m))
 
     def abort_charge(self, robot_id: str, t: float = 0.0, reason: str = "charge route failed") -> bool:
         """Give up a charge task whose route could not be driven.
