@@ -26,8 +26,8 @@ Evidence and gap numbers: [R10](../research/10-vda5050-conformance.md).
 | Work | Findings | Exit criterion |
 |---|---|---|
 | Messages follow the 3.0.1 schemas in both directions | `VDA-01`, `VDA-03` | All implemented topics are validated in CI against vendored upstream schemas |
-| Orders stop at the released base, or partly released orders are refused | `VDA-02` | A test with a horizon shows the robot never enters an unreleased node |
-| Order identity and updates | `PY-07`, gap G4 | Two robots may use the same `orderId`; an update extends the route or is refused with the specified error |
+| Orders stop at the released base, or partly released orders are refused: refused since 25 December 2026 | `VDA-02` | A test with a horizon shows the robot never enters an unreleased node |
+| Order identity (done 25 December 2026) and order updates | `PY-07`, gap G4 | Two robots may use the same `orderId`; an update extends the route or is refused with the specified error |
 | Independent interoperability check | gate G-E | A dated report with versions and commands, including what failed |
 
 ## Milestone 3 — Ten robots in simulation
