@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 import unittest
 import urllib.error
@@ -43,11 +44,108 @@ class CoordinatorBatteryTests(unittest.TestCase):
         self.assertEqual(self.c.node_owner, {})
 
     def test_invalid_levels_are_rejected(self):
-        for bad in (-0.1, 1.5, float("nan"), float("inf")):
-            with self.assertRaises(ValueError):
-                self.c.set_battery("amr_01", bad)
+        self.c.set_battery("amr_01", 0.6, 0.0)
+        for bad in (
+            -0.1,
+            -1,
+            1.01,
+            1.5,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            -(10**400),
+            True,
+            False,
+            "0.5",
+            "full",
+            "",
+            None,
+            [0.5],
+            {"battery": 0.5},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.c.set_battery("amr_01", bad)  # type: ignore[arg-type]
+                self.assertEqual(self.c.robots["amr_01"].battery, 0.6)
+                self.assertNotIn("amr_01", self.c.charge_tasks)
         with self.assertRaises(KeyError):
             self.c.set_battery("nope", 0.5)
+
+    def test_set_battery_accepts_unit_interval_boundaries(self):
+        for level in (0, 1, 0.0, 1.0, 0.5):
+            with self.subTest(level=level):
+                self.c.set_battery("amr_01", level, 1.0)
+                battery = self.c.robots["amr_01"].battery
+                self.assertIsInstance(battery, float)
+                self.assertEqual(battery, float(level))
+                self.assertGreaterEqual(battery, 0.0)
+                self.assertLessEqual(battery, 1.0)
+
+    def test_consume_distance_drains_and_clamps_to_unit_interval(self):
+        self.c.set_battery("amr_01", 1.0, 0.0)
+        self.c.consume_distance("amr_01", 0)
+        self.assertEqual(self.c.robots["amr_01"].battery, 1.0)
+        self.c.consume_distance("amr_01", 100.0)
+        self.assertAlmostEqual(
+            self.c.robots["amr_01"].battery,
+            1.0 - 100.0 / self.c.battery_range_m,
+        )
+        self.c.consume_distance("amr_01", self.c.battery_range_m * 10.0)
+        self.assertEqual(self.c.robots["amr_01"].battery, 0.0)
+
+        # Even if battery started out of bounds, consume_distance clamps to [0.0, 1.0].
+        self.c.robots["amr_01"].battery = 1.5
+        self.c.consume_distance("amr_01", 0.0)
+        self.assertEqual(self.c.robots["amr_01"].battery, 1.0)
+
+        with self.assertRaises(KeyError):
+            self.c.consume_distance("nope", 10.0)
+
+    def test_consume_distance_rejects_invalid_inputs(self):
+        self.c.set_battery("amr_01", 0.99, 0.0)
+        for bad in (
+            -0.001,
+            -1,
+            -5000.0,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            -(10**400),
+            True,
+            False,
+            "10",
+            "bad",
+            None,
+            [10.0],
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.c.consume_distance("amr_01", bad)  # type: ignore[arg-type]
+                battery = self.c.robots["amr_01"].battery
+                self.assertEqual(battery, 0.99)
+                self.assertTrue(math.isfinite(battery))
+                self.assertGreaterEqual(battery, 0.0)
+                self.assertLessEqual(battery, 1.0)
+
+    def test_battery_never_leaves_unit_interval_across_operations(self):
+        robot = self.c.robots["amr_01"]
+        for value in (1.0, 0.5, 0.0, 1, 0):
+            self.c.set_battery("amr_01", value, 1.0)
+            self.assertTrue(math.isfinite(robot.battery) and 0.0 <= robot.battery <= 1.0)
+        self.c.set_battery("amr_01", 0.8, 2.0)
+        for dist in (0.0, 10.0, 50.0, 5000.0):
+            self.c.consume_distance("amr_01", dist)
+            self.assertTrue(math.isfinite(robot.battery) and 0.0 <= robot.battery <= 1.0)
+        for bad_level in (True, False, "0.5", -0.5, 1.5, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                self.c.set_battery("amr_01", bad_level)  # type: ignore[arg-type]
+            self.assertTrue(math.isfinite(robot.battery) and 0.0 <= robot.battery <= 1.0)
+        for bad_dist in (-5000.0, -1, True, False, "10", float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                self.c.consume_distance("amr_01", bad_dist)  # type: ignore[arg-type]
+            self.assertTrue(math.isfinite(robot.battery) and 0.0 <= robot.battery <= 1.0)
 
 
 class TelemetryApiTests(unittest.TestCase):
