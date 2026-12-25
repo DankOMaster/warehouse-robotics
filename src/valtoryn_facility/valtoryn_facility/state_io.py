@@ -293,6 +293,7 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
             for robot_id, hold in sorted(coordinator.holds.items())
         },
         "events": list(coordinator.events),
+        "last_t": coordinator.last_t,
     }
 
 
@@ -388,6 +389,7 @@ def coordinator_from_dict(
     }
     coordinator.events = list(data.get("events", []))
     coordinator.events_logged = len(coordinator.events)
+    coordinator.last_t = float(data.get("last_t", 0.0))  # absent in files written before December 2026
     return coordinator
 
 

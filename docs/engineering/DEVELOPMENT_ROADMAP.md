@@ -13,9 +13,9 @@ Order `[REC]`: milestone 1 first; 2 to 5 may overlap; 6 needs 5 and an independe
 | Work | Findings | Exit criterion |
 |---|---|---|
 | One publisher of the drive command, for every robot | `ROS-01`, `ROS-02` | A ROS check counts exactly one publisher per robot, and a gate denial during navigation stops the robot in Gazebo |
-| Docking configuration that can work | `ROS-03`, `ROS-17` | A configuration test checks the dock type and that each dock is at a charger |
+| Docking configuration that can work: corrected 25 December 2026, no docking run yet | `ROS-03`, `ROS-17` | A configuration test checks the dock type and that each dock is at a charger |
 | A collision monitor that reacts, or is documented as inactive | `ROS-18` | The chosen action is tested in the scenario suite, with results before and after |
-| Order state stays correct after cancel, yield and restart | `PY-01` and `PY-05` fixed 25 December 2026; `PY-09` open | A regression test for each |
+| Order state stays correct after cancel, yield and restart | `PY-01`, `PY-05`, `PY-09`: fixed 25 December 2026 | A regression test for each |
 | Checks fail when evidence is missing: fixed 25 December 2026 | `PY-02`, `PY-03`, `PY-04`, `ROS-12` | Missing metrics, a missing manifest, an empty identity and an unknown version range each give a failure |
 | Lifecycle supervisor reports real states | `ROS-06` | It shows a stopped node as stopped |
 
