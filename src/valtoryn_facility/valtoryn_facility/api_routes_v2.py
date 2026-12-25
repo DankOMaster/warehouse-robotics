@@ -11,6 +11,7 @@ from .api_common import (
     ApiError,
     _float_value,
     _int_value,
+    _optional_id,
     _optional_text,
     _required_text,
 )
@@ -43,8 +44,8 @@ class V2RoutesMixin(_Host):
     def post_v2_robot_add(self, match, body, query) -> dict[str, Any]:
         try:
             return self.service.twin.add_v2_robot(
-                robot_id=body.get("robot_id") or None,
-                at_node=body.get("at_node") or None,
+                robot_id=_optional_id(body.get("robot_id"), "robot_id"),
+                at_node=_optional_text(body.get("at_node"), "at_node"),
                 battery=_float_value(body.get("battery", 0.95), "battery"),
             )
         except ValueError as exc:
@@ -52,7 +53,7 @@ class V2RoutesMixin(_Host):
 
     def post_v2_robot_remove(self, match, body, query) -> dict[str, Any]:
         try:
-            return self.service.twin.remove_v2_robot(body.get("robot_id") or None)
+            return self.service.twin.remove_v2_robot(_optional_text(body.get("robot_id"), "robot_id"))
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
         except ValueError as exc:
@@ -77,8 +78,8 @@ class V2RoutesMixin(_Host):
                 pickup_node=str(body["pickup_node"]),
                 dropoff_node=str(body["dropoff_node"]),
                 priority=_int_value(body.get("priority", 1), "priority"),
-                robot_id=body.get("robot_id") or None,
-                sku=body.get("sku") or None,
+                robot_id=_optional_text(body.get("robot_id"), "robot_id"),
+                sku=_optional_text(body.get("sku"), "sku"),
                 task_type=str(body.get("task_type") or "move_pallet"),
                 auto_dispatch=body.get("auto_dispatch"),
             )
