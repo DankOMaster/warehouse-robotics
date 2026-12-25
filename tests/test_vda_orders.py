@@ -106,6 +106,16 @@ class SingleNodeTests(GatewayOrderTests):
         self.assertIn("START_NODE_OUT_OF_RANGE", self.errors[0])
         self.assertEqual(self.gateway.build_state_from_coordinator("amr_01")["orderId"], "")
 
+    def test_a_single_node_order_with_an_action_is_refused(self) -> None:
+        order = self.single_node_order("pick_1")
+        order["nodes"][0]["actions"] = [
+            {"actionId": "a-1", "actionType": "pick", "blockingType": "HARD"}
+        ]
+        self.send(order)
+        self.assertEqual(self.accepted(), [])
+        self.assertEqual(len(self.errors), 1)
+        self.assertIn("INVALID_ORDER_ACTION", self.errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()

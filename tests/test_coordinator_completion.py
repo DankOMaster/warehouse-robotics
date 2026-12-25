@@ -112,6 +112,25 @@ class CompletedEndpointTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["state"], "COMPLETED")
 
+    def test_http_order_with_same_pickup_and_dropoff_waits_for_robot_report(self):
+        self.call(
+            "POST", "/orders",
+            {
+                "task_type": "move", "pickup_node": "pick_1",
+                "dropoff_node": "pick_1",
+                "required_capabilities": list(MOVE_CAPABILITIES),
+            },
+            key="k-same",
+        )
+        status, dispatched = self.call("POST", "/dispatch", {})
+        self.assertEqual(status, 200)
+        order = dispatched["started"][0]
+        self.assertEqual(order["state"], "IN_PROGRESS")
+        robot_id = order["robot_id"]
+        status, payload = self.call("POST", f"/robots/{robot_id}/completed", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["state"], "COMPLETED")
+
 
 if __name__ == "__main__":
     unittest.main()

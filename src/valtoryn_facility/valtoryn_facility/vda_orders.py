@@ -45,6 +45,8 @@ def order_problem(
     ]
     if waiting:
         return f"{waiting} not released; orders with a horizon are not supported"
+    if len(node_ids) == 1 and nodes[0].get("actions"):
+        return "INVALID_ORDER_ACTION: node actions are not supported"
     if len(node_ids) == 1 and robot_at_node != node_ids[0]:
         return (
             f"START_NODE_OUT_OF_RANGE: robot is at {robot_at_node!r}, "
