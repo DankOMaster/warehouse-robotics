@@ -48,7 +48,7 @@ EXIT_SCENARIO_FAILED = 4
 
 # Only a shell can source the workspace. The script is constant; the setup file and the
 # command arrive as separate arguments, so nothing in them is read as shell code.
-_WITH_SETUP = 'cmd=("$@"); set --; source "${cmd[0]}" && exec "${cmd[@]:1}"'
+_WITH_SETUP = '_ros_command=("$@"); set --; source "${_ros_command[0]}" && exec "${_ros_command[@]:1}"'
 
 
 def ros_command(setup: Path, *argv: object) -> list[str]:

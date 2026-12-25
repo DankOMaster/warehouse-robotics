@@ -9,6 +9,7 @@ the live multi-robot check; that runs in the weekly Simulation workflow.
 """
 from __future__ import annotations
 
+import ast
 import importlib
 import importlib.util
 import subprocess
@@ -52,7 +53,7 @@ class NoShellInjectionTests(unittest.TestCase):
             folder = Path(tmp) / "a b; touch injected; $(touch injected)"
             folder.mkdir()
             setup = folder / "setup.bash"
-            setup.write_text('export FROM_SETUP="yes $#"\n', encoding="utf-8")
+            setup.write_text('export FROM_SETUP="yes $#"\ncmd=(false)\nset -- false\n', encoding="utf-8")
             hostile = "'; touch injected; $(touch injected) | cat"
             show = "import os, sys; print(os.environ['FROM_SETUP'], sys.argv[1:])"
             for name in ("run_multi_robot_check", "run_scenarios", "run_spike"):
@@ -64,6 +65,25 @@ class NoShellInjectionTests(unittest.TestCase):
                     )
                     self.assertEqual(result.stdout.strip(), f"yes 0 {[hostile]}", result.stderr)
             self.assertEqual([p.name for p in Path(tmp).rglob("injected")], [])
+
+    def test_no_tool_gives_a_built_string_to_a_shell(self):
+        """Only the constant script in ``ros_command`` may follow ``bash -c``."""
+        found = []
+        for path in sorted((ROOT / "tools").rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                where = f"{path.name}:{getattr(node, 'lineno', 0)}"
+                if isinstance(node, ast.keyword) and node.arg == "shell":
+                    if not (isinstance(node.value, ast.Constant) and node.value.value is False):
+                        found.append(where)
+                elif isinstance(node, ast.List):
+                    for flag, script in zip(node.elts, node.elts[1:]):
+                        if isinstance(flag, ast.Constant) and flag.value in ("-c", "-lc"):
+                            constant = isinstance(script, ast.Constant) or (
+                                isinstance(script, ast.Name) and script.id == "_WITH_SETUP"
+                            )
+                            if not constant:
+                                found.append(where)
+        self.assertEqual(found, [])
 
     def test_a_command_string_is_split_and_not_run_by_a_shell(self):
         with tempfile.TemporaryDirectory() as tmp:
