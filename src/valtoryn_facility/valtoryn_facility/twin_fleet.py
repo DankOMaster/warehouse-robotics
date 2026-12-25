@@ -47,6 +47,9 @@ class FleetMixin(_Host):
         with self.service._lock:
             with self._lock:
                 coord: FleetCoordinator = self.service.coordinator
+                if robot_id is not None and (not isinstance(robot_id, str) or not robot_id):
+                    # Other ids are compared and sorted with this one; a number breaks every reader.
+                    raise ValueError("'robot_id' must be a non-empty string")
                 if len(coord.robots) >= 30:
                     raise ValueError("maximum fleet size of 30 robots reached")
                 if robot_id is None:
