@@ -1,4 +1,6 @@
 #include <chrono>
+#include <cmath>
+#include <exception>
 #include <memory>
 #include <string>
 #include <thread>
@@ -9,11 +11,11 @@
 #include "valtoryn_task_bt/nav2_client_node.hpp"
 #include "valtoryn_task_bt/payload_stubs.hpp"
 
-using namespace std::chrono_literals;
-
-int main(int argc, char ** argv)
+namespace
 {
-  rclcpp::init(argc, argv);
+
+int run_task_executor()
+{
   auto node = std::make_shared<rclcpp::Node>("valtoryn_task_executor");
 
   node->declare_parameter<std::string>("tree_xml", "");
@@ -24,9 +26,27 @@ int main(int argc, char ** argv)
   double loop_rate_hz = node->get_parameter("loop_rate_hz").as_double();
   bool autostart = node->get_parameter("autostart").as_bool();
 
+  if (!std::isfinite(loop_rate_hz) || loop_rate_hz <= 0.0) {
+    RCLCPP_ERROR(node->get_logger(), "Parameter 'loop_rate_hz' must be finite and greater than zero");
+    return 1;
+  }
+
+  // Bound the interval before conversion, including conversion to nanoseconds by sleep_for.
+  using Milliseconds = std::chrono::milliseconds;
+  const auto max_interval =
+    std::chrono::duration_cast<Milliseconds>(std::chrono::nanoseconds::max());
+  const double interval_ms = 1000.0 / loop_rate_hz;
+  if (interval_ms > static_cast<double>(max_interval.count())) {
+    RCLCPP_ERROR(
+      node->get_logger(), "Parameter 'loop_rate_hz' is too small for a representable loop interval");
+    return 1;
+  }
+  // Keep whole-millisecond timing and give sub-millisecond requests a nonzero sleep.
+  const auto loop_interval = Milliseconds{
+    interval_ms < 1.0 ? 1 : static_cast<Milliseconds::rep>(interval_ms)};
+
   if (tree_xml.empty()) {
     RCLCPP_ERROR(node->get_logger(), "Parameter 'tree_xml' must specify the path to a BehaviorTree XML file");
-    rclcpp::shutdown();
     return 1;
   }
 
@@ -51,7 +71,6 @@ int main(int argc, char ** argv)
     tree = factory.createTreeFromFile(tree_xml);
   } catch (const std::exception & ex) {
     RCLCPP_FATAL(node->get_logger(), "Failed to create BehaviorTree: %s", ex.what());
-    rclcpp::shutdown();
     return 2;
   }
 
@@ -64,8 +83,6 @@ int main(int argc, char ** argv)
   RCLCPP_INFO(node->get_logger(), "Starting mission execution loop (rate: %.1f Hz)...", loop_rate_hz);
   auto start_time = node->now();
   BT::NodeStatus status = BT::NodeStatus::RUNNING;
-
-  std::chrono::milliseconds loop_interval(static_cast<int>(1000.0 / loop_rate_hz));
 
   while (rclcpp::ok() && status == BT::NodeStatus::RUNNING) {
     rclcpp::spin_some(node);
@@ -82,7 +99,20 @@ int main(int argc, char ** argv)
     RCLCPP_WARN(node->get_logger(), "Mission interrupted (status: %d)", static_cast<int>(status));
   }
 
-  rclcpp::shutdown();
   return (status == BT::NodeStatus::SUCCESS) ? 0 : 3;
 }
 
+}  // namespace
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  int exit_code = 1;
+  try {
+    exit_code = run_task_executor();
+  } catch (const std::exception & ex) {
+    RCLCPP_FATAL(rclcpp::get_logger("valtoryn_task_executor"), "Task executor failed: %s", ex.what());
+  }
+  rclcpp::shutdown();
+  return exit_code;
+}

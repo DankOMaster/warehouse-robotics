@@ -127,10 +127,10 @@ jobs:
             exit 1
           fi
 
-      - name: Run package unit tests with colcon test
+      - name: Run package tests with colcon test
         run: |
           . /opt/ros/jazzy/setup.sh
-          colcon test --packages-select valtoryn_diff_drive valtoryn_safety \
+          colcon test --packages-select valtoryn_diff_drive valtoryn_safety valtoryn_task_bt \
             --event-handlers console_direct+ --return-code-on-test-failure
           colcon test-result --verbose
 
