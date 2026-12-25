@@ -168,10 +168,10 @@ class V2RoutesMixin(_Host):
     def get_v2_inventory_movements(self, match, body, query) -> dict[str, Any]:
         raw_limit = query.get("limit", ["60"])[0]
         try:
-            parsed_limit = int(raw_limit)
-        except ValueError:
-            raise ApiError(400, "INVALID_REQUEST", "'limit' must be a whole number") from None
-        limit = min(200, max(1, _int_value(parsed_limit, "limit")))
+            limit_value: Any = int(raw_limit)
+        except (TypeError, ValueError):
+            limit_value = raw_limit
+        limit = min(200, max(1, _int_value(limit_value, "limit")))
         return {"movements": self.service.twin.inventory.recent_movements(limit)}
 
     def post_v2_assistant(self, match, body, query) -> dict[str, Any]:

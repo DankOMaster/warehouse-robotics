@@ -19,7 +19,7 @@ Automated checks run in four GitHub Actions workflows (CI/Simulation rewritten o
 | CI job | What it covers |
 |---|---|
 | Python checks and unit tests | `ruff` lint, `mypy` type check, `shellcheck` on `.github/scripts/*.sh`, documentation/config/threshold/interface checks, facility model, software fleet simulation, single-lane stall acceptance scenario (unit level, mocked Nav2), HTTP API smoke test, benchmark smoke test, generators, kinematics, synthetic-log validation pipeline, coverage-gated unit tests (`coverage` >= 65%, `coverage.xml` uploaded), Python wheel build verification, CycloneDX 1.5 SBOM generation, the offline dependency license check, and the CiA 402 bench-harness self-test (simulated, virtual bus). Runs the offline suite from `.github/scripts/python-checks.sh`. |
-| ROS 2 Jazzy build and tests | `cppcheck` C++ static analysis, ROS 2 Jazzy workspace build, integration spike, `colcon test` for `valtoryn_diff_drive` and `valtoryn_safety`, and the safety-gate consumer check with a synthetic status. |
+| ROS 2 Jazzy build and tests | `cppcheck` C++ static analysis, ROS 2 Jazzy workspace build, integration spike, `colcon test` for `valtoryn_diff_drive`, `valtoryn_safety` and `valtoryn_task_bt`, and the safety-gate consumer check with a synthetic status. |
 | Fleet API container build smoke test | Builds the `Dockerfile` Fleet API / WMS Dashboard image and runs `--self-check` inside the container. |
 | VDA 5050 Mosquitto broker integration test | Starts a digest-pinned Eclipse Mosquitto 2 broker container and runs `tests.test_vda_mqtt_live` and `tools/mosquitto_smoke_check.py` with `paho-mqtt`. |
 | CI result | One stable check that fails unless every job above succeeded. |

@@ -84,8 +84,9 @@ class V2IntegerValidationApiTests(ScopeTestBase):
                 )
                 self.assertEqual(status, 400, payload)
                 self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn("priority", payload["error"]["detail"])
 
-    def test_inventory_replenish_and_movements_validate_integers(self) -> None:
+    def test_inventory_replenish_rejects_wrong_types_with_400(self) -> None:
         for bad_qty in (1.9, True, "3", None):
             with self.subTest(quantity=bad_qty):
                 status, payload = self.request(
@@ -96,7 +97,9 @@ class V2IntegerValidationApiTests(ScopeTestBase):
                 )
                 self.assertEqual(status, 400, payload)
                 self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn("quantity", payload["error"]["detail"])
 
+    def test_inventory_movements_validates_limit_query_param(self) -> None:
         status, ok_payload = self.request(
             "GET", "/v2/inventory/movements?limit=10", headers=bearer(OPERATOR.token)
         )
@@ -106,6 +109,8 @@ class V2IntegerValidationApiTests(ScopeTestBase):
             "GET", "/v2/inventory/movements?limit=1.9", headers=bearer(OPERATOR.token)
         )
         self.assertEqual(status, 400, bad_payload)
+        self.assertEqual(bad_payload["error"]["code"], "INVALID_REQUEST")
+        self.assertIn("limit", bad_payload["error"]["detail"])
 
 
 if __name__ == "__main__":

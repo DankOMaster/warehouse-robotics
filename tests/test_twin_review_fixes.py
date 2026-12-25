@@ -358,6 +358,33 @@ class BadInputTests(unittest.TestCase):
         status, _ = call(self.server, "POST", "/v2/sim/reset", {"robot_count": 4})
         self.assertEqual(status, 200)
 
+    def test_priority_must_be_a_whole_json_number(self):
+        for bad in (1.9, True, "3", "high", None, [1]):
+            with self.subTest(priority=bad):
+                status, payload = call(
+                    self.server,
+                    "POST",
+                    "/v2/tasks",
+                    {
+                        "pickup_node": "pick_1",
+                        "dropoff_node": "drop_1",
+                        "priority": bad,
+                    },
+                )
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn("priority", payload["error"]["detail"])
+
+    def test_whole_number_and_missing_priority_are_accepted(self):
+        for priority in (1, 1.0, None):
+            with self.subTest(priority=priority):
+                body = {"pickup_node": "pick_1", "dropoff_node": "drop_1"}
+                if priority is not None:
+                    body["priority"] = priority
+                status, payload = call(self.server, "POST", "/v2/tasks", body)
+                self.assertEqual(status, 201, payload)
+                self.assertIn("order_id", payload["order"])
+
 
 class WheelContentTests(unittest.TestCase):
     INDEX = (

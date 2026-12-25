@@ -75,4 +75,13 @@ ament_export_dependencies(
   geometry_msgs
 )
 
+if(BUILD_TESTING)
+  ament_add_test(task_executor_loop_rate
+    COMMAND $<TARGET_FILE:Python3::Interpreter>
+      "${CMAKE_CURRENT_SOURCE_DIR}/test/test_task_executor_loop_rate.py"
+      $<TARGET_FILE:valtoryn_task_executor>
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+  )
+endif()
+
 ament_package()
