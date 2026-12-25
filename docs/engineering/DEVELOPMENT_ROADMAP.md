@@ -26,10 +26,10 @@ Evidence and gap numbers: [R10](../research/10-vda5050-conformance.md).
 
 | Work | Findings | Exit criterion |
 |---|---|---|
-| Messages follow the 3.0.1 schemas in both directions | `VDA-01`, `VDA-03` | All implemented topics are validated in CI against vendored upstream schemas |
+| Messages follow the 3.0.1 schemas in both directions ([#322](https://github.com/valtoryn/warehouse-robotics/issues/322), [#326](https://github.com/valtoryn/warehouse-robotics/issues/326)) | `VDA-01`, `VDA-03` | All implemented topics are validated in CI against vendored upstream schemas |
 | Orders stop at the released base, or partly released orders are refused: refused since 25 December 2026 | `VDA-02` | A test with a horizon shows the robot never enters an unreleased node |
-| Order identity (done 25 December 2026) and order updates | `PY-07`, gap G4 | Two robots may use the same `orderId`; an update extends the route or is refused with the specified error |
-| Independent interoperability check | gate G-E | A dated report with versions and commands, including what failed |
+| Order identity (done 25 December 2026) and order updates ([#329](https://github.com/valtoryn/warehouse-robotics/issues/329)) | `PY-07`, gap G4 | Two robots may use the same `orderId`; an update extends the route or is refused with the specified error |
+| Independent interoperability check ([#259](https://github.com/valtoryn/warehouse-robotics/issues/259)) | gate G-E | A dated report with versions and commands, including what failed |
 
 ## Milestone 3 — Ten robots in simulation
 
@@ -37,10 +37,10 @@ Evidence: [R11](../research/11-fleet-coordination-limits.md).
 
 | Work | Findings | Exit criterion |
 |---|---|---|
-| Step time that does not grow with the queue | `PY-18` | Median step below 125 ms with 40 queued orders and ten robots, measured by `tools/benchmark_fleet.py` on a stated machine `[REC]` |
-| Orders wait when the fleet is busy | `PY-19` | An ADR and a configurable queue limit |
-| Windowed reservation as an alternative to whole-route reservation | ADR-015 | Same maps and seeds: more orders running at once, no lane violation and no deadlock. The current rule stays the default until then |
-| Facility check for dead ends | R11 §2.5 | Reported by `tools/check_facility.py` |
+| Step time that does not grow with the queue ([#260](https://github.com/valtoryn/warehouse-robotics/issues/260)) | `PY-18` | Median step below 125 ms with 40 queued orders and ten robots, measured by `tools/benchmark_fleet.py` on a stated machine `[REC]` |
+| Orders wait when the fleet is busy ([#330](https://github.com/valtoryn/warehouse-robotics/issues/330)) | `PY-19` | An ADR and a configurable queue limit |
+| Windowed reservation as an alternative to whole-route reservation ([#331](https://github.com/valtoryn/warehouse-robotics/issues/331), [#332](https://github.com/valtoryn/warehouse-robotics/issues/332), [#333](https://github.com/valtoryn/warehouse-robotics/issues/333)) | ADR-015 | Same maps and seeds: more orders running at once, no lane violation and no deadlock. The current rule stays the default until then |
+| Facility check for dead ends ([#261](https://github.com/valtoryn/warehouse-robotics/issues/261)) | R11 §2.5 | Reported by `tools/check_facility.py` |
 | Log occupancy next to reservation | #112 | The difference is visible in a run report |
 
 ## Milestone 4 — One operator interface
@@ -49,9 +49,9 @@ Acceptance limits: [R14](../research/14-operator-interface-and-web-security.md).
 
 | Work | Findings | Exit criterion |
 |---|---|---|
-| Correct the pages we have | `UI-01`, `UI-03`, `UI-04`, `UI-05`, `PY-12` | Sign-in works on every page, replay shows only recorded data, 3D memory is stable |
-| Merge `/`, `/wms` and `/twin` | quality roadmap step 5.2 | One page at `/` covers the tasks of all three |
-| Readable and reachable | `UI-02`, `UI-13` | Contrast at least 4.5:1, labels at least 12 px, no horizontal scrolling of controls at 320 px |
+| Correct the pages we have ([#350](https://github.com/valtoryn/warehouse-robotics/issues/350)) | `UI-01`, `UI-03`, `UI-04`, `UI-05`, `PY-12` | Sign-in works on every page, replay shows only recorded data, 3D memory is stable |
+| Merge `/`, `/wms` and `/twin` ([#321](https://github.com/valtoryn/warehouse-robotics/issues/321)) | quality roadmap step 5.2 | One page at `/` covers the tasks of all three |
+| Readable and reachable ([#317](https://github.com/valtoryn/warehouse-robotics/issues/317), [#318](https://github.com/valtoryn/warehouse-robotics/issues/318)) | `UI-02`, `UI-13` | Contrast at least 4.5:1, labels at least 12 px, no horizontal scrolling of controls at 320 px |
 
 ## Milestone 5 — Ready for the drive bench
 
@@ -59,11 +59,11 @@ Evidence: [R12](../research/12-drive-bus-bring-up.md). All of it runs on the vir
 
 | Work | Findings | Exit criterion |
 |---|---|---|
-| Reaction to a dead master | `DRV-01` | A master heartbeat exists, and a virtual drive that watches it stops when it ends |
-| Controlled stop before power is removed | `DRV-02` | Tested with a decelerating and a silent virtual drive |
-| Bus-off and error frames | `DRV-03`, `DRV-04` | Injected on the virtual bus and tested |
-| Decide between our master and `ros2_canopen` | ADR needed | Both run the same fault tests; the ADR records the result |
-| Client and master concurrency | `ROS-07`, `ROS-08`, #69 | No blocking connect in the control loop; consistent snapshots |
+| Reaction to a dead master ([#334](https://github.com/valtoryn/warehouse-robotics/issues/334)) | `DRV-01` | A master heartbeat exists, and a virtual drive that watches it stops when it ends |
+| Controlled stop before power is removed ([#268](https://github.com/valtoryn/warehouse-robotics/issues/268)) | `DRV-02` | Tested with a decelerating and a silent virtual drive |
+| Bus-off and error frames ([#266](https://github.com/valtoryn/warehouse-robotics/issues/266), [#267](https://github.com/valtoryn/warehouse-robotics/issues/267), [#335](https://github.com/valtoryn/warehouse-robotics/issues/335)) | `DRV-03`, `DRV-04` | Injected on the virtual bus and tested |
+| Decide between our master and `ros2_canopen` ([#338](https://github.com/valtoryn/warehouse-robotics/issues/338)) | ADR needed | Both run the same fault tests; the ADR records the result |
+| Client and master concurrency ([#336](https://github.com/valtoryn/warehouse-robotics/issues/336), [#337](https://github.com/valtoryn/warehouse-robotics/issues/337)) | `ROS-07`, `ROS-08`, #69 | No blocking connect in the control loop; consistent snapshots |
 
 ## Milestone 6 — First physical robot
 

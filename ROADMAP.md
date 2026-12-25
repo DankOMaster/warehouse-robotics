@@ -14,16 +14,33 @@ You do not need a robot. Most of the open work needs only Python and a laptop.
 
 | You know | Start with |
 |---|---|
-| Python, first contribution | [Missing sku returns 404](https://github.com/valtoryn/warehouse-robotics/issues/262) · [Battery inputs](https://github.com/valtoryn/warehouse-robotics/issues/264) · [Empty token file](https://github.com/valtoryn/warehouse-robotics/issues/265) |
-| Algorithms and graphs | [Paused robots get new orders](https://github.com/valtoryn/warehouse-robotics/issues/278) · [Slow step when orders wait](https://github.com/valtoryn/warehouse-robotics/issues/260) · [Find dead ends in a map](https://github.com/valtoryn/warehouse-robotics/issues/261) |
-| MQTT, VDA 5050, fleet software | [Last will value](https://github.com/valtoryn/warehouse-robotics/issues/256) · [instantActions format](https://github.com/valtoryn/warehouse-robotics/issues/257) · [Errors in the state message](https://github.com/valtoryn/warehouse-robotics/issues/258) · [Test with NVIDIA Mission Dispatch](https://github.com/valtoryn/warehouse-robotics/issues/259) |
-| CAN bus and motor drives | [Error reset](https://github.com/valtoryn/warehouse-robotics/issues/266) · [Bus-off and error frames](https://github.com/valtoryn/warehouse-robotics/issues/267) · [Quick stop](https://github.com/valtoryn/warehouse-robotics/issues/268) |
-| ROS 2 and C++ | [Report real node states](https://github.com/valtoryn/warehouse-robotics/issues/281) · [Make the collision monitor react](https://github.com/valtoryn/warehouse-robotics/issues/282) · [Try ROS 2 Lyrical](https://github.com/valtoryn/warehouse-robotics/issues/273) · [Path too close to a rack](https://github.com/valtoryn/warehouse-robotics/issues/236) |
-| Web, React, three.js | [Map cut off in /wms](https://github.com/valtoryn/warehouse-robotics/issues/270) · [Sign-in for the 3D view](https://github.com/valtoryn/warehouse-robotics/issues/271) · [3D memory growth](https://github.com/valtoryn/warehouse-robotics/issues/272) |
+| Python, first contribution | [Existing SKU is overwritten](https://github.com/valtoryn/warehouse-robotics/issues/291) · [Inventory fields](https://github.com/valtoryn/warehouse-robotics/issues/292) · [Scenario builder input](https://github.com/valtoryn/warehouse-robotics/issues/293) · [Stop switch values](https://github.com/valtoryn/warehouse-robotics/issues/294) · [Empty token file](https://github.com/valtoryn/warehouse-robotics/issues/265) |
+| Python, tests and tools | [v2 API route tests](https://github.com/valtoryn/warehouse-robotics/issues/297) · [Type checks](https://github.com/valtoryn/warehouse-robotics/issues/353) · [TLS self-check](https://github.com/valtoryn/warehouse-robotics/issues/299) · [Windows and macOS](https://github.com/valtoryn/warehouse-robotics/issues/306) |
+| Algorithms and graphs | [Paused robots get new orders](https://github.com/valtoryn/warehouse-robotics/issues/278) · [Slow step when orders wait](https://github.com/valtoryn/warehouse-robotics/issues/260) · [Find dead ends in a map](https://github.com/valtoryn/warehouse-robotics/issues/261) · [Orders wait when robots are busy](https://github.com/valtoryn/warehouse-robotics/issues/330) |
+| MQTT, VDA 5050, fleet software | [Last will value](https://github.com/valtoryn/warehouse-robotics/issues/256) · [instantActions format](https://github.com/valtoryn/warehouse-robotics/issues/257) · [Message schemas](https://github.com/valtoryn/warehouse-robotics/issues/322) · [Unsupported actions](https://github.com/valtoryn/warehouse-robotics/issues/323) · [Test with NVIDIA Mission Dispatch](https://github.com/valtoryn/warehouse-robotics/issues/259) |
+| CAN bus and motor drives | [Error reset](https://github.com/valtoryn/warehouse-robotics/issues/266) · [Faults on the virtual bus](https://github.com/valtoryn/warehouse-robotics/issues/335) · [Master heartbeat](https://github.com/valtoryn/warehouse-robotics/issues/334) · [Bus-off and error frames](https://github.com/valtoryn/warehouse-robotics/issues/267) · [Quick stop](https://github.com/valtoryn/warehouse-robotics/issues/268) |
+| ROS 2 and C++ | [Report real node states](https://github.com/valtoryn/warehouse-robotics/issues/281) · [Make the collision monitor react](https://github.com/valtoryn/warehouse-robotics/issues/282) · [Deadlock scenario start](https://github.com/valtoryn/warehouse-robotics/issues/342) · [C++ drive client](https://github.com/valtoryn/warehouse-robotics/issues/337) · [Try ROS 2 Lyrical](https://github.com/valtoryn/warehouse-robotics/issues/273) · [Path too close to a rack](https://github.com/valtoryn/warehouse-robotics/issues/236) |
+| Web, React, three.js | [Map cut off in /wms](https://github.com/valtoryn/warehouse-robotics/issues/270) · [Sign-in for the 3D view](https://github.com/valtoryn/warehouse-robotics/issues/271) · [Errors in panels](https://github.com/valtoryn/warehouse-robotics/issues/314) · [Text size and labels](https://github.com/valtoryn/warehouse-robotics/issues/318) · [Narrow screens](https://github.com/valtoryn/warehouse-robotics/issues/317) · [3D memory growth](https://github.com/valtoryn/warehouse-robotics/issues/272) |
 | Writing and design decisions | [ADR for the MQTT broker](https://github.com/valtoryn/warehouse-robotics/issues/226) · [ADR for the C++ JSON parser](https://github.com/valtoryn/warehouse-robotics/issues/227) · [ADR for the HTTP server](https://github.com/valtoryn/warehouse-robotics/issues/228) |
 | Drives, sensors, a test bench | [CAN bench](https://github.com/valtoryn/warehouse-robotics/issues/18) · [IMU](https://github.com/valtoryn/warehouse-robotics/issues/19) · [Safety channel](https://github.com/valtoryn/warehouse-robotics/issues/20) |
 
 Everything else is under [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue) and [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). Comment on an issue before you start. Reviewing a pull request or reproducing a bug helps as much as writing code.
+
+## Larger pieces of work
+
+Each area below has a parent issue with its tasks, the order of work and what must be true at the end.
+
+| Area | Parent issue | Starts with a design |
+|---|---|---|
+| Independent fleet controllers | [#347](https://github.com/valtoryn/warehouse-robotics/issues/347) | [Order updates and a released base](https://github.com/valtoryn/warehouse-robotics/issues/329) |
+| More robots moving at once | [#348](https://github.com/valtoryn/warehouse-robotics/issues/348) | [Moving reservation window](https://github.com/valtoryn/warehouse-robotics/issues/331) |
+| Drive faults on the virtual bus | [#349](https://github.com/valtoryn/warehouse-robotics/issues/349) | [Comparison with ros2_canopen](https://github.com/valtoryn/warehouse-robotics/issues/338) |
+| One web page | [#350](https://github.com/valtoryn/warehouse-robotics/issues/350) | [Plan for the merge](https://github.com/valtoryn/warehouse-robotics/issues/321) |
+| Simulation with several robots | [#351](https://github.com/valtoryn/warehouse-robotics/issues/351) | [Transform design](https://github.com/valtoryn/warehouse-robotics/issues/339) |
+| HTTP API | [#352](https://github.com/valtoryn/warehouse-robotics/issues/352) | [OpenAPI description](https://github.com/valtoryn/warehouse-robotics/issues/298) |
+| Type checks | [#353](https://github.com/valtoryn/warehouse-robotics/issues/353) | None needed |
+
+For a task that starts with a design, post a short outline in the issue. One person or a small group can then take the steps in order, each as its own pull request.
 
 ## Milestones
 
