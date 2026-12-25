@@ -75,6 +75,15 @@ def _optional_text(value: Any, name: str) -> str | None:
         raise _bad_request(f"'{name}' must be a string")
     return value
 
+def _optional_id(value: Any, name: str) -> str | None:
+    """Like ``_optional_text``, for an id that the caller chooses and that appears in URLs."""
+    text = _optional_text(value, name)
+    if text is not None and not ORDER_ID_PATTERN.fullmatch(text):
+        raise _bad_request(
+            f"'{name}' must be 1-64 characters from A-Z a-z 0-9 . _ : - and start with a letter or digit"
+        )
+    return text
+
 def _required_text(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise _bad_request(f"'{name}' is required and must be a non-empty string")
