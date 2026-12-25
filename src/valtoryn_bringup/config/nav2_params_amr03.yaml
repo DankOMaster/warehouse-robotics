@@ -288,9 +288,9 @@ docking_server:
       use_stall_detection: false
     docks: ["station_dock"]
     station_dock:
-      type: "opennav_docking::SimpleChargingDock"
+      type: "simple_charging_dock"  # the plugin instance above, not its class
       frame: "map"
-      pose: [-7.0, 4.0, 0.0]
+      pose: [-8.5, 6.3, 0.0]  # charge_west in facilities/warehouse_ref.yaml
 
 lifecycle_manager_localization:
   ros__parameters:
