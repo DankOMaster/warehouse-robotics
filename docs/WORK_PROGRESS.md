@@ -4,6 +4,15 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-25: first fixes from the audit
+
+What changed for users is in the [changelog](../CHANGELOG.md). This entry covers the rest.
+
+- Milestone 1: the high-severity findings about commands, orders and checks are fixed ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276), [#277](https://github.com/valtoryn/warehouse-robotics/pull/277), [#279](https://github.com/valtoryn/warehouse-robotics/pull/279), [#280](https://github.com/valtoryn/warehouse-robotics/pull/280)). The motion gate was run in Gazebo with two robots; a denial was tested on one of them. Open in this milestone: [#278](https://github.com/valtoryn/warehouse-robotics/issues/278), [#281](https://github.com/valtoryn/warehouse-robotics/issues/281), [#282](https://github.com/valtoryn/warehouse-robotics/issues/282) and the tasks added on this day.
+- Outside contributions: Muzzy5150 fixed the task executor's loop rate ([#283](https://github.com/valtoryn/warehouse-robotics/pull/283)); osamaPY fixed integer, SKU and token checks ([#285](https://github.com/valtoryn/warehouse-robotics/pull/285), [#288](https://github.com/valtoryn/warehouse-robotics/pull/288), [#355](https://github.com/valtoryn/warehouse-robotics/pull/355)); DankOMaster fixed the replenish and battery checks and added API tests ([#286](https://github.com/valtoryn/warehouse-robotics/pull/286), [#289](https://github.com/valtoryn/warehouse-robotics/pull/289), [#290](https://github.com/valtoryn/warehouse-robotics/pull/290)).
+- The remaining audit findings were checked against `main` and filed as #291 to #346 under seven parent issues, #347 to #353 ([#354](https://github.com/valtoryn/warehouse-robotics/pull/354)).
+- The maintainers now write the project documents. Contributors document their change in the code and in the pull request ([CONTRIBUTING.md](../CONTRIBUTING.md#documentation)).
+
 ## 2026-12-24: audit verification, research and a new roadmap
 
 - [#255](https://github.com/valtoryn/warehouse-robotics/pull/255) added research notes R09 to R14 and an addendum to the repository audit: seven findings re-checked on Linux and eleven new ones.
@@ -59,4 +68,4 @@ Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims
 
 ## Next
 
-Phase 2 of the quality roadmap (steps 2.2 to 2.4), then phases 3 to 7. Physical hardware validation is not demonstrated; see issues #18 to #23.
+The open tasks of milestone 1, then milestones 2 to 5 in the [roadmap](../ROADMAP.md), which can run side by side. Physical hardware validation is not demonstrated; see issues #18 to #23.

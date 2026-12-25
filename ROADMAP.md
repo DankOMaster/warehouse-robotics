@@ -14,7 +14,7 @@ You do not need a robot. Most of the open work needs only Python and a laptop.
 
 | You know | Start with |
 |---|---|
-| Python, first contribution | [Existing SKU is overwritten](https://github.com/valtoryn/warehouse-robotics/issues/291) · [Inventory fields](https://github.com/valtoryn/warehouse-robotics/issues/292) · [Scenario builder input](https://github.com/valtoryn/warehouse-robotics/issues/293) · [Stop switch values](https://github.com/valtoryn/warehouse-robotics/issues/294) · [Empty token file](https://github.com/valtoryn/warehouse-robotics/issues/265) |
+| Python, first contribution | [Existing SKU is overwritten](https://github.com/valtoryn/warehouse-robotics/issues/291) · [Inventory fields](https://github.com/valtoryn/warehouse-robotics/issues/292) · [Scenario builder input](https://github.com/valtoryn/warehouse-robotics/issues/293) · [Stop switch values](https://github.com/valtoryn/warehouse-robotics/issues/294) · [Type checks for six modules](https://github.com/valtoryn/warehouse-robotics/issues/307) |
 | Python, tests and tools | [v2 API route tests](https://github.com/valtoryn/warehouse-robotics/issues/297) · [Type checks](https://github.com/valtoryn/warehouse-robotics/issues/353) · [TLS self-check](https://github.com/valtoryn/warehouse-robotics/issues/299) · [Windows and macOS](https://github.com/valtoryn/warehouse-robotics/issues/306) |
 | Algorithms and graphs | [Paused robots get new orders](https://github.com/valtoryn/warehouse-robotics/issues/278) · [Slow step when orders wait](https://github.com/valtoryn/warehouse-robotics/issues/260) · [Find dead ends in a map](https://github.com/valtoryn/warehouse-robotics/issues/261) · [Orders wait when robots are busy](https://github.com/valtoryn/warehouse-robotics/issues/330) |
 | MQTT, VDA 5050, fleet software | [Last will value](https://github.com/valtoryn/warehouse-robotics/issues/256) · [instantActions format](https://github.com/valtoryn/warehouse-robotics/issues/257) · [Message schemas](https://github.com/valtoryn/warehouse-robotics/issues/322) · [Unsupported actions](https://github.com/valtoryn/warehouse-robotics/issues/323) · [Test with NVIDIA Mission Dispatch](https://github.com/valtoryn/warehouse-robotics/issues/259) |
@@ -59,7 +59,7 @@ After that: a second chassis type that is not differential drive, module interfa
 
 ## Always welcome
 
-Bug fixes, tests (the coverage floor is 65 % and the target 75 %), documentation corrections, and measurements that state the command, machine and commit.
+Bug fixes, tests (the coverage floor is 65 % and the target 75 %), reports of wrong documentation, and measurements that state the command, machine and commit.
 
 ## Please ask first
 

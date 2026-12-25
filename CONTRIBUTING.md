@@ -4,13 +4,13 @@ Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contrib
 
 ## Ways to contribute
 
-Bug reports, fixes, tests, documentation corrections, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
+Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
 
 ## Your first contribution
 
 1. Fork the repository on GitHub and clone your fork.
 2. Create a branch from the latest `main`: `git switch -c fix/short-description`.
-3. Install the tools (see [Local validation](#local-validation)) and make one focused change with its tests and documentation.
+3. Install the tools (see [Local validation](#local-validation)) and make one focused change with its tests. Describe the change in the code and in the pull request; see [Documentation](#documentation) for who writes what.
 4. Run `bash .github/scripts/python-checks.sh` and `python tools/check_docs.py`. They are what CI runs, so a clean local run means CI should pass.
 5. Push your branch and open a pull request against `main`. The template asks for the problem, what you ran, the evidence level and the risks.
 6. Wait for CI and a review. For a first pull request a maintainer may need to approve the workflow run. Reviews are volunteer work and take time; a short, focused change is reviewed faster than a large one.
@@ -81,7 +81,7 @@ A pull request should:
 - Include tests for changed behavior and regression coverage for fixed defects.
 - Include a concise validation record with commands, environment, and results.
 - Call out unresolved risks, skipped tests, hardware dependencies, and evidence limitations.
-- Update the implementation-status and related documents when implementation or validation status changes.
+- Say in the description what a user will notice: a new option, a different answer, an input that is now refused. The maintainers use this for the project documents.
 - Be current with `main` when you merge. Two pull requests that each pass CI can fail together (on 12 December 2026 a new test file broke a packaging guard added by another pull request). Update your branch from `main` and rerun the local checks before merging.
 
 Use descriptive titles and conventional, scoped commits (for example, `fix(drive): reject non-finite wheel commands`). Keep the PR focused; avoid unrelated formatting or generated artifacts.
@@ -117,6 +117,25 @@ You may use AI coding tools. The rules are the same as for any change: you are r
 
 ## Documentation
 
+### Who writes what
+
+| Text | Written by |
+|---|---|
+| Docstrings, code comments, `--help` texts, error messages, test names | The author of the change, in the same pull request |
+| What changed for users, and how it was checked | The author, in the pull request description |
+| `README.md`, `ROADMAP.md`, `CHANGELOG.md` and the other documents at the top level; everything under `docs/` | The maintainers |
+
+If you are not a maintainer, please leave the project documents out of your pull request. The maintainers update them after the merge, so that status claims, wording and evidence labels stay consistent, and two pull requests do not edit the same table. The changelog names you and links your pull request.
+
+There are two exceptions:
+
+- **An issue asks for a document**, for example an ADR, a comparison or a measurement report. Include your draft in the pull request, or post it in the issue. A maintainer may edit the text before or after the merge.
+- **You add third-party material.** Then update `THIRD_PARTY_NOTICES.md` in the same pull request.
+
+If a document is wrong or unclear, open a [documentation issue](https://github.com/valtoryn/warehouse-robotics/issues/new/choose). Quote the sentence and say what the code does instead. That is a useful contribution too.
+
+### Rules for documents
+
 Technical sources belong under `docs/` in the appropriate research, architecture, engineering, or references directory. Cite only sources actually inspected. Record title, organization, URL, revision/publication date when available, access date, and the claim the source supports. For paywalled standards, state that the full text was not inspected unless it was.
 
-Run `python tools/check_docs.py` before opening a documentation PR. It checks internal links, anchors, source IDs, and document structure.
+Run `python tools/check_docs.py` after changing a document. It checks internal links, anchors, source IDs, and document structure.

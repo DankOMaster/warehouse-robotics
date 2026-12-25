@@ -115,13 +115,14 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Validation strategy](docs/engineering/VALIDATION_STRATEGY.md) | E0 to E4 engineering evidence and separate L0 to L4 safety evidence |
 | [Fault-reaction matrix](docs/engineering/FAULT_REACTION_MATRIX.md) | What software does on each fault today, and the hardware reactions still undefined |
 | [Site pilot protocol](docs/engineering/SITE_PILOT.md) | Requirements and evidence gate for a future E4 site pilot |
+| [Changelog](CHANGELOG.md) | Changes that users will notice |
 | [Work progress](docs/WORK_PROGRESS.md) | Dated log of changes, newest first |
 | [Contributing](CONTRIBUTING.md) | Development workflow and evidence standards |
 | [Security policy](SECURITY.md) | Vulnerability reporting and safety disclaimer |
 
 ## Contributing
 
-Contributions are welcome: bug fixes, tests, documentation, measurements and hardware validation. You do not need a robot: most open work needs only Python and a laptop. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. AI-assisted pull requests are welcome but must disclose the assistance; point your tool at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
+Contributions are welcome: bug fixes, tests, measurements and hardware validation. You do not need a robot: most open work needs only Python and a laptop. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. AI-assisted pull requests are welcome but must disclose the assistance; point your tool at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
 
 ## Ownership and license
 

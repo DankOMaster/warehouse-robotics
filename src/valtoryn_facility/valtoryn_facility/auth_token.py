@@ -31,6 +31,8 @@ def resolve_token(
     or if the token file cannot be read or is empty."""
     environ = os.environ if environ is None else environ
     warnings: list[str] = []
+    if cli_token is not None and not cli_token.strip():
+        raise TokenError("the command-line token is empty")
     if cli_token and token_file:
         raise TokenError("use either a command-line token or a token file, not both")
     token = cli_token or None
@@ -44,8 +46,9 @@ def resolve_token(
     if token_file is not None:
         try:
             lines = Path(token_file).read_text(encoding="utf-8").splitlines()
-        except OSError as exc:
-            raise TokenError(f"cannot read token file: {exc.strerror or exc}") from exc
+        except (OSError, UnicodeDecodeError) as exc:
+            detail = getattr(exc, "strerror", None) or str(exc)
+            raise TokenError(f"cannot read token file: {detail}") from exc
         token = lines[0].strip() if lines else ""
         if not token:
             raise TokenError("token file is empty")

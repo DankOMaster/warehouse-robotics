@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import threading
 import urllib.error
@@ -50,6 +49,7 @@ from valtoryn_facility.api import (  # noqa: E402
     make_server,
     stderr_log,
 )
+from valtoryn_facility.auth_token import TokenError, resolve_token  # noqa: E402
 from valtoryn_facility.coordinator import FleetCoordinator  # noqa: E402
 from valtoryn_facility.facility_model import load_facility  # noqa: E402
 from valtoryn_facility.sim import LiveSimController  # noqa: E402
@@ -162,20 +162,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    token = args.token
-    if args.token:
-        print(
-            "WARNING: --token exposes the secret in the process list; "
-            "prefer VALTORYN_API_TOKEN or --token-file",
-            file=sys.stderr,
-        )
-    if token is None:
-        token = os.environ.get("VALTORYN_API_TOKEN") or None
-    if args.token_file is not None:
-        token = args.token_file.read_text(encoding="utf-8").splitlines()[0].strip()
-    if args.token and args.token_file:
-        print("ERROR: use either --token or --token-file, not both", file=sys.stderr)
+    try:
+        token, token_warnings = resolve_token(args.token, args.token_file)
+    except TokenError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 1
+    for warning in token_warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
     credentials = None
     if args.credentials_file is not None:
         if token is not None:

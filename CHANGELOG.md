@@ -1,0 +1,54 @@
+# Changelog
+
+Changes that matter to someone who runs the software, connects to it or builds on it, newest first. The maintainers write this file. There has been no release yet, so everything is under *Unreleased*; the package version is 0.1.0.
+
+This file starts on 22 December 2026. Earlier changes, and internal work such as module splits, are in the [work log](docs/WORK_PROGRESS.md). What works today, and with which evidence, is in the [implementation status](docs/engineering/IMPLEMENTATION_STATUS.md). Nothing listed here has been tested on a physical robot.
+
+## Unreleased
+
+### Changed: check these if you use the API, the gateway or the tools
+
+- **VDA 5050 orders:** an order that is not fully released is refused. Before, the robot was driven past the released part. An order update is refused, and so is an `orderId` that another robot already uses. A repeated message is ignored. ([#280](https://github.com/valtoryn/warehouse-robotics/pull/280))
+- **Whole numbers in the API:** `priority`, `quantity` and other integer fields refuse text, `true`/`false`, `null` and fractions with 400. `1.0` is still accepted. (osamaPY, [#285](https://github.com/valtoryn/warehouse-robotics/pull/285))
+- **Robot ids:** a new robot id must have 1 to 64 letters, digits or `. _ : -` and start with a letter or digit. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
+- **Customer orders:** an order line without a `sku` is refused with 400. Before, it silently became `SKU-102`. ([#242](https://github.com/valtoryn/warehouse-robotics/pull/242))
+- **Server token:** `serve_fleet_api.py` and `fleet_ros_bridge.py` stop with an error when the token on the command line is empty. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
+- **Checks without evidence:** `run_scenarios.py` fails when scenario metrics are missing or unreadable, `check_identity.py` fails when a motion module declares no identity, and `check_config.py` refuses a version range it cannot read. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
+- **Simulated robot:** the base has two driven wheels and two passive casters, like the reference specification. ([#235](https://github.com/valtoryn/warehouse-robotics/pull/235))
+
+### Fixed
+
+Orders and fleet
+
+- A cancelled order stays cancelled. Clearing tasks or cancelling a customer order used to leave it in the queue, and it was dispatched later. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
+- A robot that is paused or on its way to a charger is no longer sent to a siding to let others pass. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
+- The shift log keeps recording after the event buffer is full. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
+- The simulated clock continues after a restart from a state file. Older state files still load. ([#279](https://github.com/valtoryn/warehouse-robotics/pull/279))
+- Battery levels and distances that are not finite numbers in range are refused, so a battery level stays between 0 and 1. (DankOMaster, [#290](https://github.com/valtoryn/warehouse-robotics/pull/290))
+
+HTTP API and server
+
+- A request with a robot id, start node or SKU that is not text is refused before anything changes. Before, such a robot id could make later requests fail with 500. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
+- Adding or replenishing an item without a valid `sku` returns 400. An unknown SKU still returns 404 when replenishing. (DankOMaster, [#289](https://github.com/valtoryn/warehouse-robotics/pull/289); osamaPY, [#288](https://github.com/valtoryn/warehouse-robotics/pull/288))
+- An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
+
+ROS 2 and simulation
+
+- With `safety_gate:=True`, the motion gate is the only publisher of the drive command, and each robot has its own gate. Before, Nav2's collision monitor published next to it, and the extra robots had no gate. The gate is a software function, not a certified safety function. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
+- The gate sends zero velocity when the last request is older than 0.5 s. Before, it repeated the last request without end. ([#277](https://github.com/valtoryn/warehouse-robotics/pull/277))
+- The Nav2 dock is at the charger and names the right plugin. No docking run has been done yet. ([#279](https://github.com/valtoryn/warehouse-robotics/pull/279))
+- The task executor refuses a `loop_rate_hz` that is zero, negative or not finite, and shuts down on every exit path. (Muzzy5150, [#283](https://github.com/valtoryn/warehouse-robotics/pull/283))
+
+Tools
+
+- `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
+- `check_docs.py` checks only files that git knows, so a virtual environment in the checkout is not scanned. (omar-aloush, [#240](https://github.com/valtoryn/warehouse-robotics/pull/240))
+- `check_docs.py --build-sources` no longer deletes sources. ([#247](https://github.com/valtoryn/warehouse-robotics/pull/247))
+
+### Known gaps
+
+- Nothing tells the drive to stop when the drive daemon dies ([#334](https://github.com/valtoryn/warehouse-robotics/issues/334)).
+- The gateway accepts VDA 5050 actions in an order but does not perform them ([#323](https://github.com/valtoryn/warehouse-robotics/issues/323)).
+- Adding an SKU that already exists overwrites the stored item ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)).
+
+The other open work is in the [roadmap](ROADMAP.md).

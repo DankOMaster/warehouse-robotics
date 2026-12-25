@@ -14,7 +14,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = (
-    "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "SUPPORT.md", "ROADMAP.md",
+    "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "SUPPORT.md", "ROADMAP.md", "CHANGELOG.md",
     "AGENTS.md", "CLAUDE.md", "LICENSE", "COPYRIGHT.md", "NOTICE", "RELICENSING.md",
     ".github/PULL_REQUEST_TEMPLATE.md", ".github/CODEOWNERS", ".github/copilot-instructions.md",
     ".github/ISSUE_TEMPLATE/config.yml", ".editorconfig",
@@ -102,6 +102,11 @@ class AgentGuidanceTests(unittest.TestCase):
         self.assertIn("disclose AI assistance", text("AGENTS.md"))
         # Disclosure goes in the description; commits stay free of AI trailers.
         self.assertIn("do not add AI tools as commit co-authors", text("CONTRIBUTING.md"))
+
+    def test_project_documents_are_left_to_the_maintainers(self):
+        self.assertIn("leave the project documents out of your pull request", text("CONTRIBUTING.md"))
+        self.assertIn("**Project documents.**", text("AGENTS.md"))
+        self.assertIn("I left the project documents", text(".github/PULL_REQUEST_TEMPLATE.md"))
 
     def test_the_contributor_documents_link_each_other(self):
         contributing = text("CONTRIBUTING.md")
