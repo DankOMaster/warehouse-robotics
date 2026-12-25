@@ -25,6 +25,15 @@ Maintainer status describes project responsibilities. It does not, by itself,
 assign or transfer copyright, grant trademark rights, or make a maintainer the
 author of every individual file.
 
+### After merging a pull request
+
+1. Add a line to [CHANGELOG.md](CHANGELOG.md) if a user can notice the change. Name an outside author and link the pull request.
+2. Update [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md) and the related document if behaviour or evidence changed.
+3. If the change closes an audit finding, add it to the resolution log of the audit.
+4. Remove closed issues from [ROADMAP.md](ROADMAP.md).
+
+Several merges can share one documentation change.
+
 ## Copyright and authorship
 
 The project records Valtoryn, Ram Bhogesara, and Pandit Bhavik as the copyright
