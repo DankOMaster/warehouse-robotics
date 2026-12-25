@@ -75,6 +75,11 @@ def _optional_text(value: Any, name: str) -> str | None:
         raise _bad_request(f"'{name}' must be a string")
     return value
 
+def _required_text(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise _bad_request(f"'{name}' is required and must be a non-empty string")
+    return value
+
 def _is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
