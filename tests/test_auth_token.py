@@ -40,6 +40,12 @@ class ResolveTokenTests(unittest.TestCase):
             with self.assertRaises(TokenError):
                 resolve_token("cli", path, {})
 
+    def test_empty_cli_token_is_refused(self):
+        for value in ("", "  "):
+            with self.subTest(value=value):
+                with self.assertRaises(TokenError):
+                    resolve_token(value, None, {})
+
     def test_missing_or_empty_token_file_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(TokenError):

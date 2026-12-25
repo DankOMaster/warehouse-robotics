@@ -14,11 +14,18 @@ from valtoryn_tooling import serve_fleet_api
 def run_main(args: list[str]) -> tuple[int, str]:
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        code = serve_fleet_api.main(args)
+        code = serve_fleet_api.main(["--self-check", "--port", "0", "--quiet", *args])
     return code, err.getvalue()
 
 
 class TokenOptionTests(unittest.TestCase):
+    def test_blank_cli_token_fails_with_a_one_line_error(self):
+        code, err = run_main(["--token", ""])
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err.strip().splitlines(), ["ERROR: the command-line token is empty"]
+        )
+
     def test_empty_token_file_fails_with_a_one_line_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "empty"
