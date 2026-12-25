@@ -518,7 +518,7 @@ class VdaMqttGateway:
                 else f"this orderId is already used by {known[0]}"
             )
         else:
-            problem = order_problem(document, self.facility)
+            problem = order_problem(document, self.facility, self.service.coordinator.robots[robot_id].at_node)
         if problem is not None:
             self._on_error(f"order {order_id!r} on {robot_id}: {problem}")
             return

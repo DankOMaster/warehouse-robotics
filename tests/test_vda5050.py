@@ -64,6 +64,12 @@ class Vda5050SchemaTests(unittest.TestCase):
         self.assertEqual(order["headerId"], 7)
         self.assertTrue(all(n["released"] for n in order["nodes"]))
 
+    def test_single_node_order_validates_against_v3_schema(self):
+        order = to_vda5050_order(self.facility, "order-single", ["pick_1"])
+        jsonschema.validate(order, ORDER_SCHEMA)
+        self.assertEqual([n["nodeId"] for n in order["nodes"]], ["pick_1"])
+        self.assertEqual(order["edges"], [])
+
     def test_horizon_update_still_validates(self):
         order = to_vda5050_order(
             self.facility, "order-3", self.route.node_ids, released_count=2

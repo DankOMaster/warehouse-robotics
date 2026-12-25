@@ -281,15 +281,17 @@ def to_vda5050_order(
     document validates against ``schemas/vda5050/order.schema.json`` (vendored
     from the VDA5050 v3 schema); live-master interop remains gate G-E.
     """
-    if len(node_ids) < 2:
-        raise ValueError("a VDA 5050 order needs at least two nodes")
+    if not node_ids:
+        raise ValueError("a VDA 5050 order needs at least one node")
     for node_id in node_ids:
         if node_id not in facility.nodes:
             raise KeyError(f"unknown facility node {node_id!r}")
     released = len(node_ids) if released_count is None else int(released_count)
-    if not 2 <= released <= len(node_ids):
+    min_released = 1 if len(node_ids) == 1 else 2
+    if not min_released <= released <= len(node_ids):
         raise ValueError(
-            f"released_count must release at least the first two nodes and at most all {len(node_ids)}"
+            f"released_count must release at least the first {min_released} node(s) "
+            f"and at most all {len(node_ids)}"
         )
 
     nodes = []

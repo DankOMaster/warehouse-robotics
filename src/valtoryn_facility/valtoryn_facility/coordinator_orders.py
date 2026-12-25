@@ -251,6 +251,13 @@ class OrderFlowMixin(_Host):
         self.route_index[robot_id] = 0
         self._log(t, f"{order.order_id} started on {robot_id}")
         started.append(order)
+        if (
+            order.request.task_type == "vda5050_order"
+            and len(node_ids) == 1
+            and not edge_ids
+        ):
+            # The robot already stands on the only node; there is nothing to drive.
+            self._finalise(order, t)
 
     def _try_reserve(
         self,
