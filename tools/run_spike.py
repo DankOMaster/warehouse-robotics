@@ -42,6 +42,16 @@ EXIT_LAUNCH_FAILED = 5
 EXIT_TESTS_FAILED = 6
 
 
+# Only a shell can source the workspace. The script is constant; the setup file and the
+# command arrive as separate arguments, so nothing in them is read as shell code.
+_WITH_SETUP = 'cmd=("$@"); set --; source "${cmd[0]}" && exec "${cmd[@]:1}"'
+
+
+def ros_command(setup: Path, *argv: object) -> list[str]:
+    """The argument list that runs ``argv`` in the sourced ROS workspace."""
+    return ["/bin/bash", "-c", _WITH_SETUP, "bash", str(setup), *map(str, argv)]
+
+
 def check_prerequisites() -> dict[str, bool]:
     return {
         "linux_os": sys.platform.startswith("linux"),
@@ -139,14 +149,11 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
     urdf_arg = f"urdf_path:={gen_dir / 'spike_robot.urdf'}"
     params_arg = f"params_path:={gen_dir / 'ref-amr-diff-v1_controllers.yaml'}"
 
-    launch_cmd = (
-        f"source {setup_file} && "
-        f"ros2 launch {launch_script} {urdf_arg} {params_arg}"
-    )
+    launch_cmd = ros_command(setup_file, "ros2", "launch", launch_script, urdf_arg, params_arg)
 
     log_f = open(log_file, "w", encoding="utf-8")
     proc = subprocess.Popen(
-        launch_cmd, shell=True, executable="/bin/bash",
+        launch_cmd,
         stdout=log_f, stderr=subprocess.STDOUT, text=True,
     )
 
@@ -173,7 +180,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
 
             # Check controller status
             ctrl_check = subprocess.run(
-                ["bash", "-c", f"source {setup_file} && ros2 control list_controllers"],
+                ros_command(setup_file, "ros2", "control", "list_controllers"),
                 capture_output=True, text=True, timeout=5,
             )
             if ctrl_check.returncode == 0:
@@ -184,7 +191,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
 
             # Check topic advertisements
             topic_check = subprocess.run(
-                ["bash", "-c", f"source {setup_file} && ros2 topic list"],
+                ros_command(setup_file, "ros2", "topic", "list"),
                 capture_output=True, text=True, timeout=5,
             )
             if topic_check.returncode == 0:
@@ -208,7 +215,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
             print(f"  Missing topics:  {sorted(expected_topics - verified_topics)}")
             print(f"  JSB active: {jsb_active}, DDC active: {ddc_active}")
             ctrl_out = subprocess.run(
-                ["bash", "-c", f"source {setup_file} && ros2 control list_controllers"],
+                ros_command(setup_file, "ros2", "control", "list_controllers"),
                 capture_output=True, text=True, timeout=5,
             )
             print(f"  Controllers status:\n{ctrl_out.stdout}")
@@ -218,7 +225,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
         # STAGE 5: Verify controllers and hardware interfaces
         print("\n[STAGE 5/7] Verifying controller states and hardware interfaces...")
         hw_check = subprocess.run(
-            ["bash", "-c", f"source {setup_file} && ros2 control list_hardware_interfaces"],
+            ros_command(setup_file, "ros2", "control", "list_hardware_interfaces"),
             capture_output=True, text=True, timeout=5,
         )
         wheel_joints = ["wheel_left_joint", "wheel_right_joint"]
@@ -235,12 +242,11 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
         # STAGE 6: Motion command and odometry verification
         print("\n[STAGE 6/7] Verifying motion command response and odometry...")
         cmd_pub = subprocess.run(
-            [
-                "bash", "-c",
-                f"source {setup_file} && "
-                f"ros2 topic pub --once /diff_drive_controller/cmd_vel geometry_msgs/msg/TwistStamped "
-                f"'{{header: {{frame_id: \"base_link\"}}, twist: {{linear: {{x: 0.5}}}}}}'"
-            ],
+            ros_command(
+                setup_file, "ros2", "topic", "pub", "--once",
+                "/diff_drive_controller/cmd_vel", "geometry_msgs/msg/TwistStamped",
+                '{header: {frame_id: "base_link"}, twist: {linear: {x: 0.5}}}',
+            ),
             capture_output=True, text=True, timeout=5,
         )
         if cmd_pub.returncode != 0:
@@ -251,11 +257,7 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
         # Read back odometry
         time.sleep(0.5)
         odom_echo = subprocess.run(
-            [
-                "bash", "-c",
-                f"source {setup_file} && "
-                f"ros2 topic echo --once /diff_drive_controller/odom"
-            ],
+            ros_command(setup_file, "ros2", "topic", "echo", "--once", "/diff_drive_controller/odom"),
             capture_output=True, text=True, timeout=5,
         )
         if odom_echo.returncode != 0 or "position" not in odom_echo.stdout:
@@ -267,11 +269,10 @@ def run_stage_launch_and_verify(timeout: int = 25) -> bool:
         # STAGE 7: Run automated ROS integration tests
         print("\n[STAGE 7/7] Running automated ROS 2 integration tests...")
         test_run = subprocess.run(
-            [
-                "bash", "-c",
-                f"source {setup_file} && "
-                f"python3 -m unittest tests/test_ros_lifecycle.py tests/test_ros_motion.py -v"
-            ],
+            ros_command(
+                setup_file, "python3", "-m", "unittest",
+                "tests/test_ros_lifecycle.py", "tests/test_ros_motion.py", "-v",
+            ),
             capture_output=True, text=True, timeout=90,
         )
         print(test_run.stdout)

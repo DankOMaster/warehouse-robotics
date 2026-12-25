@@ -36,6 +36,7 @@ from valtoryn_tooling.run_multi_robot_check import (
     EXIT_SUCCESS,
     bash,
     bash_retry,
+    ros_command,
     service_call,
     sh,
 )
@@ -232,23 +233,21 @@ def run_three_robot_bridge_orders(
     metrics_file = ROOT / "generated" / "fleet_3robot_metrics.json"
     metrics_file.unlink(missing_ok=True)
     facility_yaml = ROOT / "facilities" / "warehouse_3robot_congestion.yaml"
-    bridge_cmd = (
-        f"source {setup} && cd {ROOT} && "
-        "exec python3 tools/fleet_ros_bridge.py "
-        f"--facility {facility_yaml} "
-        "--robot amr_01:pick_1:/:-1.570796 "
-        "--robot amr_02:pick_2:/amr02:1.570796 "
-        "--robot amr_03:aisle_s_mid:/amr03:0.0 "
-        "--use-sim-time "
-        f"--min-separation {min_separation:g} "
-        f"--state-out {state_file} "
-        f"--metrics-out {metrics_file}"
+    bridge_cmd = ros_command(
+        setup, "python3", "tools/fleet_ros_bridge.py",
+        "--facility", facility_yaml,
+        "--robot", "amr_01:pick_1:/:-1.570796",
+        "--robot", "amr_02:pick_2:/amr02:1.570796",
+        "--robot", "amr_03:aisle_s_mid:/amr03:0.0",
+        "--use-sim-time",
+        "--min-separation", f"{min_separation:g}",
+        "--state-out", state_file,
+        "--metrics-out", metrics_file,
     )
     with open(bridge_log, "w", encoding="utf-8") as bf:
         bridge = subprocess.Popen(
             bridge_cmd,
-            shell=True,
-            executable="/bin/bash",
+            cwd=ROOT,
             stdout=bf,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -302,7 +301,7 @@ def run_three_robot_bridge_orders(
                 "}"
             )
             submit = bash_retry(
-                f"ros2 service call /fleet/submit_order valtoryn_interfaces/srv/SubmitOrder '{req}'",
+                ["ros2", "service", "call", "/fleet/submit_order", "valtoryn_interfaces/srv/SubmitOrder", req],
                 setup,
                 timeout=30.0,
                 attempts=3,
@@ -326,7 +325,7 @@ def run_three_robot_bridge_orders(
         while pending and time.time() < end:
             if poll_iter % 3 == 0:
                 gz_pose_res = sh(
-                    f"timeout 2 gz topic -e -n 1 -t {WORLD_POSE_TOPIC}",
+                    ["timeout", "2", "gz", "topic", "-e", "-n", "1", "-t", WORLD_POSE_TOPIC],
                     timeout=4.0,
                 )
                 gz_poses = parse_gz_robot_poses(gz_pose_res.stdout)
@@ -490,22 +489,19 @@ def main(argv: list[str] | None = None) -> int:
     sim_log = gen / "fleet_3robot_sim.log"
     report_path = gen / "gazebo_3robot_report.json"
     world_path = ROOT / "worlds" / "warehouse_3robot_congestion.sdf"
-    launch_cmd = (
-        f"source {setup} && "
-        "exec ros2 launch valtoryn_bringup warehouse_sim.launch.py "
-        f"headless:=True fleet:=True third_robot:=True "
-        f"world:={world_path} "
-        f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'} "
-        f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'} "
-        f"robot3_urdf_path:={gen / 'ref-amr03_gazebo.urdf'} "
-        "robot3_x_pose:=0.0 robot3_y_pose:=-2.9 robot3_yaw:=0.0"
+    launch_cmd = ros_command(
+        setup, "ros2", "launch", "valtoryn_bringup", "warehouse_sim.launch.py",
+        "headless:=True", "fleet:=True", "third_robot:=True",
+        f"world:={world_path}",
+        f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'}",
+        f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}",
+        f"robot3_urdf_path:={gen / 'ref-amr03_gazebo.urdf'}",
+        "robot3_x_pose:=0.0", "robot3_y_pose:=-2.9", "robot3_yaw:=0.0",
     )
     print("[2/5] Launching 3-robot Gazebo Harmonic & Nav2 stack...")
     with open(sim_log, "w", encoding="utf-8") as lf:
         proc = subprocess.Popen(
             launch_cmd,
-            shell=True,
-            executable="/bin/bash",
             stdout=lf,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -555,7 +551,7 @@ def main(argv: list[str] | None = None) -> int:
         sim_time_ok = all(
             "true"
             in bash_retry(
-                f"ros2 param get {node} use_sim_time",
+                ["ros2", "param", "get", node, "use_sim_time"],
                 setup,
                 10,
                 attempts=2,
