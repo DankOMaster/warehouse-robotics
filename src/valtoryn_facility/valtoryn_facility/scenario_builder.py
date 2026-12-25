@@ -143,9 +143,20 @@ class ScenarioBuilderStore:
             )
 
         tasks: list[dict[str, Any]] = []
+        sorted_valid_nodes = sorted(valid_nodes) if valid_nodes else []
+        default_pickup = (
+            "pick_1"
+            if valid_nodes is None or "pick_1" in valid_nodes or not sorted_valid_nodes
+            else sorted_valid_nodes[0]
+        )
+        default_dropoff = (
+            "drop_1"
+            if valid_nodes is None or "drop_1" in valid_nodes or not sorted_valid_nodes
+            else sorted_valid_nodes[-1]
+        )
         for i, t in enumerate(_list_of(payload.get("tasks", []), "tasks", dict)[:30]):
-            pickup_node = _optional_str(t.get("pickup_node"), f"tasks[{i}].pickup_node") or "pick_1"
-            dropoff_node = _optional_str(t.get("dropoff_node"), f"tasks[{i}].dropoff_node") or "drop_1"
+            pickup_node = _optional_str(t.get("pickup_node"), f"tasks[{i}].pickup_node") or default_pickup
+            dropoff_node = _optional_str(t.get("dropoff_node"), f"tasks[{i}].dropoff_node") or default_dropoff
             if valid_nodes is not None:
                 if pickup_node not in valid_nodes:
                     raise ValueError(f"tasks[{i}].pickup_node unknown node {pickup_node!r}")

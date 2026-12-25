@@ -156,9 +156,9 @@ class ScenarioMixin(_Host):
             valid_nodes=self.facility.nodes,
             valid_edges=self.facility.edges,
         )
-        self.reset_simulation(robot_count=len(spec["robots"]))
         with self.service._lock:
             with self._lock:
+                self.reset_simulation(robot_count=len(spec["robots"]))
                 self.active_scenario = spec["name"]
                 self.algorithm = spec["algorithm"]  # type: ignore[assignment]
                 self.warehouse_dims = {"width_m": spec["width_m"], "depth_m": spec["depth_m"]}
@@ -181,12 +181,12 @@ class ScenarioMixin(_Host):
                 for obs in spec["obstacles"]:
                     if obs.get("edge_ids") or obs.get("node_ids"):
                         self.add_obstacle(obs)
-        for task in spec["tasks"]:
-            self.create_v2_task(
-                pickup_node=task["pickup_node"],
-                dropoff_node=task["dropoff_node"],
-                priority=task["priority"],
-                sku=task["sku"] or None,
-            )
+                for task in spec["tasks"]:
+                    self.create_v2_task(
+                        pickup_node=task["pickup_node"],
+                        dropoff_node=task["dropoff_node"],
+                        priority=task["priority"],
+                        sku=task["sku"] or None,
+                    )
         self._log("scenario", f"Launched custom scenario '{spec['name']}'")
         return {"scenario": spec, "state": self.v2_state()}

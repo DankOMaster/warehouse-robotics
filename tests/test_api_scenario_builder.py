@@ -132,3 +132,14 @@ class ScenarioBuilderInputTests(ScopeTestBase):
         robots = payload["state"]["robots"]
         self.assertEqual([r["robot_id"] for r in robots], ["auto_01"])
         self.assertIn(robots[0]["at_node"], valid_nodes)
+
+    def test_omitted_task_endpoints_default_to_valid_facility_nodes(self) -> None:
+        from valtoryn_facility.scenario_builder import ScenarioBuilderStore
+
+        spec = ScenarioBuilderStore.validate(
+            {"name": "Custom map", "tasks": [{"priority": 2}]},
+            valid_nodes={"zone_a", "zone_b"},
+            valid_edges=set(),
+        )
+        self.assertEqual(spec["tasks"][0]["pickup_node"], "zone_a")
+        self.assertEqual(spec["tasks"][0]["dropoff_node"], "zone_b")

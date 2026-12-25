@@ -32,12 +32,14 @@ export function BuilderPanel() {
   }, [refresh]);
 
   const buildConfig = (): CustomScenarioConfig => {
+    // Derive pickup/dropoff nodes and obstacle edges from the loaded facility so custom
+    // facilities lacking fixed names (pick_*, drop_*, e_bmid_bme) still pass strict backend
+    // validation; fall back to default names only before the initial facility state loads.
     const nodeIds = facility?.nodes.map((n) => n.id) ?? [];
     const edgeIds = facility?.edges.map((e) => e.id) ?? [];
     const pickCandidates = nodeIds.filter((id) => id.startsWith('pick_'));
     const dropCandidates = nodeIds.filter((id) => id.startsWith('drop_'));
     const picks = pickCandidates.length > 0 ? pickCandidates : nodeIds;
-    const drops = dropCandidates.length > 0 ? dropCandidates : [...nodeIds].reverse();
     const obstacleEdge = edgeIds.includes('e_bmid_bme') ? 'e_bmid_bme' : edgeIds[0];
 
     return {
@@ -56,12 +58,23 @@ export function BuilderPanel() {
         addObstacle && (obstacleEdge || !facility)
           ? [{ label: 'Builder Hazard', edge_ids: [obstacleEdge ?? 'e_bmid_bme'], node_ids: [] }]
           : [],
-      tasks: Array.from({ length: taskCount }, (_, i) => ({
-        pickup_node: picks.length > 0 ? picks[i % picks.length] : `pick_${(i % 4) + 1}`,
-        dropoff_node: drops.length > 0 ? drops[(i + 1) % drops.length] : `drop_${((i + 1) % 4) + 1}`,
-        priority: i % 3,
-        sku: `SKU-10${(i % 8) + 1}`,
-      })),
+      tasks: Array.from({ length: taskCount }, (_, i) => {
+        const pickupNode = picks.length > 0 ? picks[i % picks.length] : `pick_${(i % 4) + 1}`;
+        // When using the generic node fallback (e.g. a 2-node map), step forward by 1 in
+        // `picks` so pickup and dropoff stay distinct instead of colliding on the same node.
+        const dropoffNode =
+          dropCandidates.length > 0
+            ? dropCandidates[(i + 1) % dropCandidates.length]
+            : picks.length > 0
+              ? picks[(i + 1) % picks.length]
+              : `drop_${((i + 1) % 4) + 1}`;
+        return {
+          pickup_node: pickupNode,
+          dropoff_node: dropoffNode,
+          priority: i % 3,
+          sku: `SKU-10${(i % 8) + 1}`,
+        };
+      }),
     };
   };
 
