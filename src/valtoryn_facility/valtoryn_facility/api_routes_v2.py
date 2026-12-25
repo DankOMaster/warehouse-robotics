@@ -143,17 +143,26 @@ class V2RoutesMixin(_Host):
 
     def post_v2_inventory_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
         sku = _required_text(body.get("sku"), "sku")
+        location = _required_text(body.get("location_node", "pick_1"), "location_node").strip()
+        weight = _float_value(body.get("unit_weight_kg", 2.5), "unit_weight_kg")
+        threshold = _int_value(body.get("min_threshold", 8), "min_threshold")
         try:
+            if location not in self.service.facility.nodes:
+                raise ValueError("location_node must be a node in the facility")
+            if weight < 0:
+                raise ValueError("unit_weight_kg must be non-negative")
+            if threshold < 0:
+                raise ValueError("min_threshold must be non-negative")
             item = self.service.twin.inventory.add_item(
                 sku=sku,
-                name=str(body.get("name", sku)),
-                category=str(body.get("category", "General")),
-                location_node=str(body.get("location_node", "pick_1")),
-                shelf_code=str(body.get("shelf_code", "Shelf A1")),
+                name=_required_text(body.get("name", sku), "name"),
+                category=_required_text(body.get("category", "General"), "category"),
+                location_node=location,
+                shelf_code=_required_text(body.get("shelf_code", "Shelf A1"), "shelf_code"),
                 quantity=_int_value(body.get("quantity", 20), "quantity"),
-                min_threshold=_int_value(body.get("min_threshold", 8), "min_threshold"),
+                min_threshold=threshold,
                 max_capacity=_int_value(body.get("max_capacity", 100), "max_capacity"),
-                unit_weight_kg=_float_value(body.get("unit_weight_kg", 2.5), "unit_weight_kg"),
+                unit_weight_kg=weight,
                 barcode=_optional_text(body.get("barcode"), "barcode"),
                 timestamp=self.service.twin.now(),
             )
