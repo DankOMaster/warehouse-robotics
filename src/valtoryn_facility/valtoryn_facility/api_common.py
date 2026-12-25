@@ -43,13 +43,15 @@ def _bad_request(detail: str) -> ApiError:
     return ApiError(400, "INVALID_REQUEST", detail)
 
 def _int_value(value: Any, name: str, *, low: int | None = None, high: int | None = None) -> int:
-    """Coerce an untrusted JSON/query value to an int or raise a 400."""
-    if isinstance(value, bool) or isinstance(value, (list, dict)) or value is None:
+    """Validate an untrusted JSON value as a whole number or raise a 400."""
+    if isinstance(value, bool):
         raise _bad_request(f"'{name}' must be a whole number")
-    try:
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, float) and math.isfinite(value) and value.is_integer():
         number = int(value)
-    except (TypeError, ValueError):
-        raise _bad_request(f"'{name}' must be a whole number") from None
+    else:
+        raise _bad_request(f"'{name}' must be a whole number")
     if (low is not None and number < low) or (high is not None and number > high):
         raise _bad_request(f"'{name}' must be between {low} and {high}")
     return number

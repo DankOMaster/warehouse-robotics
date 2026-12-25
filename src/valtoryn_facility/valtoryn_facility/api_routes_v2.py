@@ -69,7 +69,7 @@ class V2RoutesMixin(_Host):
             order = self.service.twin.create_v2_task(
                 pickup_node=str(body["pickup_node"]),
                 dropoff_node=str(body["dropoff_node"]),
-                priority=int(body.get("priority", 1)),
+                priority=_int_value(body.get("priority", 1), "priority"),
                 robot_id=body.get("robot_id") or None,
                 sku=body.get("sku") or None,
                 task_type=str(body.get("task_type") or "move_pallet"),
@@ -166,7 +166,12 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def get_v2_inventory_movements(self, match, body, query) -> dict[str, Any]:
-        limit = min(200, max(1, _int_value(query.get("limit", ["60"])[0], "limit")))
+        raw_limit = query.get("limit", ["60"])[0]
+        try:
+            parsed_limit = int(raw_limit)
+        except ValueError:
+            raise ApiError(400, "INVALID_REQUEST", "'limit' must be a whole number") from None
+        limit = min(200, max(1, _int_value(parsed_limit, "limit")))
         return {"movements": self.service.twin.inventory.recent_movements(limit)}
 
     def post_v2_assistant(self, match, body, query) -> dict[str, Any]:
