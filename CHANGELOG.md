@@ -9,6 +9,7 @@ This file starts on 22 December 2026. Earlier changes, and internal work such as
 ### Changed: check these if you use the API, the gateway or the tools
 
 - **VDA 5050 orders:** an order that is not fully released is refused. Before, the robot was driven past the released part. An order update is refused, and so is an `orderId` that another robot already uses. A repeated message is ignored. ([#280](https://github.com/valtoryn/warehouse-robotics/pull/280))
+- **VDA 5050 orders with one node:** accepted when the robot is on that node, and completed at dispatch without driving. Refused when the robot is elsewhere or the node has actions. Before, every such order was refused. (osamaPY, [#358](https://github.com/valtoryn/warehouse-robotics/pull/358))
 - **Whole numbers in the API:** `priority`, `quantity` and other integer fields refuse text, `true`/`false`, `null` and fractions with 400. `1.0` is still accepted. (osamaPY, [#285](https://github.com/valtoryn/warehouse-robotics/pull/285))
 - **Robot ids:** a new robot id must have 1 to 64 letters, digits or `. _ : -` and start with a letter or digit. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
 - **Customer orders:** an order line without a `sku` is refused with 400. Before, it silently became `SKU-102`. ([#242](https://github.com/valtoryn/warehouse-robotics/pull/242))
@@ -43,12 +44,13 @@ Tools
 
 - `check_params.py` uses the path it is given. (Nurik0016, [#234](https://github.com/valtoryn/warehouse-robotics/pull/234))
 - `check_docs.py` checks only files that git knows, so a virtual environment in the checkout is not scanned. (omar-aloush, [#240](https://github.com/valtoryn/warehouse-robotics/pull/240))
+- `check_docs.py` keeps underscores in heading anchors, as GitHub does. (Vuap12, [#253](https://github.com/valtoryn/warehouse-robotics/pull/253))
 - `check_docs.py --build-sources` no longer deletes sources. ([#247](https://github.com/valtoryn/warehouse-robotics/pull/247))
 
 ### Known gaps
 
 - Nothing tells the drive to stop when the drive daemon dies ([#334](https://github.com/valtoryn/warehouse-robotics/issues/334)).
-- The gateway accepts VDA 5050 actions in an order but does not perform them ([#323](https://github.com/valtoryn/warehouse-robotics/issues/323)).
+- The gateway accepts VDA 5050 orders of two or more nodes with actions, but does not perform the actions ([#323](https://github.com/valtoryn/warehouse-robotics/issues/323)).
 - Adding an SKU that already exists overwrites the stored item ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)).
 
 The other open work is in the [roadmap](ROADMAP.md).
