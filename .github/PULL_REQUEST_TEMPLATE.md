@@ -4,7 +4,9 @@
 
 ## What changed
 
-<!-- Affected packages, interfaces, configuration and documents. Keep the change to one problem. -->
+<!-- Affected packages, interfaces and configuration. Keep the change to one problem. -->
+
+**What a user will notice** (a new option, a different answer, an input that is now refused, or "nothing"):
 
 ## Validation
 
@@ -39,7 +41,7 @@ Environment (operating system, Python, ROS and Gazebo if used):
 ## Checklist
 
 - [ ] The change is focused on one problem, with tests for changed behavior (and a regression test for a fixed defect).
-- [ ] Documentation and `docs/engineering/IMPLEMENTATION_STATUS.md` are updated if implementation or validation status changed.
+- [ ] Docstrings, comments and help texts match the change. I left the project documents (`docs/`, `README.md`, `CHANGELOG.md` and similar) to the maintainers, unless the issue asks for a document.
 - [ ] No test or check was deleted, skipped or weakened to make it pass.
 - [ ] No new dependency, or an ADR records it. Third-party material is listed in `THIRD_PARTY_NOTICES.md`.
 - [ ] If `frontend/` changed, `digital_twin/` was rebuilt and committed in the same change.

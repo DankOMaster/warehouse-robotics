@@ -203,7 +203,7 @@ All endpoints are served under `/api/v1/v2`:
 | `GET` | `/api/v1/v2/analytics` | Throughput/hr, avg delivery time, utilization, distance, energy (Wh), route efficiency, aisle congestion |
 | `POST` | `/api/v1/v2/sim/reset` | Reset simulation state with configurable `robot_count` (1–24) |
 | `POST` | `/api/v1/v2/auto-assign` | Toggle automatic task assignment (`{"enabled": true|false}`) |
-| `POST` | `/api/v1/v2/robots/add` | Add an autonomous robot (up to 30 AMRs) |
+| `POST` | `/api/v1/v2/robots/add` | Add a robot (up to 30). Optional `robot_id`: 1 to 64 letters, digits or `. _ : -`, starting with a letter or digit |
 | `POST` | `/api/v1/v2/robots/remove` | Remove an idle or specified robot |
 | `POST` | `/api/v1/v2/robots/{id}/estop` | Engage or clear per-robot emergency stop |
 | `POST` | `/api/v1/v2/estop` / `/estop/release` | Global fleet emergency stop and safe resume |
@@ -214,8 +214,8 @@ All endpoints are served under `/api/v1/v2`:
 | `POST` | `/api/v1/v2/routing/compare` | Benchmark all 3 pathfinding algorithms on any `(start, goal)` pair |
 | `GET/POST/DELETE` | `/api/v1/v2/obstacles` (`/{id}`) | List, inject, or remove runtime dynamic obstacles |
 | `GET` | `/api/v1/v2/inventory` | Query SKU catalog, search/low-stock filter, alerts, and movements |
-| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU |
-| `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry |
+| `POST` | `/api/v1/v2/inventory/items` | Register a new SKU. `sku` is required text. An existing SKU is overwritten ([#291](https://github.com/valtoryn/warehouse-robotics/issues/291)) |
+| `POST` | `/api/v1/v2/inventory/replenish` | Replenish SKU stock and record ledger entry. 400 for a missing `sku`, 404 for an unknown one |
 | `POST` | `/api/v1/v2/assistant` | Execute natural-language command via local rule-based parser |
 | `GET/POST` | `/api/v1/v2/scenarios` (`/run`) | List or launch any of the 7 predefined warehouse scenarios |
 | `GET` | `/api/v1/v2/analytics/export` | Download RFC-4180 CSV analytics report |
