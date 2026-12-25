@@ -34,7 +34,6 @@ def write(root: Path, rel: str, text: str) -> Path:
     return path
 
 
-@unittest.skipUnless(HAS_GIT, "git is not available")
 class SlugifyTests(unittest.TestCase):
     """GitHub keeps underscores in heading anchors (issue #238)."""
 
@@ -48,7 +47,29 @@ class SlugifyTests(unittest.TestCase):
             "valtoryn_facility-package",
         )
 
+    def test_checker_accepts_underscore_anchor_and_reports_stripped_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = write(
+                root,
+                "docs/setup.md",
+                "## ros2_control setup\n\n[ok](#ros2_control-setup)\n",
+            )
+            with mock.patch.object(check_docs, "ROOT", root):
+                self.assertEqual(check_docs.check_links([doc]), [])
 
+                write(
+                    root,
+                    "docs/setup.md",
+                    "## ros2_control setup\n\n[bad](#ros2control-setup)\n",
+                )
+                self.assertEqual(
+                    check_docs.check_links([doc]),
+                    ["docs/setup.md: missing anchor -> #ros2control-setup"],
+                )
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
 class GitFileListTests(unittest.TestCase):
     """The file list comes from git, so ignored paths are never scanned."""
 
