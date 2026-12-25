@@ -64,6 +64,8 @@ def _float_value(value: Any, name: str) -> float:
         number = float(value)
     except (TypeError, ValueError):
         raise _bad_request(f"'{name}' must be a number") from None
+    except OverflowError:
+        raise _bad_request(f"'{name}' must be a finite number") from None
     if not math.isfinite(number):
         raise _bad_request(f"'{name}' must be a finite number")
     return number
@@ -91,6 +93,15 @@ def _required_text(value: Any, name: str) -> str:
 
 def _is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+def _is_finite_number(value: Any) -> TypeGuard[int | float]:
+    """Check numeric JSON values without overflowing on very large integers."""
+    if not _is_number(value):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 class PersistenceFailed(Exception):
     """Writing the state file failed after the in-memory state changed."""

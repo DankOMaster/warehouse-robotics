@@ -60,6 +60,23 @@ class V2InventoryAddSkuTests(ScopeTestBase):
         for collection in ("items", "movements"):
             self.assertNotIn("SKU-BAD", [row["sku"] for row in inventory[collection]])
 
+    def test_overflowing_weight_returns_400_without_mutating_inventory(self) -> None:
+        headers = bearer(OPERATOR.token)
+        for weight in (10**399, -(10**399)):
+            with self.subTest(weight=weight):
+                status, payload = self.request(
+                    "POST", "/v2/inventory/items",
+                    {"sku": "SKU-OVERFLOW", "unit_weight_kg": weight},
+                    headers=headers,
+                )
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertEqual(payload["error"]["detail"], "'unit_weight_kg' must be a finite number")
+        status, inventory = self.request("GET", "/v2/inventory", headers=headers)
+        self.assertEqual(status, 200, inventory)
+        for collection in ("items", "movements"):
+            self.assertNotIn("SKU-OVERFLOW", [row["sku"] for row in inventory[collection]])
+
     def test_omitted_fields_keep_their_defaults(self) -> None:
         status, payload = self.request(
             "POST", "/v2/inventory/items", {"sku": "SKU-NEW"}, headers=bearer(OPERATOR.token)
