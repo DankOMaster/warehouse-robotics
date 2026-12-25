@@ -90,17 +90,25 @@ class CustomerOrderMixin(_Host):
         return co.to_dict()
 
     def cancel_customer_order(self, coid: str) -> dict[str, Any]:
+        """Cancel the order. A line that a robot has already started runs to its end."""
         with self.service._lock:
             order = self.oms.orders.get(coid)
             if order is None:
                 raise KeyError(f"unknown customer order {coid!r}")
+            if order.status == "FULFILLED":
+                return order.to_dict()  # everything was delivered; there is nothing to cancel
+            coord = self.service.coordinator
+            tasks = {t.order_id: t for t in coord.orders}
             for item in order.items:
-                if item.status == "PENDING":
+                task = tasks.get(item.task_id)
+                if task is None:
+                    if item.status == "PENDING":
+                        item.status = "CANCELLED"
+                elif task.state == OrderState.PENDING:
+                    coord.cancel_order(task.order_id, self.now(), reason="customer order cancelled")
                     item.status = "CANCELLED"
-                    for t in self.service.coordinator.orders:
-                        if t.order_id == item.task_id and t.state == OrderState.PENDING:
-                            t.state = OrderState.CANCELLED
-                            t.completed_at = self.now()
+                elif task.state == OrderState.IN_PROGRESS:
+                    item.status = "IN_PROGRESS"
             order.status = "CANCELLED"
             order.history.append(f"t={self.now():.1f}s: Cancelled by operator")
             self._log("oms", f"Cancelled customer order {coid}")

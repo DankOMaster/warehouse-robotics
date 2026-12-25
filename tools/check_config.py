@@ -18,6 +18,7 @@ Exit status is non-zero if any error is found.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -70,18 +71,22 @@ def parse_range(spec: str) -> tuple[str | None, str | None] | None:
             lt = f"0.0.{patch + 1}"
         return (gte, lt)
 
-    # Compound ranges, e.g. ">=1.0.0 <2.0.0"
-    if any(op in spec for op in (">=", "<=", ">", "<")):
-        gte = None
-        lt = None
-        for token in spec.split():
-            token = token.strip()
-            if token.startswith(">="):
-                gte = token[2:].strip()
-            elif token.startswith("<"):
-                lt = token[1:].strip()
-        if gte or lt:
-            return (gte, lt)
+    # Comparison ranges, e.g. ">=1.0.0 <2.0.0"
+    if spec[:1] in ("<", ">"):
+        lower: list[tuple[int, ...]] = []
+        upper: list[tuple[int, ...]] = []
+        for token in re.sub(r"([<>]=?)\s+", r"\1", spec).split():
+            match = re.fullmatch(r"([<>]=?)(\d+(?:\.\d+){1,2})(?:[-+].*)?", token)
+            if match is None:
+                return None
+            op, bound = match.group(1), tuple(int(n) for n in match.group(2).split("."))
+            if op in (">", "<="):  # the same limit, written with the next version
+                bound = (*bound[:-1], bound[-1] + 1)
+            (lower if op.startswith(">") else upper).append(bound)
+        return (
+            ".".join(map(str, max(lower))) if lower else None,
+            ".".join(map(str, min(upper))) if upper else None,
+        )
 
     parts = spec.split(".")
     if len(parts) >= 3:
@@ -104,7 +109,7 @@ def version_tuple(v: str):
 def range_satisfied(spec: str, version: str) -> bool:
     rng = parse_range(spec)
     if rng is None:
-        return True  # unparseable range: warn only
+        return False  # a range nobody can read is not evidence of a match
     gte, lt = rng
     vt = version_tuple(version)
     if gte and vt < version_tuple(gte):
@@ -223,8 +228,6 @@ def check_config(path: Path, config_schema: dict, manifest_schema: dict) -> list
             errors.append(
                 f"{path.name}: target profile 'hardware' cannot use simulation backend '{backend}' (gate C1)"
             )
-
-    return errors
 
     return errors
 

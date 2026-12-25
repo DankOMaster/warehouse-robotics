@@ -104,7 +104,7 @@ class OrderManagementSystem:
         """Update line-item and parent order fulfillment states from real robot tasks."""
         with self._lock:
             for order in self.orders.values():
-                if order.status in ("FULFILLED", "CANCELLED"):
+                if order.status == "FULFILLED":
                     continue
                 changed = False
                 for item in order.items:
@@ -123,6 +123,8 @@ class OrderManagementSystem:
                     if mapped != item.status:
                         item.status = mapped
                         changed = True
+                if order.status == "CANCELLED":
+                    continue  # its started lines still report progress; the order stays cancelled
                 if not changed and order.status != "CREATED":
                     continue
                 statuses = {i.status for i in order.items}

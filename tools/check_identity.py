@@ -8,6 +8,8 @@ identity each module manifest declares under ``hardware_identity``.
 Verdicts per module instance:
 
 * ``PASS``      — observed matches declared, firmware inside the declared range.
+                  A manifest that declares no vendor, product or firmware range
+                  leaves nothing to compare and never passes.
 * ``FAIL``      — mismatch on a motion/safety path -> fail closed (exit 1).
 * ``DEGRADED``  — mismatch on an informational module -> warning only.
 
@@ -110,6 +112,9 @@ def verify_identity(config_path: Path, observed: dict) -> tuple[list[dict], int]
             result["verdict"] = "FAIL" if result["motion_path"] else "DEGRADED"
             result["reasons"].append("no observed identity reported")
         else:
+            for field in ("vendor", "product", "firmware_range"):
+                if not declared.get(field):
+                    result["reasons"].append(f"manifest declares no {field}")
             for field in ("vendor", "product"):
                 want = declared.get(field)
                 got = obs.get(field)
