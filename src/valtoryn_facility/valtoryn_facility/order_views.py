@@ -169,5 +169,6 @@ class OrderViewsMixin(_Host):
                 analytics=dash["analytics"],
                 holds=dash["holds"],
                 coordinator_events=list(self.coordinator.events),
+                events_logged=self.coordinator.events_logged,
                 force=force,
             )

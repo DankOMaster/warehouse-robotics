@@ -387,6 +387,7 @@ def coordinator_from_dict(
         for robot_id, raw in data.get("holds", {}).items()
     }
     coordinator.events = list(data.get("events", []))
+    coordinator.events_logged = len(coordinator.events)
     return coordinator
 
 

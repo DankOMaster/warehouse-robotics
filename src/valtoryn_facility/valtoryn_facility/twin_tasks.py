@@ -122,13 +122,10 @@ class TaskMixin(_Host):
         with self.service._lock:
             with self._lock:
                 coord: FleetCoordinator = self.service.coordinator
-                cancelled = 0
-                for o in coord.orders:
-                    if o.state == OrderState.PENDING:
-                        o.state = OrderState.CANCELLED
-                        o.completed_at = self.now()
-                        o.history.append(f"t={self.now():.2f}: cancelled by operator")
-                        cancelled += 1
+                pending = [o.order_id for o in coord.orders if o.state == OrderState.PENDING]
+                for order_id in pending:
+                    coord.cancel_order(order_id, self.now(), reason="cleared by operator")
+                cancelled = len(pending)
                 self._log("task", f"Cleared {cancelled} pending task(s)")
                 return {"cancelled": cancelled}
 

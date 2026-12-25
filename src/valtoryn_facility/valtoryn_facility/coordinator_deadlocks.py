@@ -90,12 +90,18 @@ class DeadlockMixin(_Host):
         If ``robot_id`` has an active order, that order is safely returned to
         PENDING so it will re-dispatch once the corridor clears. Returns the
         target siding node ID, or None if no conflict-free siding exists.
+
+        A paused robot must not move. A robot with a charge task already owns its
+        whole route, so it clears the corridor on its own; replacing that route
+        would leave the charge task without one.
         """
         robot = self.robots.get(robot_id)
         if robot is None or robot_id in self.holds or robot_id in self.offline:
             return None
         if robot_id in self.yield_tasks:
             return self.yield_tasks[robot_id]
+        if robot_id in self.charge_tasks or robot_id in self.paused:
+            return None
         if t < self._yield_cooldown_until.get(robot_id, -1.0):
             return None
 

@@ -79,6 +79,7 @@ class FleetCoordinatorBase:
         self.progress: dict[str, ProgressReport] = {}
         self.last_t = 0.0
         self.events: list[str] = []
+        self.events_logged = 0  # total ever logged; ``events`` keeps only the newest
         # Derived KPI and bottleneck analytics accumulators (not persisted in snapshot).
         self._analytics_t0: float | None = None
         self._analytics_now: float = 0.0
@@ -207,6 +208,7 @@ class FleetCoordinatorBase:
         self._touch_time(t)
         self.last_t = max(self.last_t, float(t))
         self.events.append(f"t={t:.2f} {message}")
+        self.events_logged += 1
         excess = len(self.events) - self.MAX_EVENTS
         if excess > 0:
             del self.events[:excess]

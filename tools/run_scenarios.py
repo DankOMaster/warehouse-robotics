@@ -442,11 +442,17 @@ def run_scenarios(
             "runs": runs_data,
         })
 
+    # The test process can exit 0 without writing metrics, so its result alone is not evidence.
+    passed = (
+        all_runs_passed
+        and total_tests_executed > 0
+        and all(sr["status"] == "PASSED" for sr in scenario_reports)
+    )
     report = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "simulator": "Gazebo Harmonic (gz-sim 8)",
         "ros_distro": "ROS 2 Jazzy Jalisco",
-        "scenarios_passed": all_runs_passed and (total_tests_executed > 0),
+        "scenarios_passed": passed,
         "total_tests_executed": total_tests_executed,
         "runs": runs,
         "safety_gate": safety_gate,
@@ -469,7 +475,7 @@ def run_scenarios(
         print(f"{sr['name']:<32} | {tgt:<14} | {sr['status']:<8} | {dur_str:<8} | {err_str}")
     print("=" * 78)
 
-    if not (all_runs_passed and total_tests_executed > 0):
+    if not passed:
         return EXIT_SCENARIO_FAILED, False
 
     return EXIT_SUCCESS, True

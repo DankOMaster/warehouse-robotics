@@ -112,10 +112,14 @@ class ShiftRecorder:
         analytics: dict[str, Any],
         holds: dict[str, Any],
         coordinator_events: list[str] | None = None,
+        events_logged: int | None = None,
         min_pose_interval_s: float = 0.5,
         force: bool = False,
     ) -> bool:
-        """Persist a shift frame + any newly observed discrete timeline events."""
+        """Persist a shift frame + any newly observed discrete timeline events.
+
+        ``coordinator_events`` holds only the newest events. ``events_logged`` is how many
+        were ever logged; without it the list is taken to be complete."""
         wall = round(time.time(), 3)
         sig = (
             tuple(
@@ -210,9 +214,11 @@ class ShiftRecorder:
 
         # 3. Coordinator log lines (yields, order completions, faults).
         if coordinator_events:
-            if len(coordinator_events) < self._seen_event_count:
+            total = len(coordinator_events) if events_logged is None else events_logged
+            if total < self._seen_event_count:
                 self._seen_event_count = 0
-            for raw_msg in coordinator_events[self._seen_event_count :]:
+            unseen = min(total - self._seen_event_count, len(coordinator_events))
+            for raw_msg in coordinator_events[len(coordinator_events) - unseen :]:
                 cat = classify_event(raw_msg)
                 if cat in ("wait_for_cycle", "deadlock_yield", "order_completion", "fault", "order_lifecycle"):
                     parts = raw_msg.split(" ", 2)
@@ -227,7 +233,7 @@ class ShiftRecorder:
                             json.dumps({"raw": raw_msg}),
                         )
                     )
-            self._seen_event_count = len(coordinator_events)
+            self._seen_event_count = total
 
         with self._lock:
             cur = self._conn.cursor()
