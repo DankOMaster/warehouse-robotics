@@ -345,6 +345,17 @@ class BadInputTests(unittest.TestCase):
                 self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
         self.assertEqual(len(self.service.coordinator.orders), before)
 
+    def test_replenish_requires_a_sku_but_keeps_404_for_unknown(self):
+        for body in ({}, {"sku": ""}, {"sku": "   "}):
+            with self.subTest(body=body):
+                status, payload = call(self.server, "POST", "/v2/inventory/replenish", body)
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn("sku", payload["error"]["detail"])
+        status, payload = call(self.server, "POST", "/v2/inventory/replenish", {"sku": "NOPE"})
+        self.assertEqual(status, 404, payload)
+        self.assertEqual(payload["error"]["code"], "NOT_FOUND")
+
     def test_well_formed_requests_still_succeed(self):
         for method, path, body in (
             ("GET", "/v2/inventory/movements?limit=5", None),

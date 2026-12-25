@@ -153,9 +153,12 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_inventory_replenish(self, match, body, query) -> dict[str, Any]:
+        sku = body.get("sku")
+        if sku is None or not str(sku).strip():
+            raise ApiError(400, "INVALID_REQUEST", "'sku' is required")
         try:
             return self.service.twin.inventory.replenish(
-                sku=str(body["sku"]),
+                sku=str(sku),
                 quantity=_int_value(body.get("quantity", 20), "quantity"),
                 timestamp=self.service.twin.now(),
                 note=str(body.get("note") or "Operator replenishment"),
