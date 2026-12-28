@@ -181,17 +181,32 @@ class PhysicalPathTests(unittest.TestCase):
     def send_emcy(bus: VirtualCanBus, code: int, node_id: int = 2) -> None:
         bus.send(CanFrame(co.EMCY_BASE + node_id, code.to_bytes(2, "little") + bytes(6)))
 
-    def test_emcy_error_sets_the_fault_and_reset_clears_it(self):
+    def test_emcy_reset_is_stored_and_sets_no_fault(self):
         bus, _slave, master = make_pair()
-        self.send_emcy(bus, 0x7500)
-        self.assertTrue(master.snapshot()["fault"])
-        self.assertEqual(master.snapshot()["error_code"], 0x7500)
         # Every code with a zero upper byte is an error reset, not only 0x0000.
-        for code in (0x0000, 0x0010):
+        for code in (0x0010, 0x0000):
             with self.subTest(code=code):
                 self.send_emcy(bus, code)
                 self.assertFalse(master.snapshot()["fault"])
                 self.assertEqual(master.snapshot()["error_code"], code)
+
+    def test_emcy_fault_ends_with_the_next_statusword(self):
+        bus, slave, master = make_pair()
+        self.send_emcy(bus, 0x7500)
+        self.assertTrue(master.snapshot()["fault"])
+        self.assertEqual(master.snapshot()["error_code"], 0x7500)
+        self.send_emcy(bus, 0x0000)
+        spin(slave, 0.1)
+        self.assertFalse(master.snapshot()["fault"])
+
+    def test_emcy_reset_keeps_a_fault_that_no_statusword_reported_yet(self):
+        bus, slave, master = make_pair()
+        self.assertTrue(master.enable(step_timeout=1.0))
+        slave.inject_fault(0x7500)  # sends the EMCY; the statusword follows with the next TPDO2
+        self.send_emcy(bus, 0x0000)
+        self.assertTrue(master.snapshot()["fault"])
+        spin(slave, 0.1)
+        self.assertTrue(master.snapshot()["fault"])
 
     def test_emcy_reset_keeps_a_fault_the_statusword_reports(self):
         bus, slave, master = make_pair()
