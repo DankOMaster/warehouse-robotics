@@ -85,7 +85,7 @@ class V2RoutesMixin(_Host):
                 priority=_int_value(body.get("priority", 1), "priority"),
                 robot_id=_optional_text(body.get("robot_id"), "robot_id"),
                 sku=_optional_text(body.get("sku"), "sku"),
-                task_type=str(body.get("task_type") or "move_pallet"),
+                task_type=_optional_text(body.get("task_type"), "task_type") or "move_pallet",
                 auto_dispatch=auto_dispatch,
             )
             return 201, {"order": order}

@@ -45,6 +45,18 @@ class TaskMixin(_Host):
         task_type: str = "move_pallet",
         auto_dispatch: bool | None = None,
     ) -> dict[str, Any]:
+        if not isinstance(task_type, str) or not task_type.strip():
+            raise ValueError("'task_type' must be non-empty text")
+        if robot_id is not None:
+            if not isinstance(robot_id, str):
+                raise ValueError("'robot_id' must be text")
+            if robot_id not in self.service.coordinator.robots:
+                raise ValueError(f"unknown robot_id {robot_id!r}")
+        if sku is not None:
+            if not isinstance(sku, str):
+                raise ValueError("'sku' must be text")
+            if sku.strip().upper() not in self.inventory.items:
+                raise ValueError(f"unknown sku {sku!r}")
         with self.service._lock:
             with self._lock:
                 self._task_seq += 1
