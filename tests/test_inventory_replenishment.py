@@ -100,6 +100,38 @@ class InventoryReplenishmentTests(unittest.TestCase):
         self.assertIn("buckets", snap)
         self.assertIn("forecasts", snap)
 
+    def test_recommended_tasks_can_be_assigned_and_completed(self) -> None:
+        self.inv.items["SKU-101"].quantity = 1
+        rec_tasks = self.eng.evaluate_replenishment(t=1.0, create_tasks=False)
+        self.assertTrue(rec_tasks)
+        t0 = rec_tasks[0]
+        self.assertEqual(t0.status, ReplenishmentStatus.RECOMMENDED)
+        self.assertEqual(self.eng.stock_buckets(t0.sku)["in_transit_qty"], 0)
+        assigned = self.eng.assign_task(t0.task_id, "amr_01", 2.0)
+        self.assertEqual(assigned.status, ReplenishmentStatus.IN_TRANSIT)
+        self.assertEqual(self.eng.stock_buckets(t0.sku)["in_transit_qty"], t0.quantity)
+
+    def test_recommendations_do_not_block_subsequent_task_creation(self) -> None:
+        self.inv.items["SKU-101"].quantity = 1
+        rec_tasks = self.eng.evaluate_replenishment(t=1.0, create_tasks=False)
+        self.assertTrue(rec_tasks)
+        count_after_rec = len(self.eng.tasks)
+
+        created_tasks = self.eng.evaluate_replenishment(t=2.0, create_tasks=True)
+        self.assertTrue(created_tasks)
+        self.assertTrue(all(t.status == ReplenishmentStatus.QUEUED for t in created_tasks))
+        self.assertEqual(len(self.eng.tasks), count_after_rec)
+    def test_complete_task_records_actual_added_and_unplaced_quantity(self) -> None:
+        item = self.inv.items["SKU-101"]
+        item.quantity = 1
+        tasks = self.eng.evaluate_replenishment(t=1.0)
+        t0 = tasks[0]
+        self.eng.assign_task(t0.task_id, "amr_01", 2.0)
+        item.quantity = item.max_capacity - 1
+        done = self.eng.complete_task(t0.task_id, 3.0)
+        self.assertEqual(done.added_quantity, 1)
+        self.assertEqual(done.unplaced_quantity, max(0, t0.quantity - 1))
+
 
 if __name__ == "__main__":
     unittest.main()

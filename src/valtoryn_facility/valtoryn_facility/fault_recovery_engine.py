@@ -231,9 +231,9 @@ class AutonomousRecoveryEngine:
         robot_id: str,
         now: float,
         *,
-        health_ok: bool = True,
-        comms_ok: bool = True,
-        position_confirmed: bool = True,
+        health_ok: bool = False,
+        comms_ok: bool = False,
+        position_confirmed: bool = False,
         force: bool = False,
     ) -> dict[str, Any]:
         """Run one bounded recovery attempt for ``robot_id``."""
@@ -274,7 +274,7 @@ class AutonomousRecoveryEngine:
             with self._lock:
                 self._set_state(wf, RecoveryState.HEALTH_VERIFICATION, now, "verifying health, comms, position")
 
-            if step_ok and health_ok and comms_ok:
+            if step_ok and health_ok and comms_ok and position_confirmed:
                 rec = coord.complete_robot_recovery(
                     robot_id,
                     now,
@@ -293,6 +293,8 @@ class AutonomousRecoveryEngine:
                     step_detail = "comms verification failed"
                 elif not health_ok:
                     step_detail = "health verification failed"
+                elif not position_confirmed:
+                    step_detail = "position confirmation failed"
         else:
             # Coordinator-level or non-robot recovery
             with self._lock:

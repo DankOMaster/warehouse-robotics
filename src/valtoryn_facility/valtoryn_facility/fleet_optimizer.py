@@ -150,8 +150,8 @@ class MultiObjectivePolicy:
 
     def score(self, ctx: CandidateContext) -> float:
         dist_norm, batt_cost, load_norm, cong_norm, payload_cost, urgency = _normalized_features(ctx)
-        # Urgency shifts weight toward faster ETA and away from workload spreading.
-        w_dist = ctx.w_distance * (1.0 + 0.40 * urgency)
+        # Urgency shifts weight toward faster ETA (scaled by w_priority_bonus) and away from workload spreading.
+        w_dist = ctx.w_distance * (1.0 + 0.40 * urgency) + ctx.w_priority_bonus * urgency
         w_load = ctx.w_workload * (1.0 - 0.30 * urgency)
         return (
             w_dist * dist_norm

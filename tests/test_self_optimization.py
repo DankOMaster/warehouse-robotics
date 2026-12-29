@@ -21,8 +21,24 @@ from valtoryn_facility.self_optimization import (
 class SelfOptimizationTests(unittest.TestCase):
     def test_safety_gate_rejects_unsafe_and_regressive_strategies(self) -> None:
         gate = OptimizationSafetyGate(SafetyConstraints(min_battery_reserve_soc=0.10, max_throughput_drop_pct=5.0))
-        base = OperationalMetrics(throughput_per_hr=100.0, energy_per_task_wh=200.0, avg_cycle_time_s=40.0, min_battery_soc=0.25)
-        ok = OperationalMetrics(throughput_per_hr=105.0, energy_per_task_wh=190.0, avg_cycle_time_s=38.0, min_battery_soc=0.20)
+        base = OperationalMetrics(
+            throughput_per_hr=100.0,
+            energy_per_task_wh=200.0,
+            avg_cycle_time_s=40.0,
+            congestion_events=2.0,
+            min_battery_soc=0.25,
+            inventory_consistent=True,
+            estop_respected=True,
+        )
+        ok = OperationalMetrics(
+            throughput_per_hr=105.0,
+            energy_per_task_wh=190.0,
+            avg_cycle_time_s=38.0,
+            congestion_events=1.0,
+            min_battery_soc=0.20,
+            inventory_consistent=True,
+            estop_respected=True,
+        )
         self.assertTrue(gate.check(ok, base).allowed)
 
         unsafe = OperationalMetrics(throughput_per_hr=120.0, safety_violations=1, inventory_consistent=False, estop_respected=False, min_battery_soc=0.04)
@@ -53,14 +69,32 @@ class SelfOptimizationTests(unittest.TestCase):
     def test_approval_workflow_failed_eval_and_auto_rollback(self) -> None:
         base = CandidateStrategy("baseline", 1, "heuristic")
         eng = SelfOptimizationEngine(base, mode=DeploymentMode.APPROVAL_REQUIRED)
-        base_m = OperationalMetrics(throughput_per_hr=100.0, avg_cycle_time_s=50.0, energy_per_task_wh=200.0, order_completion_rate_pct=80.0)
+        base_m = OperationalMetrics(
+            throughput_per_hr=100.0,
+            avg_cycle_time_s=50.0,
+            energy_per_task_wh=200.0,
+            congestion_events=2.0,
+            order_completion_rate_pct=80.0,
+            min_battery_soc=0.40,
+            inventory_consistent=True,
+            estop_respected=True,
+        )
         good_c = CandidateStrategy("good", 2, "multi_objective", risk_level="LOW")
         bad_c = CandidateStrategy("bad", 3, "heuristic", risk_level="HIGH")
 
         def _eval(s: CandidateStrategy) -> OperationalMetrics:
             if s.strategy_id == "bad":
                 raise RuntimeError("sim crash")
-            return OperationalMetrics(throughput_per_hr=115.0, avg_cycle_time_s=45.0, energy_per_task_wh=185.0, order_completion_rate_pct=92.0)
+            return OperationalMetrics(
+                throughput_per_hr=115.0,
+                avg_cycle_time_s=45.0,
+                energy_per_task_wh=185.0,
+                congestion_events=1.0,
+                order_completion_rate_pct=92.0,
+                min_battery_soc=0.45,
+                inventory_consistent=True,
+                estop_respected=True,
+            )
 
         cycle = eng.run_cycle(
             objective="improve throughput",
@@ -87,18 +121,92 @@ class SelfOptimizationTests(unittest.TestCase):
 
     def test_controlled_autonomous_deploys_low_risk_only(self) -> None:
         eng = SelfOptimizationEngine(mode=DeploymentMode.CONTROLLED_AUTONOMOUS)
-        base_m = OperationalMetrics(throughput_per_hr=100.0, energy_per_task_wh=200.0)
+        base_m = OperationalMetrics(
+            throughput_per_hr=100.0,
+            energy_per_task_wh=200.0,
+            avg_cycle_time_s=40.0,
+            congestion_events=2.0,
+            min_battery_soc=0.35,
+            inventory_consistent=True,
+            estop_respected=True,
+        )
         low_c = CandidateStrategy("low_risk", 2, "multi_objective", risk_level="LOW")
         cycle = eng.run_cycle(
             objective="auto tune",
             scenario="sim",
             baseline_metrics=base_m,
             candidates=[low_c],
-            evaluator=lambda _: OperationalMetrics(throughput_per_hr=112.0, energy_per_task_wh=190.0),
+            evaluator=lambda _: OperationalMetrics(
+                throughput_per_hr=112.0,
+                energy_per_task_wh=190.0,
+                avg_cycle_time_s=36.0,
+                congestion_events=1.0,
+                min_battery_soc=0.40,
+                inventory_consistent=True,
+                estop_respected=True,
+            ),
         )
         self.assertEqual(cycle["deployed_experiment_id"], cycle["best_experiment_id"])
         self.assertEqual(eng.active_strategy.strategy_id, "low_risk")
         self.assertIn("memory", eng.snapshot())
+
+    def test_safety_gate_rejects_empty_nan_and_incomplete_metrics(self) -> None:
+        gate = OptimizationSafetyGate()
+        complete = dict(
+            throughput_per_hr=100.0,
+            energy_per_task_wh=200.0,
+            avg_cycle_time_s=40.0,
+            congestion_events=1.0,
+            min_battery_soc=0.4,
+            inventory_consistent=True,
+            estop_respected=True,
+        )
+        base = OperationalMetrics(**complete)
+        self.assertTrue(gate.check(OperationalMetrics(**complete), base).allowed)
+        self.assertFalse(gate.check(OperationalMetrics(), base).allowed)
+        self.assertFalse(gate.check(OperationalMetrics(throughput_per_hr=110.0), OperationalMetrics()).allowed)
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "min_battery_soc": None}),
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "inventory_consistent": None}),
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "estop_respected": None}),
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "throughput_per_hr": 50.0}),
+                OperationalMetrics(**{**complete, "throughput_per_hr": float("nan")}),
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "safety_violations": float("nan")}),  # type: ignore[arg-type]
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "order_completion_rate_pct": float("nan")}),
+                base,
+            ).allowed
+        )
+        self.assertFalse(
+            gate.check(
+                OperationalMetrics(**{**complete, "data_complete": False}),
+                base,
+            ).allowed
+        )
 
 
 if __name__ == "__main__":

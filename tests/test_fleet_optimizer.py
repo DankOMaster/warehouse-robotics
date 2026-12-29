@@ -183,6 +183,68 @@ class FleetOptimizerTests(unittest.TestCase):
             payload = json.loads((tdir / "report.json").read_text(encoding="utf-8"))
             self.assertEqual(set(payload["strategies"].keys()), set(CANONICAL_STRATEGIES))
 
+    def test_multi_objective_policy_applies_priority_bonus(self) -> None:
+        from valtoryn_facility.fleet_optimizer import CandidateContext, MultiObjectivePolicy
+
+        policy = MultiObjectivePolicy()
+        base = CandidateContext(
+            robot_id="amr_01",
+            eta_to_pickup_s=15.0,
+            trip_duration_s=20.0,
+            battery=0.80,
+            min_battery=0.25,
+            workload=1,
+            zone_congestion=0.0,
+            payload_kg=0.0,
+            payload_capacity_kg=50.0,
+            priority=3,
+            w_priority_bonus=0.0,
+        )
+        boosted = CandidateContext(
+            robot_id="amr_01",
+            eta_to_pickup_s=15.0,
+            trip_duration_s=20.0,
+            battery=0.80,
+            min_battery=0.25,
+            workload=1,
+            zone_congestion=0.0,
+            payload_kg=0.0,
+            payload_capacity_kg=50.0,
+            priority=3,
+            w_priority_bonus=0.25,
+        )
+        self.assertGreater(policy.score(boosted), policy.score(base))
+
+        for w, expected_best in ((0.0, "far"), (0.08, "near")):
+            near = CandidateContext(
+                robot_id="near",
+                eta_to_pickup_s=10.0,
+                trip_duration_s=20.0,
+                battery=0.80,
+                min_battery=0.25,
+                workload=3,
+                zone_congestion=0.0,
+                payload_kg=0.0,
+                payload_capacity_kg=50.0,
+                priority=3,
+                w_priority_bonus=w,
+            )
+            far = CandidateContext(
+                robot_id="far",
+                eta_to_pickup_s=15.0,
+                trip_duration_s=20.0,
+                battery=0.80,
+                min_battery=0.25,
+                workload=0,
+                zone_congestion=0.0,
+                payload_kg=0.0,
+                payload_capacity_kg=50.0,
+                priority=3,
+                w_priority_bonus=w,
+            )
+            chosen = min((near, far), key=policy.score).robot_id
+            self.assertEqual(chosen, expected_best)
+
 
 if __name__ == "__main__":
     unittest.main()

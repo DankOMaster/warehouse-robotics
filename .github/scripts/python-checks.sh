@@ -137,8 +137,8 @@ check "Fleet intelligence benchmark (smoke, E1 sim)" \
     --csv "$out/intelligence_benchmark.csv" \
     --markdown "$out/intelligence_benchmark.md" \
     --chart "$out/intelligence_benchmark.svg"
-check "Cloud-native deployment manifest validation" \
-  python tools/validate_deploy.py
+check "Simulated HAL hardware-in-the-loop check" \
+  python tools/run_hal_hil_check.py
 check "URDF generation smoke test" \
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml --backend mock --out "$out/ref-amr.urdf"
 check "Launch/params generation smoke test" \

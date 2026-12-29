@@ -82,7 +82,7 @@ class AgentMessageBus:
         self._history: deque[dict[str, Any]] = deque(maxlen=max_history)
         self._acks: set[str] = set()
         self._partitioned: set[str] = set()
-        self._retry_queue: deque[tuple[AgentMessage, int]] = deque(maxlen=200)
+        self._retry_queue: deque[tuple[AgentMessage, str, int]] = deque(maxlen=200)
         self._stats: Counter[str] = Counter()
 
     def subscribe(self, agent_id: str, handler: Callable[[AgentMessage], None]) -> None:
@@ -93,19 +93,24 @@ class AgentMessageBus:
         with self._lock:
             self._partitioned.add(agent_id)
 
-    def heal_partition(self, agent_id: str) -> int:
-        """Heal a partitioned agent and flush queued retries targeting it."""
+    def heal_partition(self, agent_id: str, *, now: float) -> int:
+        """Heal a partitioned agent and flush non-expired queued retries targeting or sent by it."""
         with self._lock:
             self._partitioned.discard(agent_id)
-            remaining: deque[tuple[AgentMessage, int]] = deque(maxlen=200)
+            remaining: deque[tuple[AgentMessage, str, int]] = deque(maxlen=200)
             flushed = 0
             while self._retry_queue:
-                msg, attempts = self._retry_queue.popleft()
-                if msg.recipient == agent_id or msg.recipient == "*":
-                    self._deliver_unlocked(msg, attempts=attempts)
-                    flushed += 1
+                msg, target_aid, attempts = self._retry_queue.popleft()
+                if msg.is_expired(float(now)):
+                    self._stats["expired_dropped"] += 1
+                    continue
+                if target_aid == agent_id or msg.sender == agent_id:
+                    if target_aid in self._partitioned or msg.sender in self._partitioned:
+                        remaining.append((msg, target_aid, attempts))
+                    else:
+                        flushed += self._deliver_unlocked(msg, target_ids=[target_aid], attempts=attempts)
                 else:
-                    remaining.append((msg, attempts))
+                    remaining.append((msg, target_aid, attempts))
             self._retry_queue = remaining
             return flushed
 
@@ -124,17 +129,24 @@ class AgentMessageBus:
         self._seen_set.add(message_id)
         return True
 
-    def _deliver_unlocked(self, msg: AgentMessage, *, attempts: int = 0) -> int:
-        targets = (
-            [aid for aid in sorted(self._handlers) if aid != msg.sender]
-            if msg.recipient == "*"
-            else [msg.recipient]
-        )
+    def _deliver_unlocked(
+        self,
+        msg: AgentMessage,
+        *,
+        target_ids: list[str] | None = None,
+        attempts: int = 0,
+    ) -> int:
+        if target_ids is not None:
+            targets = target_ids
+        elif msg.recipient == "*":
+            targets = [aid for aid in sorted(self._handlers) if aid != msg.sender]
+        else:
+            targets = [msg.recipient]
         delivered = 0
         for aid in targets:
-            if aid in self._partitioned:
+            if msg.sender in self._partitioned or aid in self._partitioned:
                 if attempts < 3:
-                    self._retry_queue.append((msg, attempts + 1))
+                    self._retry_queue.append((msg, aid, attempts + 1))
                     self._stats["retries_queued"] += 1
                 continue
             for handler in self._handlers.get(aid, ()):
@@ -144,7 +156,7 @@ class AgentMessageBus:
                 except Exception:
                     self._stats["handler_errors"] += 1
                     if attempts < 3:
-                        self._retry_queue.append((msg, attempts + 1))
+                        self._retry_queue.append((msg, aid, attempts + 1))
                         self._stats["retries_queued"] += 1
         self._stats["delivered"] += delivered
         return delivered
@@ -161,8 +173,7 @@ class AgentMessageBus:
                 self._stats["expired_dropped"] += 1
                 return {"status": "EXPIRED_DROPPED", "delivered": 0}
             if msg.sender in self._partitioned:
-                self._retry_queue.append((msg, 1))
-                self._stats["retries_queued"] += 1
+                self._deliver_unlocked(msg)
                 return {"status": "SENDER_PARTITIONED_QUEUED", "delivered": 0}
             delivered = self._deliver_unlocked(msg)
             self._history.appendleft(msg.to_dict())
@@ -470,6 +481,8 @@ class MultiAgentPlatform:
             if agent.health == AgentHealth.OFFLINE:
                 agent.restarts += 1
                 agent.health = AgentHealth.HEALTHY
+            if agent.role == AgentRole.FLEET_COORDINATOR and self.primary_coordinator_id is None:
+                self.primary_coordinator_id = agent_id
 
     def detect_failures(self, now: float) -> dict[str, Any]:
         """Mark stale agents OFFLINE, release their tasks, and fail over coordinator."""

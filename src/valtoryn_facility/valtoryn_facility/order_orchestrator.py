@@ -446,16 +446,24 @@ class OrderOrchestrator:
             if not validate_order_transition(rec.status, nxt):
                 raise ValueError(f"invalid order transition {rec.status} -> {nxt} for {order_id}")
             rec.status = nxt
-            if nxt in ("FULFILLED", "COMPLETED") and rec.completed_at is None:
+            if nxt in ("FULFILLED", "COMPLETED", "PARTIAL") and rec.completed_at is None:
                 rec.completed_at = float(t)
             rec.timeline.append({"t": round(t, 2), "event": f"STATUS_{nxt}", "detail": detail})
             return rec.status
+
+    _TERMINAL_ORDER_STATUSES = frozenset({"FULFILLED", "COMPLETED", "PARTIAL", "CANCELLED", "FAILED"})
 
     def assign_task(self, order_id: str, task_id: str, robot_id: str, t: float) -> DecomposedTask:
         """Assign a ready task to ``robot_id``, enforcing dependencies & preventing duplicates."""
         with self._lock:
             rec = self.orders[order_id]
+            if rec.status in self._TERMINAL_ORDER_STATUSES:
+                raise ValueError(f"cannot assign task on {rec.status} order {order_id}")
             task = rec.tasks[task_id]
+            if task.status not in ("PENDING", "READY"):
+                if task.status == "IN_PROGRESS" and self._assigned_tasks.get(task_id) == robot_id:
+                    return task
+                raise ValueError(f"task {task_id!r} is {task.status}, expected PENDING or READY")
             if task_id in self._assigned_tasks and self._assigned_tasks[task_id] != robot_id:
                 raise ValueError(
                     f"task {task_id!r} already assigned to {self._assigned_tasks[task_id]!r}"
@@ -475,21 +483,25 @@ class OrderOrchestrator:
         """Mark ``task_id`` completed and return newly unlocked ready tasks."""
         with self._lock:
             rec = self.orders[order_id]
+            if rec.status in self._TERMINAL_ORDER_STATUSES:
+                raise ValueError(f"cannot complete task on {rec.status} order {order_id}")
             task = rec.tasks[task_id]
+            if task.status != "IN_PROGRESS":
+                raise ValueError(f"task {task_id!r} is {task.status}, must be IN_PROGRESS to complete")
             task.status = "COMPLETED"
             self._assigned_tasks.pop(task_id, None)
             rec.timeline.append({"t": round(t, 2), "event": "TASK_COMPLETED", "detail": task_id})
             newly_ready = rec.ready_tasks()
             if all(tk.status == "COMPLETED" for tk in rec.tasks.values()):
                 target = "PARTIAL" if rec.partial_shortages else "FULFILLED"
-                rec.status = target
-                rec.completed_at = float(t)
-                rec.timeline.append({"t": round(t, 2), "event": f"ORDER_{target}", "detail": "all DAG tasks complete"})
+                self.transition_order(order_id, target, t, detail="all DAG tasks complete")
             return newly_ready
 
     def cancel_order(self, order_id: str, t: float, reason: str = "operator cancel") -> OrchestratedOrderRecord:
         with self._lock:
             rec = self.orders[order_id]
+            if not validate_order_transition(rec.status, "CANCELLED"):
+                raise ValueError(f"cannot cancel {rec.status} order {order_id}")
             for task in rec.tasks.values():
                 if task.status not in ("COMPLETED", "FAILED"):
                     task.status = "CANCELLED"

@@ -34,9 +34,34 @@ class MultiAgentCoordinationTests(unittest.TestCase):
         m_part = AgentMessage("m_part", "a1", "a2", "STATUS", timestamp=25.0, ttl_s=60.0)
         bus.publish(m_part, now=25.0)
         self.assertNotIn("m_part", received)
-        flushed = bus.heal_partition("a2")
+        flushed = bus.heal_partition("a2", now=26.0)
         self.assertEqual(flushed, 1)
         self.assertIn("m_part", received)
+
+        # Broadcast while one recipient is partitioned does not double-deliver to others.
+        received_b: list[str] = []
+        received_c: list[str] = []
+        bus.subscribe("b", lambda m: received_b.append(m.message_id))
+        bus.subscribe("c", lambda m: received_c.append(m.message_id))
+        bus.partition_agent("b")
+        bus.publish(AgentMessage("m_bcast", "a1", "*", "STATUS", timestamp=30.0, ttl_s=10.0), now=30.0)
+        self.assertEqual(received_c, ["m_bcast"])
+        self.assertEqual(received_b, [])
+        bus.heal_partition("b", now=31.0)
+        self.assertEqual(received_b, ["m_bcast"])
+        self.assertEqual(received_c, ["m_bcast"])
+
+        # Expired queued message is dropped on heal, and partitioned sender queues until healed.
+        bus.partition_agent("b")
+        bus.publish(AgentMessage("m_exp", "a1", "b", "STATUS", timestamp=40.0, ttl_s=1.0), now=40.0)
+        self.assertEqual(bus.heal_partition("b", now=50.0), 0)
+        self.assertNotIn("m_exp", received_b)
+
+        bus.partition_agent("a1")
+        bus.publish(AgentMessage("m_sender", "a1", "b", "STATUS", timestamp=60.0, ttl_s=20.0), now=60.0)
+        self.assertNotIn("m_sender", received_b)
+        bus.heal_partition("a1", now=61.0)
+        self.assertIn("m_sender", received_b)
 
     def test_contract_net_single_ownership_and_failure_release(self) -> None:
         plat = MultiAgentPlatform(heartbeat_timeout_s=10.0)
@@ -73,6 +98,16 @@ class MultiAgentCoordinationTests(unittest.TestCase):
         plat.heartbeat("c_primary", 16.0)
         self.assertEqual(plat.agents["c_primary"].health, AgentHealth.HEALTHY)
         self.assertEqual(plat.agents["c_primary"].restarts, 1)
+        self.assertEqual(plat.primary_coordinator_id, "c_standby")
+
+        # Single coordinator goes offline (primary becomes None), then recovers.
+        plat_single = MultiAgentPlatform(heartbeat_timeout_s=10.0)
+        plat_single.register_agent("c_only", AgentRole.FLEET_COORDINATOR, priority=10, t=0.0)
+        plat_single.detect_failures(15.0)
+        self.assertIsNone(plat_single.primary_coordinator_id)
+        plat_single.heartbeat("c_only", 16.0)
+        self.assertEqual(plat_single.agents["c_only"].health, AgentHealth.HEALTHY)
+        self.assertEqual(plat_single.primary_coordinator_id, "c_only")
 
     def test_zone_transfer_capacity_and_safety_conflict_resolution(self) -> None:
         plat = MultiAgentPlatform()

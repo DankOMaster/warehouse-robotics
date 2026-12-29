@@ -89,7 +89,7 @@ def run_benchmark(*, seed: int = 42, tasks_n: int = 24) -> dict[str, Any]:
         AgentMessage("part-1", "coord_primary", "agent_zone_c_2", "STATUS", timestamp=20.0),
         now=20.0,
     )
-    flushed = plat.bus.heal_partition("agent_zone_c_2")
+    flushed = plat.bus.heal_partition("agent_zone_c_2", now=21.0)
 
     # Simulate primary coordinator failure & failover.
     for aid in plat.agents:

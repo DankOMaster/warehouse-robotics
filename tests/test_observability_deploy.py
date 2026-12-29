@@ -86,6 +86,48 @@ class ObservabilityAndDeployTests(unittest.TestCase):
         res = validate_all()
         self.assertTrue(res["valid"], res["errors"])
 
+    def test_log_redaction_nested_and_whole_words(self) -> None:
+        from valtoryn_facility.observability import StructuredLogger
+
+        payload = {
+            "monkey": "bananas",
+            "api_key": "secret-1",
+            "apiKey": "secret-2",
+            "APIKey": "secret-3",
+            "APIToken": "secret-4",
+            "apikey": "secret-5",
+            "tokens": ["t1"],
+            "passwords": ["p1"],
+            "request": {"token": "abc", "nested": [{"password": "pw", "label": "ok"}]},
+        }
+        snapshot = {
+            "monkey": "bananas",
+            "api_key": "secret-1",
+            "apiKey": "secret-2",
+            "APIKey": "secret-3",
+            "APIToken": "secret-4",
+            "apikey": "secret-5",
+            "tokens": ["t1"],
+            "passwords": ["p1"],
+            "request": {"token": "abc", "nested": [{"password": "pw", "label": "ok"}]},
+        }
+        logger = StructuredLogger()
+        entry = logger.log("INFO", "test", fields=payload)
+        assert entry is not None
+        redacted = entry["fields"]
+        self.assertEqual(redacted["monkey"], "bananas")
+        self.assertEqual(redacted["api_key"], "[REDACTED]")
+        self.assertEqual(redacted["apiKey"], "[REDACTED]")
+        self.assertEqual(redacted["APIKey"], "[REDACTED]")
+        self.assertEqual(redacted["APIToken"], "[REDACTED]")
+        self.assertEqual(redacted["apikey"], "[REDACTED]")
+        self.assertEqual(redacted["tokens"], "[REDACTED]")
+        self.assertEqual(redacted["passwords"], "[REDACTED]")
+        self.assertEqual(redacted["request"]["token"], "[REDACTED]")
+        self.assertEqual(redacted["request"]["nested"][0]["password"], "[REDACTED]")
+        self.assertEqual(redacted["request"]["nested"][0]["label"], "ok")
+        self.assertEqual(payload, snapshot)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -125,3 +125,4 @@ The E0–E4 engineering evidence ladder and L0–L4 safety evidence ladder are s
 - [Phase 10: Autonomous Self-Optimization & Closed-Loop Learning](../PHASE_10_IMPLEMENTATION_REPORT.md)
 - [Phase 11: Distributed Multi-Agent Coordination](../PHASE_11_IMPLEMENTATION_REPORT.md)
 - [Phase 12: Cloud-Native, Infrastructure & Observability](../PHASE_12_IMPLEMENTATION_REPORT.md)
+- [Phase 13: Real-World Robotics Integration & HAL](../PHASE_13_IMPLEMENTATION_REPORT.md)

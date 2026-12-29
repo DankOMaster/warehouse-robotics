@@ -9,6 +9,7 @@ from __future__ import annotations
 import enum
 import json
 import math
+import re
 import threading
 import time
 import uuid
@@ -20,17 +21,38 @@ from .deployment_config import APP_VERSION, evaluate_deployment
 
 T = TypeVar("T")
 
-_REDACTED_KEYS = frozenset({"token", "api_token", "secret", "password", "authorization", "key"})
+_REDACTED_KEYS = frozenset(
+    {"token", "tokens", "api_token", "apikey", "secret", "secrets", "password", "passwords", "authorization", "key"}
+)
+_KEY_SPLIT_RE = re.compile(r"[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _is_sensitive_key(name: str) -> bool:
+    lk = name.lower()
+    if lk in _REDACTED_KEYS:
+        return True
+    words = [w.lower() for w in _KEY_SPLIT_RE.split(name) if w]
+    return any(w in _REDACTED_KEYS for w in words)
+
+
+def _redact_value(val: Any) -> Any:
+    if isinstance(val, Mapping):
+        return _redact(val)
+    if isinstance(val, list):
+        return [_redact_value(item) for item in val]
+    if isinstance(val, tuple):
+        return tuple(_redact_value(item) for item in val)
+    return val
 
 
 def _redact(fields: Mapping[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in fields.items():
-        lk = str(k).lower()
-        if any(bad in lk for bad in _REDACTED_KEYS):
-            out[str(k)] = "[REDACTED]"
+        key_str = str(k)
+        if _is_sensitive_key(key_str):
+            out[key_str] = "[REDACTED]"
         else:
-            out[str(k)] = v
+            out[key_str] = _redact_value(v)
     return out
 
 

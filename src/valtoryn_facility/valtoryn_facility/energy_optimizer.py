@@ -18,9 +18,7 @@ def compute_fleet_energy_analytics(
     sim_time_s: float = 0.0,
     total_charging_time_s: float = 0.0,
     queue_wait_times_s: Sequence[float] = (),
-    unnecessary_charge_trips: int = 0,
     telemetry_source: str = "SIMULATED",
-    decision_history: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Compute fleet-wide energy KPIs from live telemetry without mock values."""
     total_consumed_soc = sum(float(r.get("energy_consumed_soc", 0.0)) for r in robots_view)
@@ -75,8 +73,6 @@ def compute_fleet_energy_analytics(
         "avg_queue_wait_s": round(avg_queue_wait_s, 2),
         "max_queue_wait_s": round(max_queue_wait_s, 2),
         "fleet_availability_pct": round(fleet_availability_pct, 1),
-        "unnecessary_charge_trips": int(unnecessary_charge_trips),
-        "recent_decisions": list(decision_history[-15:]),
     }
 
 

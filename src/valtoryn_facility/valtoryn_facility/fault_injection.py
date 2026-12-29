@@ -91,8 +91,8 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
             flt.injected_at = t_inject
             engine.handle_fault(coord, flt, t_detect)
         # First attempt fails while comms still down; second succeeds after restore.
-        engine.attempt_recovery(coord, "amr_01", t_detect + 1.0, comms_ok=False, health_ok=True)
-        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, comms_ok=True, health_ok=True)
+        engine.attempt_recovery(coord, "amr_01", t_detect + 1.0, comms_ok=False, health_ok=True, position_confirmed=True)
+        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, comms_ok=True, health_ok=True, position_confirmed=True)
 
     elif scenario_id == "navigation_failure":
         flt = detector.record_explicit_fault(
@@ -101,7 +101,7 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
             task_id="ord-01", detail="injected Nav2 abort", injected_at=t_inject,
         )
         engine.handle_fault(coord, flt, t_detect)
-        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True)
+        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
 
     elif scenario_id == "unavailable_during_active_task":
         active = coord.active_order("amr_01")
@@ -113,7 +113,7 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
             task_id=tid, detail="robot dropped mid-task", injected_at=t_inject,
         )
         engine.handle_fault(coord, flt, t_detect)
-        outcome = engine.attempt_recovery(coord, target, t_recover, health_ok=True, comms_ok=True)
+        outcome = engine.attempt_recovery(coord, target, t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
 
     elif scenario_id == "battery_depletion":
         coord.robots["amr_02"].battery = 0.12
@@ -121,9 +121,9 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
         for flt in faults:
             engine.handle_fault(coord, flt, t_detect)
         # Attempt fails while battery still critical, succeeds after simulated charge.
-        engine.attempt_recovery(coord, "amr_02", t_detect + 1.0, health_ok=True, comms_ok=True)
+        engine.attempt_recovery(coord, "amr_02", t_detect + 1.0, health_ok=True, comms_ok=True, position_confirmed=True)
         coord.robots["amr_02"].battery = 0.80
-        outcome = engine.attempt_recovery(coord, "amr_02", t_recover, health_ok=True, comms_ok=True)
+        outcome = engine.attempt_recovery(coord, "amr_02", t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
 
     elif scenario_id == "robot_stuck":
         flt = detector.record_explicit_fault(
@@ -132,13 +132,13 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
             detail="no displacement for 15s", injected_at=t_inject,
         )
         engine.handle_fault(coord, flt, t_detect)
-        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True)
+        outcome = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
 
     elif scenario_id == "coordinator_interruption":
         faults = detector.scan_coordinator(coord, 40.0, last_coordinator_tick_t=0.0)
         for flt in faults:
             engine.handle_fault(coord, flt, 40.0)
-        outcome = engine.attempt_recovery(coord, "coordinator", 45.0, health_ok=True, comms_ok=True)
+        outcome = engine.attempt_recovery(coord, "coordinator", 45.0, health_ok=True, comms_ok=True, position_confirmed=True)
 
     else:  # multi_robot_failure
         _submit_sample_order(coord, "ord-02", "pick_2", "drop_2", priority=3)
@@ -150,8 +150,8 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
                 detail="simultaneous comms drop", injected_at=t_inject,
             )
             engine.handle_fault(coord, flt, t_detect)
-        r1 = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True)
-        r2 = engine.attempt_recovery(coord, "amr_02", t_recover, health_ok=True, comms_ok=True)
+        r1 = engine.attempt_recovery(coord, "amr_01", t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
+        r2 = engine.attempt_recovery(coord, "amr_02", t_recover, health_ok=True, comms_ok=True, position_confirmed=True)
         outcome = {"amr_01": r1, "amr_02": r2}
 
     del sim

@@ -112,7 +112,6 @@ class ChargingStation:
     sessions_completed: int = 0
     energy_delivered_soc: float = 0.0
     compatible_robots: tuple[str, ...] = ()
-    max_capacity: int = 1
 
     def is_compatible(self, robot_id: str) -> bool:
         return not self.compatible_robots or robot_id in self.compatible_robots
@@ -147,7 +146,6 @@ class ChargingStation:
             "sessions_completed": self.sessions_completed,
             "energy_delivered_soc": round(self.energy_delivered_soc, 4),
             "compatible_robots": list(self.compatible_robots),
-            "max_capacity": self.max_capacity,
         }
 
     @classmethod
@@ -168,7 +166,6 @@ class ChargingStation:
             sessions_completed=int(data.get("sessions_completed", 0)),
             energy_delivered_soc=float(data.get("energy_delivered_soc", 0.0)),
             compatible_robots=tuple(str(r) for r in (data.get("compatible_robots") or ())),
-            max_capacity=int(data.get("max_capacity", 1)),
         )
 
 

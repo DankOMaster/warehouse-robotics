@@ -108,6 +108,7 @@ class OrderOrchestrationTests(unittest.TestCase):
             allow_partial=True, partial_shortages=[{"sku": "SKU-999", "missing": 1}],
         )
         for tid in list(rec.tasks):
+            orch.assign_task("CO-P", tid, "amr_01", 10.0)
             orch.complete_task("CO-P", tid, 15.0)
         self.assertEqual(rec.status, "PARTIAL")
         self.assertTrue(rec.is_delayed(15.0))
@@ -116,6 +117,20 @@ class OrderOrchestrationTests(unittest.TestCase):
         orch.cancel_order("CO-C", 5.0, "customer request")
         self.assertEqual(rec2.status, "CANCELLED")
         self.assertTrue(all(t.status == "CANCELLED" for t in rec2.tasks.values()))
+        first_tid = next(iter(rec2.tasks))
+        with self.assertRaises(ValueError):
+            orch.assign_task("CO-C", first_tid, "amr_01", 6.0)
+        with self.assertRaises(ValueError):
+            orch.complete_task("CO-C", first_tid, 6.0)
+
+        rec3 = orch.register_order("CO-D", lines, workstation_node="drop_1", created_at=0.0)
+        tids = list(rec3.tasks)
+        with self.assertRaises(ValueError):
+            orch.complete_task("CO-D", tids[-1], 1.0)
+        orch.assign_task("CO-D", tids[0], "amr_01", 1.0)
+        orch.complete_task("CO-D", tids[0], 2.0)
+        with self.assertRaises(ValueError):
+            orch.assign_task("CO-D", tids[0], "amr_01", 3.0)
 
     def test_fulfillment_pipeline_exposes_orchestrator_snapshot(self) -> None:
         _service, _sim, twin = build_fulfillment_stack(robot_count=3)
@@ -130,6 +145,27 @@ class OrderOrchestrationTests(unittest.TestCase):
             co["customer_order_id"], co["items"], priority="HIGH", workstation_node="drop_1", created_at=twin.now()
         )
         self.assertEqual(fp.orchestrator_snapshot()["summary"]["total_orders"], 1)
+
+    def test_partial_sets_completed_at_and_fulfilled_order_cannot_be_cancelled(self) -> None:
+        orch = OrderOrchestrator()
+        lines = [{"sku": "SKU-101", "quantity": 1}]
+        rec = orch.register_order("CO-PARTIAL", lines, workstation_node="drop_1", created_at=0.0)
+        rec.deadline_s = 10.0
+        rec.partial_shortages.append({"sku": "SKU-101", "shortage": 1})
+        for tid in list(rec.tasks):
+            orch.assign_task("CO-PARTIAL", tid, "amr_01", 1.0)
+            orch.complete_task("CO-PARTIAL", tid, 2.0)
+        self.assertEqual(rec.status, "PARTIAL")
+        self.assertEqual(rec.completed_at, 2.0)
+        self.assertFalse(rec.to_dict(now=50.0)["delayed"])
+
+        rec_full = orch.register_order("CO-FULL", lines, workstation_node="drop_1", created_at=0.0)
+        for tid in list(rec_full.tasks):
+            orch.assign_task("CO-FULL", tid, "amr_01", 1.0)
+            orch.complete_task("CO-FULL", tid, 2.0)
+        self.assertEqual(rec_full.status, "FULFILLED")
+        with self.assertRaises(ValueError):
+            orch.cancel_order("CO-FULL", 3.0)
 
 
 if __name__ == "__main__":

@@ -73,8 +73,8 @@ class OperationalMetrics:
     reliability_score_pct: float | None = None
     min_battery_soc: float | None = None
     safety_violations: int = 0
-    inventory_consistent: bool = True
-    estop_respected: bool = True
+    inventory_consistent: bool | None = None
+    estop_respected: bool | None = None
     data_complete: bool = True
 
     def to_dict(self) -> dict[str, Any]:
@@ -126,24 +126,69 @@ class OptimizationSafetyGate:
         c = self.constraints
         violations: list[str] = []
 
-        if candidate.safety_violations > c.max_safety_violations:
+        if not candidate.data_complete:
+            violations.append("candidate_data_incomplete")
+        if all(
+            v is None
+            for v in (
+                candidate.throughput_per_hr,
+                candidate.energy_per_task_wh,
+                candidate.avg_cycle_time_s,
+                candidate.congestion_events,
+                candidate.min_battery_soc,
+            )
+        ):
+            violations.append("no_metrics_provided")
+        if not math.isfinite(candidate.safety_violations):
+            violations.append("safety_violations_non_finite")
+        elif candidate.safety_violations > c.max_safety_violations:
             violations.append(
                 f"safety_violations={candidate.safety_violations} > {c.max_safety_violations}"
             )
-        if c.require_inventory_consistency and not candidate.inventory_consistent:
-            violations.append("inventory_consistency_failed")
-        if c.require_estop_respected and not candidate.estop_respected:
-            violations.append("estop_constraint_violated")
-        if candidate.min_battery_soc is not None and (
+        if candidate.order_completion_rate_pct is not None and not math.isfinite(candidate.order_completion_rate_pct):
+            violations.append("order_completion_rate_pct_non_finite")
+        if c.require_inventory_consistency and candidate.inventory_consistent is not True:
+            violations.append(
+                "inventory_consistency_missing"
+                if candidate.inventory_consistent is None
+                else "inventory_consistency_failed"
+            )
+        if c.require_estop_respected and candidate.estop_respected is not True:
+            violations.append(
+                "estop_status_missing"
+                if candidate.estop_respected is None
+                else "estop_constraint_violated"
+            )
+        if candidate.min_battery_soc is None:
+            violations.append("min_battery_soc_missing")
+        elif (
             not math.isfinite(candidate.min_battery_soc)
             or candidate.min_battery_soc < c.min_battery_reserve_soc
         ):
             violations.append(
                 f"min_battery_soc={candidate.min_battery_soc:.3f} < {c.min_battery_reserve_soc:.3f}"
             )
+        for field_name in (
+            "throughput_per_hr",
+            "energy_per_task_wh",
+            "avg_cycle_time_s",
+            "congestion_events",
+        ):
+            cand_val = getattr(candidate, field_name)
+            base_val = getattr(baseline, field_name)
+            if cand_val is None:
+                violations.append(f"candidate_{field_name}_missing")
+            elif not math.isfinite(cand_val):
+                violations.append(f"candidate_{field_name}_non_finite")
+            if base_val is None:
+                violations.append(f"baseline_{field_name}_missing")
+            elif not math.isfinite(base_val):
+                violations.append(f"baseline_{field_name}_non_finite")
         if (
             baseline.throughput_per_hr is not None
+            and math.isfinite(baseline.throughput_per_hr)
             and candidate.throughput_per_hr is not None
+            and math.isfinite(candidate.throughput_per_hr)
             and baseline.throughput_per_hr > 1e-6
         ):
             drop = (baseline.throughput_per_hr - candidate.throughput_per_hr) / baseline.throughput_per_hr * 100.0
@@ -151,7 +196,9 @@ class OptimizationSafetyGate:
                 violations.append(f"throughput_drop={drop:.1f}% > {c.max_throughput_drop_pct:.1f}%")
         if (
             baseline.energy_per_task_wh is not None
+            and math.isfinite(baseline.energy_per_task_wh)
             and candidate.energy_per_task_wh is not None
+            and math.isfinite(candidate.energy_per_task_wh)
             and baseline.energy_per_task_wh > 1e-6
         ):
             inc = (candidate.energy_per_task_wh - baseline.energy_per_task_wh) / baseline.energy_per_task_wh * 100.0
@@ -159,7 +206,9 @@ class OptimizationSafetyGate:
                 violations.append(f"energy_increase={inc:.1f}% > {c.max_energy_increase_pct:.1f}%")
         if (
             baseline.avg_cycle_time_s is not None
+            and math.isfinite(baseline.avg_cycle_time_s)
             and candidate.avg_cycle_time_s is not None
+            and math.isfinite(candidate.avg_cycle_time_s)
             and baseline.avg_cycle_time_s > 1e-6
         ):
             inc = (candidate.avg_cycle_time_s - baseline.avg_cycle_time_s) / baseline.avg_cycle_time_s * 100.0
@@ -167,7 +216,9 @@ class OptimizationSafetyGate:
                 violations.append(f"cycle_time_increase={inc:.1f}% > {c.max_cycle_time_increase_pct:.1f}%")
         if (
             baseline.congestion_events is not None
+            and math.isfinite(baseline.congestion_events)
             and candidate.congestion_events is not None
+            and math.isfinite(candidate.congestion_events)
             and baseline.congestion_events > 1e-6
         ):
             inc = (candidate.congestion_events - baseline.congestion_events) / baseline.congestion_events * 100.0

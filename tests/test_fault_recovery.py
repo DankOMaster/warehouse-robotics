@@ -118,6 +118,38 @@ class FaultRecoveryTests(unittest.TestCase):
             else:
                 self.assertEqual(res["outcome"]["status"], "recovered", res["scenario"])
 
+    def test_attempt_recovery_fails_closed_without_confirmations(self) -> None:
+        coord = self._make_coord()
+        detector = FaultDetector(FaultThresholds(debounce_samples=1))
+        engine = AutonomousRecoveryEngine(detector, RecoveryPolicy(max_attempts=3))
+        flt = detector.record_explicit_fault(
+            "amr_01", FaultCategory.COMMUNICATION_LOSS, FaultSeverity.CRITICAL, 10.0,
+            robot_state="AVAILABLE", detail="link lost", injected_at=9.0,
+        )
+        engine.handle_fault(coord, flt, 10.0)
+        res = engine.attempt_recovery(coord, "amr_01", 20.0)
+        self.assertEqual(res["status"], "failed_retrying")
+
+        cases = [
+            {"comms_ok": True, "position_confirmed": True},
+            {"health_ok": False, "comms_ok": True, "position_confirmed": True},
+            {"health_ok": True, "position_confirmed": True},
+            {"health_ok": True, "comms_ok": False, "position_confirmed": True},
+            {"health_ok": True, "comms_ok": True},
+            {"health_ok": True, "comms_ok": True, "position_confirmed": False},
+        ]
+        for idx, kwargs in enumerate(cases, start=1):
+            c = self._make_coord()
+            det = FaultDetector(FaultThresholds(debounce_samples=1))
+            eng = AutonomousRecoveryEngine(det, RecoveryPolicy(max_attempts=3))
+            f = det.record_explicit_fault(
+                "amr_01", FaultCategory.COMMUNICATION_LOSS, FaultSeverity.CRITICAL, 10.0 + idx,
+                robot_state="AVAILABLE", detail="link lost", injected_at=9.0 + idx,
+            )
+            eng.handle_fault(c, f, 10.0 + idx)
+            out = eng.attempt_recovery(c, "amr_01", 20.0 + idx, **kwargs)
+            self.assertEqual(out["status"], "failed_retrying", kwargs)
+
 
 if __name__ == "__main__":
     unittest.main()

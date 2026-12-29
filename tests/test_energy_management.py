@@ -226,17 +226,19 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertTrue(cmp_res["energy_aware"]["found"])
 
     def test_review_regression_guards(self) -> None:
-        # 1. Compatible robots & max_capacity survive serialization round-trip.
+        # 1. Compatible robots survive serialization round-trip and unused fields stay absent.
         sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
         st = next(iter(sched.stations.values()))
         st.compatible_robots = ("amr_02",)
-        st.max_capacity = 2
         restored = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1))
         restored.load_dict(sched.to_dict())
         rst = restored.stations[st.station_id]
         self.assertEqual(rst.compatible_robots, ("amr_02",))
-        self.assertEqual(rst.max_capacity, 2)
+        self.assertNotIn("max_capacity", rst.to_dict())
         self.assertIsNone(restored.select_station("amr_01", "pick_1", 0.20))
+        analytics = compute_fleet_energy_analytics(robots_view=[], stations_view=[], orders_completed=0)
+        self.assertNotIn("unnecessary_charge_trips", analytics)
+        self.assertNotIn("recent_decisions", analytics)
 
         # 2. all_queued(now=...) uses current time for anti-starvation aging.
         q_sched = ChargingScheduler(self.facility, config=ChargingSchedulerConfig(max_stations=1, starvation_age_s=60.0))
@@ -262,6 +264,95 @@ class EnergyManagementUnitTests(unittest.TestCase):
         self.assertEqual(cmp_iter["baseline"]["nearest_charger_node"], cmp_iter["energy_aware"]["nearest_charger_node"])
         self.assertIsNone(planner.energy_aware_path(picks[0], drops[0], blocked_nodes=[picks[0]]).route)
         self.assertFalse(planner.energy_aware_path(picks[0], drops[0], charger_nodes=["nonexistent_ch"], current_soc=1.0).reachable_within_reserve)
+
+    def test_prefers_reachable_station_and_escalates_unreachable_return(self) -> None:
+        bcfg = BatteryConfig(
+            low_threshold=0.40,
+            critical_threshold=0.15,
+            charge_resume=0.80,
+            emergency_reserve=0.08,
+        )
+        eng = ChargingDecisionEngine(self.facility, bcfg, EnergyPolicyConfig())
+        unreachable_m = 0.50 / max(1e-6, bcfg.energy_per_m_empty)
+        dec = eng.evaluate_robot(
+            "r1",
+            "pick_1",
+            0.22,
+            t=0.0,
+            station_candidates=[
+                {"station_id": "near_busy", "distance_m": 3.0, "is_free": False, "queue_length": 1},
+                {"station_id": "far_free", "distance_m": unreachable_m, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec.recommended_station_id, "near_busy")
+
+        urgent = eng.evaluate_robot(
+            "r2",
+            "pick_1",
+            0.36,
+            t=1.0,
+            station_candidates=[
+                {"station_id": "far_only", "distance_m": unreachable_m, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(urgent.action, ChargeAction.CHARGE_URGENT)
+        self.assertTrue(urgent.urgent)
+        self.assertIsNone(urgent.recommended_station_id)
+        self.assertIn("no reachable charging station", urgent.reason)
+
+        # Reserve-aware reachability: 21% return leaves 1% < 8% reserve, so near_busy wins even with queue_length=3.
+        barely_over_m = 0.21 / max(1e-6, bcfg.energy_per_m_empty)
+        near_busy_m = 0.005 / max(1e-6, bcfg.energy_per_m_empty)
+        dec_res = eng.evaluate_robot(
+            "r3",
+            "pick_1",
+            0.22,
+            t=2.0,
+            station_candidates=[
+                {"station_id": "near_busy", "distance_m": near_busy_m, "is_free": False, "queue_length": 3},
+                {"station_id": "far_free", "distance_m": barely_over_m, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec_res.recommended_station_id, "near_busy")
+
+        # Distance + wait ranked together when both reachable: 5m busy (1 queued) beats 250m free,
+        # while 50m free beats 5m with 10 queued.
+        dec_rank = eng.evaluate_robot(
+            "r4",
+            "pick_1",
+            0.90,
+            t=3.0,
+            station_candidates=[
+                {"station_id": "close_busy", "distance_m": 5.0, "is_free": False, "queue_length": 1},
+                {"station_id": "far_free", "distance_m": 250.0, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec_rank.recommended_station_id, "close_busy")
+
+        dec_wait = eng.evaluate_robot(
+            "r4b",
+            "pick_1",
+            0.90,
+            t=3.5,
+            station_candidates=[
+                {"station_id": "close_long_queue", "distance_m": 5.0, "is_free": False, "queue_length": 10},
+                {"station_id": "mid_free", "distance_m": 50.0, "is_free": True, "queue_length": 0},
+            ],
+        )
+        self.assertEqual(dec_wait.recommended_station_id, "mid_free")
+
+        # No station candidates at all when low -> urgent with no recommended station.
+        no_st = eng.evaluate_robot("r5", "pick_1", 0.30, t=4.0, station_candidates=[])
+        self.assertEqual(no_st.action, ChargeAction.CHARGE_URGENT)
+        self.assertTrue(no_st.urgent)
+        self.assertIsNone(no_st.recommended_station_id)
+        self.assertIn("no charging station", no_st.reason)
+
+        # Full robot with no station continues instead of escalating to CHARGE_URGENT.
+        full_no_st = eng.evaluate_robot("r6", "pick_1", 0.95, t=5.0, station_candidates=[])
+        self.assertEqual(full_no_st.action, ChargeAction.CONTINUE)
+        self.assertFalse(full_no_st.urgent)
+        self.assertIsNone(full_no_st.recommended_station_id)
 
 
 if __name__ == "__main__":
