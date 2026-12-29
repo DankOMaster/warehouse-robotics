@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import threading
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 from valtoryn_drive import canopen as co
 from valtoryn_drive.daemon import DriveDaemon, JointSpec
@@ -78,6 +79,43 @@ class BusErrorTests(unittest.TestCase):
         self.assertEqual(writes, [])
         self.assertFalse(daemon._enabled)
         self.assertIn("bus-off", daemon.snapshot()["control_fault"])
+
+    def test_waiting_command_cannot_restore_a_target_after_the_fault(self):
+        bus = VirtualCanBus()
+        daemon = self.daemon(bus)
+        daemon._enable_all()
+        daemon.apply_command({"wheel": 1.0})
+        lock = daemon._lock
+
+        @contextmanager
+        def fault_first():
+            # Let the control loop win the lock after the command's initial check.
+            with patch.object(daemon, "_lock", lock):
+                bus.inject_error(0x40)
+                daemon._latch_control_fault(RuntimeError("CAN bus-off"))
+            with lock:
+                yield
+
+        with patch.object(daemon, "_lock", fault_first()):
+            reply = daemon._handle(b'{"type":"command","commands":{"wheel":2.0}}')
+        self.assertEqual(reply["type"], "error")
+        self.assertIn("bus-off", reply["error"])
+        self.assertEqual(daemon.snapshot()["drives"]["wheel"]["target_velocity"], 0.0)
+        self.assertFalse(daemon._motion_commanded)
+
+    def test_snapshot_uses_one_bus_state_for_the_whole_reply(self):
+        daemon = self.daemon(VirtualCanBus())
+        daemon._enable_all()
+        with patch.object(VirtualCanBus, "state", new_callable=PropertyMock) as state:
+            state.side_effect = ["ok", "bus_off"]
+            before = daemon.snapshot()
+            self.assertEqual(before["bus_state"], "ok")
+            self.assertTrue(before["enabled"])
+            self.assertIsNone(before["control_fault"])
+            after = daemon.snapshot()
+            self.assertEqual(after["bus_state"], "bus_off")
+            self.assertFalse(after["enabled"])
+            self.assertIn("bus-off", after["control_fault"])
 
     def test_socketcan_checks_the_error_flag_before_dispatch(self):
         can = Mock()

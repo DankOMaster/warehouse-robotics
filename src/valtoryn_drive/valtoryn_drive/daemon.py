@@ -264,14 +264,14 @@ class DriveDaemon:
         # An injected transport may only implement send/subscribe/close.
         return getattr(self.bus, "state", None)
 
-    def _fault_reason(self) -> str | None:
+    def _fault_reason(self, bus_state: str | None) -> str | None:
         """Refuse motion even between the bus-off notification and the next tick."""
         if self._control_fault is not None:
             return self._control_fault
-        return "CAN bus-off" if self._bus_state == "bus_off" else None
+        return "CAN bus-off" if bus_state == "bus_off" else None
 
     def _require_no_fault(self) -> None:
-        if fault := self._fault_reason():
+        if fault := self._fault_reason(self._bus_state):
             raise ValueError(f"control loop fault latched: {fault}")
 
     def _latch_control_fault(self, exc: BaseException) -> None:
@@ -281,11 +281,15 @@ class DriveDaemon:
         commands/enable until the daemon is restarted) and the drives are
         asked to disable on a best-effort basis. The loop thread keeps running
         so the failure is observable instead of silently ending the thread."""
-        first = self._control_fault is None
-        self._control_fault = f"{type(exc).__name__}: {exc}"
-        self._enabled = False
-        if not first:
-            return
+        # Finish any target update before latching. Waiting commands recheck
+        # the latch under this lock, so stop writes can run outside it.
+        with self._lock:
+            first = self._control_fault is None
+            self._control_fault = f"{type(exc).__name__}: {exc}"
+            self._enabled = False
+            self._motion_commanded = False
+            if not first:
+                return
         for drive in self._joints.values():
             try:
                 if isinstance(drive, PhysicalCiA402Drive):
@@ -326,7 +330,7 @@ class DriveDaemon:
                     self._enabled = True
                 self._require_no_fault()
             finally:
-                if self._fault_reason():
+                if self._fault_reason(self._bus_state):
                     self._enabled = False
                 self._sequencing = False
 
@@ -395,6 +399,7 @@ class DriveDaemon:
                     raise ValueError(f"velocity for '{name}' must be finite")
                 prepared.append((name, velocity, drive))
 
+            self._require_no_fault()
             self._last_command_at = time.monotonic()
             self._motion_commanded = any(v != 0.0 for _n, v, _d in prepared)
             for _name, velocity, drive in prepared:
@@ -420,12 +425,13 @@ class DriveDaemon:
             # daemon hosts them; physical drives report the node-guard verdict.
             state.setdefault("heartbeat_ok", True)
             drives[name] = state
-        fault = self._fault_reason()
+        bus_state = self._bus_state
+        fault = self._fault_reason(bus_state)
         return {
             "type": "state",
             "t": time.monotonic() - self._start_monotonic,
             "enabled": self._enabled and fault is None,
-            "bus_state": self._bus_state,
+            "bus_state": bus_state,
             "control_fault": fault,
             "watchdog_trips": self._watchdog_trips,
             "master": self._master,
