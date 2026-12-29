@@ -103,6 +103,8 @@ Tools
 
 ### Known gaps
 
+- The Kubernetes and Docker Compose files are for local tests only. The "prod" file starts the simulator and does not apply the rules of its profile ([#522](https://github.com/valtoryn/warehouse-robotics/issues/522)).
+- Fault recovery, charging decisions, order orchestration, replenishment tasks, self-optimization, multi-agent coordination and the logging and metrics classes are not connected to the running fleet, and have open defects ([#527](https://github.com/valtoryn/warehouse-robotics/issues/527)).
 - A robot that waits at an obstacle and is then paused or sent to maintenance drives on in the simulator when the obstacle is removed ([#472](https://github.com/valtoryn/warehouse-robotics/issues/472)).
 - With a database file, new stock movements overwrite old ones when more than 200 were stored before a restart ([#471](https://github.com/valtoryn/warehouse-robotics/issues/471)).
 - The gateway does not follow the route of a VDA 5050 order. It plans its own way from the first to the last node, and reports an order that returns to its start as completed without driving ([#363](https://github.com/valtoryn/warehouse-robotics/issues/363)).

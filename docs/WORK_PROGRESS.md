@@ -8,6 +8,8 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 - h55n made the total distance count every trip ([#485](https://github.com/valtoryn/warehouse-robotics/pull/485)). Before, it held only the last trip of each robot. A separate simulation with 4 robots and 4 seeds showed the same total as the driven distance, within 0.01 m.
 - The changes of panditbhavik15 from [#488](https://github.com/valtoryn/warehouse-robotics/pull/488) to [#495](https://github.com/valtoryn/warehouse-robotics/pull/495) were reviewed after their merge. The reviews list defects that were reproduced on `main` and are still open, and modules that the running system does not use yet.
+- [#496](https://github.com/valtoryn/warehouse-robotics/pull/496) and [#498](https://github.com/valtoryn/warehouse-robotics/pull/498) were reviewed too. They had removed three benchmarks from CI and three links from the implementation status; [#500](https://github.com/valtoryn/warehouse-robotics/pull/500) puts them back.
+- The defects from these reviews are now 27 issues, [#501](https://github.com/valtoryn/warehouse-robotics/issues/501) to [#527](https://github.com/valtoryn/warehouse-robotics/issues/527), in steps 1.2, 1.4, 1.5 and 1.10 of the roadmap.
 
 ## 2026-12-27: new roadmap
 
