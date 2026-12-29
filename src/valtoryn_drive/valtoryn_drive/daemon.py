@@ -220,6 +220,9 @@ class DriveDaemon:
         next_tick = time.monotonic()
         while self._running:
             try:
+                # Keep best-effort drive writes off the CAN receive thread.
+                if self._control_fault is None and self._bus_state == "bus_off":
+                    self._latch_control_fault(RuntimeError("CAN bus-off"))
                 for drive in self._joints.values():
                     drive.tick(self.control_period)
             except Exception as exc:  # noqa: BLE001 - latch any failure
@@ -256,6 +259,21 @@ class DriveDaemon:
             self._watchdog_trips += 1
             self._zero_targets()
 
+    @property
+    def _bus_state(self) -> str | None:
+        # An injected transport may only implement send/subscribe/close.
+        return getattr(self.bus, "state", None)
+
+    def _fault_reason(self) -> str | None:
+        """Refuse motion even between the bus-off notification and the next tick."""
+        if self._control_fault is not None:
+            return self._control_fault
+        return "CAN bus-off" if self._bus_state == "bus_off" else None
+
+    def _require_no_fault(self) -> None:
+        if fault := self._fault_reason():
+            raise ValueError(f"control loop fault latched: {fault}")
+
     def _latch_control_fault(self, exc: BaseException) -> None:
         """Fail closed after a control-loop exception.
 
@@ -290,26 +308,26 @@ class DriveDaemon:
         with self._sequence_lock:
             self._sequencing = True
             try:
-                if self._control_fault is not None:
-                    raise ValueError(
-                        f"control loop fault latched: {self._control_fault}"
-                    )
+                self._require_no_fault()
                 self._zero_targets()
                 self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, 0x00])))
                 if self._master:
-                    results = [
-                        drive.enable()
-                        for drive in self._joints.values()
-                        if isinstance(drive, PhysicalCiA402Drive)
-                    ]
+                    results = []
+                    for drive in self._joints.values():
+                        if isinstance(drive, PhysicalCiA402Drive):
+                            self._require_no_fault()
+                            results.append(drive.enable())
                     self._enabled = bool(results) and all(results)
-                    return
-                for drive in self._joints.values():
-                    self._send_rpdo(drive, co.CW_SHUTDOWN, 0)
-                    self._send_rpdo(drive, co.CW_SWITCH_ON, 0)
-                    self._send_rpdo(drive, co.CW_ENABLE_OPERATION, 0)
-                self._enabled = True
+                else:
+                    for drive in self._joints.values():
+                        for cw in (co.CW_SHUTDOWN, co.CW_SWITCH_ON, co.CW_ENABLE_OPERATION):
+                            self._require_no_fault()
+                            self._send_rpdo(drive, cw, 0)
+                    self._enabled = True
+                self._require_no_fault()
             finally:
+                if self._fault_reason():
+                    self._enabled = False
                 self._sequencing = False
 
     def _disable_all(self) -> None:
@@ -350,8 +368,7 @@ class DriveDaemon:
         """Validate the whole batch before applying any joint targets."""
         if not isinstance(commands, dict):
             raise ValueError("'commands' must be a JSON object")
-        if self._control_fault is not None:
-            raise ValueError(f"control loop fault latched: {self._control_fault}")
+        self._require_no_fault()
         if self._sequencing:
             raise ValueError("enable/disable sequence in progress; retry the command")
 
@@ -391,6 +408,7 @@ class DriveDaemon:
                 # the drives see fresh commands immediately.
                 for _name, velocity, drive in prepared:
                     if drive.state == CiA402State.OPERATION_ENABLED:
+                        self._require_no_fault()
                         self._send_rpdo(drive, co.CW_ENABLE_OPERATION, velocity)
 
     # -- state snapshot -----------------------------------------------------------
@@ -402,11 +420,13 @@ class DriveDaemon:
             # daemon hosts them; physical drives report the node-guard verdict.
             state.setdefault("heartbeat_ok", True)
             drives[name] = state
+        fault = self._fault_reason()
         return {
             "type": "state",
             "t": time.monotonic() - self._start_monotonic,
-            "enabled": self._enabled,
-            "control_fault": self._control_fault,
+            "enabled": self._enabled and fault is None,
+            "bus_state": self._bus_state,
+            "control_fault": fault,
             "watchdog_trips": self._watchdog_trips,
             "master": self._master,
             "drives": drives,

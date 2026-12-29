@@ -8,17 +8,38 @@ drives cannot tell which transport they are on.
 from __future__ import annotations
 
 import time
-from typing import Callable
+from typing import Callable, Literal
 
 from .canopen import CanFrame
 
 RxCallback = Callable[[CanFrame], None]
+BusState = Literal["ok", "error", "bus_off"]
+# Error classes are a bit mask (Linux include/uapi/linux/can/error.h).
+CAN_ERR_BUSOFF = 0x40
 
 
-class VirtualCanBus:
+class _BusErrors:
+    """Keep the worst error seen since opening the bus, across control ticks."""
+
+    def __init__(self) -> None:
+        self._state: BusState = "ok"
+
+    @property
+    def state(self) -> BusState:
+        return self._state
+
+    def _handle_error(self, error_mask: int) -> None:
+        if error_mask & CAN_ERR_BUSOFF:
+            self._state = "bus_off"
+        elif self._state == "ok":
+            self._state = "error"
+
+
+class VirtualCanBus(_BusErrors):
     """In-process CAN bus with deterministic, synchronous delivery."""
 
     def __init__(self, name: str = "virtual0", log: bool = False) -> None:
+        super().__init__()
         self.name = name
         self._subscribers: dict[int, list[RxCallback]] = {}
         self._wildcard: list[RxCallback] = []
@@ -37,6 +58,12 @@ class VirtualCanBus:
     def subscribe_all(self, callback: RxCallback) -> None:
         """Register ``callback`` for every frame on the bus."""
         self._wildcard.append(callback)
+
+    def inject_error(self, error_mask: int) -> None:
+        """Inject SocketCAN error classes without delivering a CANopen frame."""
+        if self._closed:
+            raise RuntimeError("bus is closed")
+        self._handle_error(error_mask)
 
     def send(self, frame: CanFrame) -> None:
         if self._closed:
@@ -60,18 +87,18 @@ class VirtualCanBus:
         self._wildcard.clear()
 
 
-class SocketCanBus:
+class SocketCanBus(_BusErrors):
     """SocketCAN transport backed by python-can (unvalidated on hardware).
 
     Opens a python-can SocketCAN bus, supports per-COB-ID and wildcard
     subscription and dispatches received frames from a notifier thread; the
-    master-side ``PhysicalCiA402Drive`` consumes it. The receive/dispatch path
-    needs a real interface and is not covered by the offline tests, and no
-    physical run has been recorded, so it must not be treated as a validated
-    physical backend. Requires python-can and a configured interface.
+    master-side ``PhysicalCiA402Drive`` consumes it. Offline tests exercise
+    dispatch with a fake notifier. No physical run has been recorded.
+    Requires python-can and a configured interface.
     """
 
     def __init__(self, channel: str, bitrate: int = 500_000) -> None:
+        super().__init__()
         try:
             import can  # type: ignore
         except ImportError as exc:  # pragma: no cover - depends on host
@@ -95,6 +122,7 @@ class SocketCanBus:
     def subscribe(self, arbitration_id: int, callback: RxCallback) -> None:
         """Register ``callback`` for frames with exactly ``arbitration_id``."""
         self._subscribers.setdefault(arbitration_id, []).append(callback)
+        self._ensure_notifier()
 
     def subscribe_all(self, callback: RxCallback) -> None:
         """Register ``callback`` for every frame; starts the rx notifier once."""
@@ -108,7 +136,12 @@ class SocketCanBus:
 
         self._notifier = can.Notifier(self._can, [self._dispatch])
 
-    def _dispatch(self, msg) -> None:  # pragma: no cover - hardware path
+    def _dispatch(self, msg) -> None:
+        # On error frames the identifier holds error classes. For example,
+        # 0x82 would otherwise look like an emergency from CANopen node 2.
+        if msg.is_error_frame:
+            self._handle_error(msg.arbitration_id)
+            return
         frame = self._to_frame(msg)
         for callback in list(self._wildcard):
             callback(frame)
@@ -116,7 +149,7 @@ class SocketCanBus:
             callback(frame)
 
     @staticmethod
-    def _to_frame(msg) -> CanFrame:  # pragma: no cover - hardware path
+    def _to_frame(msg) -> CanFrame:
         return CanFrame(
             arbitration_id=msg.arbitration_id,
             data=bytes(msg.data),
