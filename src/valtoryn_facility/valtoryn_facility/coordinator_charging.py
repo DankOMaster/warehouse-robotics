@@ -14,7 +14,8 @@ from .battery_energy import (
     EnergyEstimate,
     estimate_energy_for_route,
 )
-from .coordinator_models import ChargeTask, RobotHold
+from .coordinator_models import ChargeTask, OrderState, RobotHold
+from .energy_optimizer import compute_fleet_energy_analytics
 
 if TYPE_CHECKING:
     from .coordinator_core import FleetCoordinatorBase as _Host
@@ -371,14 +372,14 @@ class ChargingMixin(_Host):
                             emergency.append(rid)
 
         dispatched: list[str] = []
-        for entry in self.charging_scheduler.all_queued():
+        for entry in self.charging_scheduler.all_queued(now=now):
             waiting = self.robots.get(entry.robot_id)
             if waiting is None or (
                 waiting.battery >= self.charge_threshold
                 and entry.robot_id not in self._energy_blocked_robots
             ):
                 self.charging_scheduler.dequeue_robot(entry.robot_id)
-        queued = self.charging_scheduler.all_queued()
+        queued = self.charging_scheduler.all_queued(now=now)
         seen: set[str] = set()
         for entry in queued:
             seen.add(entry.robot_id)
@@ -439,6 +440,29 @@ class ChargingMixin(_Host):
                     "battery_pct": d["battery_pct"],
                 })
         st_snap = self.charging_scheduler.snapshot()
+        completed_orders = sum(1 for o in self.orders if o.state is OrderState.COMPLETED)
+        active_charge_s = sum(
+            max(0.0, ts - task.docked_at)
+            for task in self.charge_tasks.values()
+            if task.docked and task.docked_at is not None
+        )
+        total_charge_s = sum(self._robot_charging_s.values()) + active_charge_s
+        origin = getattr(self, "_started_at", None)
+        if origin is None:
+            origin = min((o.created_at for o in self.orders), default=0.0)
+            active_starts = [t.started_at for t in self.charge_tasks.values()]
+            if active_starts:
+                origin = min(origin, min(active_starts))
+        window_s = max(0.0, ts - origin)
+        energy_analytics = compute_fleet_energy_analytics(
+            robots_view=robots_view,
+            stations_view=st_snap["stations"],
+            orders_completed=completed_orders,
+            sim_time_s=window_s,
+            total_charging_time_s=total_charge_s,
+            queue_wait_times_s=self.charging_scheduler.queue_wait_times_s,
+            telemetry_source="SIMULATED",
+        )
         return {
             "disclaimer": "Deterministic simulated battery/energy model; not certified BMS predictions.",
             "config": self.battery_config.to_dict(),
@@ -449,6 +473,7 @@ class ChargingMixin(_Host):
                 "charging_robots": len(self.charge_tasks),
                 "alert_count": len(alerts),
             },
+            "energy_analytics": energy_analytics,
             "robots": robots_view,
             "stations": st_snap["stations"],
             "waiting_queue": st_snap["waiting_queue"],

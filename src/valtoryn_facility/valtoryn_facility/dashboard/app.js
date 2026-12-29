@@ -2055,6 +2055,35 @@
             </div>`;
         }).join("")
       : `<div class="empty-state">No charging stations registered.</div>`;
+
+    const ea = ch.energy_analytics || {};
+    const srcEl = $("energy-telemetry-source");
+    if (srcEl) srcEl.textContent = ea.telemetry_source || "SIMULATED";
+    const eaKpiEl = $("energy-analytics-kpis");
+    if (eaKpiEl) {
+      eaKpiEl.innerHTML = `
+        <div class="kpi-tile"><span class="kpi-tile-label">Consumed</span><span class="kpi-tile-val mono">${ea.total_energy_consumed_wh ?? 0} Wh</span></div>
+        <div class="kpi-tile"><span class="kpi-tile-label">Wh / Task</span><span class="kpi-tile-val mono">${ea.energy_per_completed_task_wh ?? 0} Wh</span></div>
+        <div class="kpi-tile"><span class="kpi-tile-label">Avg SoC</span><span class="kpi-tile-val mono">${ea.avg_fleet_soc_pct ?? "—"}%</span></div>
+        <div class="kpi-tile"><span class="kpi-tile-label">Bay Util</span><span class="kpi-tile-val mono">${ea.station_utilization_pct ?? 0}%</span></div>
+        <div class="kpi-tile"><span class="kpi-tile-label">Queue Wait</span><span class="kpi-tile-val mono">${ea.avg_queue_wait_s ?? 0}s</span></div>
+        <div class="kpi-tile"><span class="kpi-tile-label">Fleet Avail</span><span class="kpi-tile-val mono">${ea.fleet_availability_pct ?? 0}%</span></div>
+      `;
+    }
+    const histEl = $("charging-history");
+    if (histEl) {
+      const evts = (ch.events || []).slice(-8).reverse();
+      histEl.innerHTML = evts.length
+        ? evts.map((ev) => `
+            <div class="fault-card">
+              <div class="order-card-head">
+                <strong class="mono">${escapeHtml(ev.kind || "EVENT")}</strong>
+                <span class="hint-text mono">t=${escapeHtml(String(ev.t ?? "0"))}s</span>
+              </div>
+              <div class="order-meta mono"><span>${escapeHtml(ev.detail || "")}</span></div>
+            </div>`).join("")
+        : `<div class="empty-state">No charging history events yet.</div>`;
+    }
   }
 
   function renderAuditLog() {

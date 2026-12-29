@@ -1,6 +1,6 @@
 # Autonomous Order Fulfillment Operations
 
-> Status: **implemented and software-simulated only**. Not physically validated, not safety-rated, and not deployed against a production WMS or hardware fleet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> Status: **implemented and software-simulated only**. Not physically validated, not safety-rated, and not deployed against a production WMS or hardware fleet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) and [ORDER_ORCHESTRATION_PHASE7.md](ORDER_ORCHESTRATION_PHASE7.md) for Phase 7 prioritization, DAG task decomposition, and orchestration benchmarking.
 
 ## Architecture
 

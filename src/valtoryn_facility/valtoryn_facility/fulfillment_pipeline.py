@@ -34,6 +34,7 @@ from .fulfillment_recovery import (
 )
 from .inventory_ops import InsufficientStockError, ReservationLedger
 from .orders_oms import PRIORITY_MAP, OrderLineItem, normalize_priority
+from .order_orchestrator import OrderOrchestrator
 from .packing_stations import PackingStationManager
 from .pathfinding import aisle_label_for_node
 from .slotting import optimize_slotting
@@ -62,6 +63,7 @@ class FulfillmentPipeline:
             pack_time_per_unit_s=pack_time_per_unit_s,
         )
         self.dependencies = TaskDependencyTracker()
+        self.orchestrator = OrderOrchestrator()
         self._task_to_order: dict[str, tuple[str, OrderLineItem]] = {}
         self._dispatch_queue: list[dict[str, Any]] = []
         self._dispatch_seq = 0
@@ -551,6 +553,9 @@ class FulfillmentPipeline:
 
     def metrics(self) -> dict[str, Any]:
         return compute_fulfillment_metrics(self)
+
+    def orchestrator_snapshot(self) -> dict[str, Any]:
+        return self.orchestrator.snapshot(self.twin.now())
 
     def manages_task(self, task_id: str) -> bool:
         with self._lock:

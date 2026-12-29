@@ -23,6 +23,16 @@ class ChargingStationStatus(str, enum.Enum):
     OFFLINE = "OFFLINE"
 
 
+class QueuePolicy(str, enum.Enum):
+    """Configurable charging queue scheduling policies."""
+
+    FCFS = "fcfs"
+    LOWEST_BATTERY = "lowest_battery"
+    URGENCY = "urgency"
+    PRIORITY_AWARE = "priority_aware"
+    ENERGY_AWARE = "energy_aware"
+
+
 @dataclass(frozen=True)
 class ChargingSchedulerConfig:
     """Configurable weights and timeouts for multi-robot charging scheduling."""
@@ -36,6 +46,8 @@ class ChargingSchedulerConfig:
     priority_weight: float = 0.15
     distance_scale_s: float = 30.0
     max_queue_per_station: int = 8
+    queue_policy: str = QueuePolicy.URGENCY.value
+    starvation_age_s: float = 120.0
 
     def __post_init__(self) -> None:
         if self.max_stations is not None and self.max_stations < 0:
@@ -46,6 +58,11 @@ class ChargingSchedulerConfig:
             raise ValueError("default_charge_rate must be finite and > 0")
         if self.max_queue_per_station < 0:
             raise ValueError("max_queue_per_station must be >= 0")
+        valid_policies = {p.value for p in QueuePolicy}
+        if self.queue_policy not in valid_policies:
+            raise ValueError(f"queue_policy must be one of {sorted(valid_policies)}, got {self.queue_policy!r}")
+        if not math.isfinite(self.starvation_age_s) or self.starvation_age_s < 0.0:
+            raise ValueError("starvation_age_s must be finite and >= 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -94,6 +111,11 @@ class ChargingStation:
     queue: list[QueueEntry] = field(default_factory=list)
     sessions_completed: int = 0
     energy_delivered_soc: float = 0.0
+    compatible_robots: tuple[str, ...] = ()
+    max_capacity: int = 1
+
+    def is_compatible(self, robot_id: str) -> bool:
+        return not self.compatible_robots or robot_id in self.compatible_robots
 
     @property
     def is_healthy(self) -> bool:
@@ -124,6 +146,8 @@ class ChargingStation:
             "queue_length": len(self.queue),
             "sessions_completed": self.sessions_completed,
             "energy_delivered_soc": round(self.energy_delivered_soc, 4),
+            "compatible_robots": list(self.compatible_robots),
+            "max_capacity": self.max_capacity,
         }
 
     @classmethod
@@ -143,6 +167,8 @@ class ChargingStation:
             queue=[QueueEntry.from_dict(q) for q in (data.get("queue") or [])],
             sessions_completed=int(data.get("sessions_completed", 0)),
             energy_delivered_soc=float(data.get("energy_delivered_soc", 0.0)),
+            compatible_robots=tuple(str(r) for r in (data.get("compatible_robots") or ())),
+            max_capacity=int(data.get("max_capacity", 1)),
         )
 
 
@@ -173,6 +199,7 @@ class ChargingScheduler:
         self.stations: dict[str, ChargingStation] = {}
         self.waiting_queue: list[QueueEntry] = []
         self.events: list[dict[str, Any]] = []
+        self.queue_wait_times_s: list[float] = []
         self.sync_from_facility()
 
     def _record_event(self, t: float, kind: str, detail: str, **extra: Any) -> None:
@@ -266,7 +293,7 @@ class ChargingScheduler:
         cfg = self.config
         best: StationSelection | None = None
         for st in sorted(self.stations.values(), key=lambda s: s.station_id):
-            if not st.is_healthy:
+            if not st.is_healthy or not st.is_compatible(robot_id):
                 continue
             if not allow_busy and not st.is_free and st.reserved_by != robot_id:
                 continue
@@ -297,11 +324,22 @@ class ChargingScheduler:
                 best = cand
         return best
 
+    def _record_queue_wait(self, robot_id: str, t: float) -> None:
+        for pool in (self.waiting_queue, *(st.queue for st in self.stations.values())):
+            for q in pool:
+                if q.robot_id == robot_id:
+                    self.queue_wait_times_s.append(max(0.0, float(t) - q.enqueued_at))
+                    if len(self.queue_wait_times_s) > 200:
+                        del self.queue_wait_times_s[:-200]
+                    return
+
     def reserve_station(self, station_id: str, robot_id: str, t: float) -> ChargingStation:
         """Atomically reserve one free station for ``robot_id``."""
         st = self.stations[station_id]
         if not st.is_healthy:
             raise ValueError(f"charging station {station_id!r} is {st.status.value}")
+        if not st.is_compatible(robot_id):
+            raise ValueError(f"charging station {station_id!r} is incompatible with {robot_id!r}")
         if st.occupied_by is not None and st.occupied_by != robot_id:
             raise ValueError(f"charging station {station_id!r} is occupied by {st.occupied_by!r}")
         if st.reserved_by is not None and st.reserved_by != robot_id:
@@ -310,6 +348,7 @@ class ChargingScheduler:
         existing = self.station_for_robot(robot_id)
         if existing is not None and existing.station_id != station_id:
             self.release_robot(robot_id, t, completed=False)
+        self._record_queue_wait(robot_id, t)
         st.status = ChargingStationStatus.RESERVED
         st.reserved_by = robot_id
         st.reserved_at = float(t)
@@ -411,20 +450,46 @@ class ChargingScheduler:
         self._record_event(t, "CHARGING_QUEUED", f"{robot_id} queued (soc={entry.battery_soc:.0%})", robot_id=robot_id, station_id=target_sid or "")
         return entry
 
-    def _sort_queue(self, queue: list[QueueEntry]) -> None:
-        # Critical robots jump ahead, then higher priority, lowest battery, earliest arrival.
-        queue.sort(key=lambda q: (0 if q.critical else 1, -q.priority, q.battery_soc, q.enqueued_at, q.robot_id))
+    def _sort_queue(self, queue: list[QueueEntry], now: float | None = None) -> None:
+        policy = self.config.queue_policy
+        ref_t = now if now is not None else max((q.enqueued_at for q in queue), default=0.0)
+        starve = self.config.starvation_age_s
+
+        def _starved(q: QueueEntry) -> int:
+            return 0 if (starve > 0.0 and (ref_t - q.enqueued_at) >= starve) else 1
+
+        if policy == QueuePolicy.FCFS.value:
+            queue.sort(key=lambda q: (0 if q.critical else 1, q.enqueued_at, q.robot_id))
+        elif policy == QueuePolicy.LOWEST_BATTERY.value:
+            queue.sort(key=lambda q: (0 if q.critical else 1, _starved(q), q.battery_soc, q.enqueued_at, q.robot_id))
+        elif policy == QueuePolicy.PRIORITY_AWARE.value:
+            queue.sort(key=lambda q: (0 if q.critical else 1, _starved(q), -q.priority, q.enqueued_at, q.robot_id))
+        elif policy == QueuePolicy.ENERGY_AWARE.value:
+            queue.sort(
+                key=lambda q: (
+                    0 if q.critical else 1,
+                    _starved(q),
+                    round(q.battery_soc - 0.05 * q.priority, 4),
+                    q.enqueued_at,
+                    q.robot_id,
+                )
+            )
+        else:
+            # Default 'urgency': critical first, then aged/starving, priority, lowest SoC, FIFO.
+            queue.sort(
+                key=lambda q: (0 if q.critical else 1, _starved(q), -q.priority, q.battery_soc, q.enqueued_at, q.robot_id)
+            )
 
     def dequeue_robot(self, robot_id: str) -> None:
         self.waiting_queue = [q for q in self.waiting_queue if q.robot_id != robot_id]
         for st in self.stations.values():
             st.queue = [q for q in st.queue if q.robot_id != robot_id]
 
-    def all_queued(self) -> list[QueueEntry]:
+    def all_queued(self, now: float | None = None) -> list[QueueEntry]:
         items = list(self.waiting_queue)
         for st in self.stations.values():
             items.extend(st.queue)
-        self._sort_queue(items)
+        self._sort_queue(items, now=now)
         return items
 
     def set_station_failed(self, station_id: str, t: float, reason: str = "station fault") -> list[str]:

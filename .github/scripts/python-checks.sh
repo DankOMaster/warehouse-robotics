@@ -106,6 +106,26 @@ check "Predictive fleet health benchmark (smoke, E1 sim)" \
   python tools/benchmark_health.py --samples 60 --orders 8 --output "$out/health_benchmark.json"
 check "Battery and charging scenario (E1 sim)" \
   python tools/benchmark_charging.py --output "$out/charging_benchmark.json"
+check "Phase 6 energy management benchmark (smoke, E1 sim)" \
+  python tools/benchmark_energy.py --quick \
+    --out-json "$out/energy_benchmark.json" \
+    --out-csv "$out/energy_benchmark.csv" \
+    --out-md "$out/energy_benchmark.md"
+check "Order orchestration benchmark (smoke, E1 sim)" \
+  python tools/benchmark_orchestration.py --quick \
+    --out-json "$out/orchestration_benchmark.json" \
+    --out-csv "$out/orchestration_benchmark.csv" \
+    --out-md "$out/orchestration_benchmark.md"
+check "Inventory replenishment benchmark (smoke, E1 sim)" \
+  python tools/benchmark_inventory.py --quick \
+    --out-json "$out/inventory_benchmark.json" \
+    --out-csv "$out/inventory_benchmark.csv" \
+    --out-md "$out/inventory_benchmark.md"
+check "Autonomous self-optimization benchmark (smoke, E1 sim)" \
+  python tools/benchmark_self_optimization.py --quick \
+    --out-json "$out/self_opt_benchmark.json" \
+    --out-csv "$out/self_opt_benchmark.csv" \
+    --out-md "$out/self_opt_benchmark.md"
 check "Fleet intelligence benchmark (smoke, E1 sim)" \
   python tools/benchmark_intelligence.py --quick \
     --report "$out/intelligence_benchmark.json" \

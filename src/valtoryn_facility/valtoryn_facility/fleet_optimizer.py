@@ -21,6 +21,7 @@ from typing import Any, Protocol
 CANONICAL_STRATEGIES = (
     "shortest_distance",
     "battery_aware",
+    "energy_aware",
     "priority_aware",
     "congestion_aware",
     "multi_objective",
@@ -107,6 +108,16 @@ class BatteryAwarePolicy:
         return 0.28 * dist_norm + 0.52 * batt_cost + 0.12 * load_norm + 0.08 * cong_norm
 
 
+class EnergyAwarePolicy:
+    name = "energy_aware"
+    description = "Minimizes estimated energy use per task while protecting battery reserve."
+
+    def score(self, ctx: CandidateContext) -> float:
+        dist_norm, batt_cost, load_norm, cong_norm, payload_cost, _ = _normalized_features(ctx)
+        trip_energy_norm = min(2.0, ctx.trip_duration_s / 60.0) * (1.0 + 0.25 * (1.0 if ctx.payload_kg > 0 else 0.0))
+        return 0.22 * dist_norm + 0.28 * trip_energy_norm + 0.30 * batt_cost + 0.10 * cong_norm + 0.05 * load_norm + 0.05 * payload_cost
+
+
 class PriorityAwarePolicy:
     name = "priority_aware"
     description = "Scales ETA and congestion sensitivity with task urgency and deadline slack."
@@ -159,6 +170,7 @@ class FleetOptimizationEngine:
         for policy in (
             ShortestDistancePolicy(),
             BatteryAwarePolicy(),
+            EnergyAwarePolicy(),
             PriorityAwarePolicy(),
             CongestionAwarePolicy(),
             MultiObjectivePolicy(),

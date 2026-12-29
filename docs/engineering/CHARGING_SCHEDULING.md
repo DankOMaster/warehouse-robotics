@@ -73,6 +73,7 @@ Measured with `python tools/benchmark_charging.py` on Linux, Python 3.13 (2026-1
 
 ## 7. Limitations and future work
 
+- See [ENERGY_MANAGEMENT_PHASE6.md](ENERGY_MANAGEMENT_PHASE6.md) for Phase 6 extensions (autonomous charging decision engine, `QueuePolicy` + anti-starvation aging, energy-aware Dijkstra routing, fleet energy analytics, dashboard KPIs, and repeatable multi-policy benchmarking).
 - Uses a linear distance/load energy model rather than a physics-based powertrain, thermal, or battery cell impedance (BMS) model; not validated on physical hardware or Gazebo battery plugins.
 - Does not model partial-charge opportunity windows against multi-order horizons (for example, charging only to the exact SoC needed for an urgent order when `required_soc > charge_resume`).
 - Station charge rate is modeled as constant rather than CC/CV taper above ~80% SoC.
