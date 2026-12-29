@@ -10,6 +10,7 @@ from unittest.mock import Mock, PropertyMock, patch
 from valtoryn_drive import canopen as co
 from valtoryn_drive.daemon import DriveDaemon, JointSpec
 from valtoryn_drive.virtual_bus import SocketCanBus, VirtualCanBus
+from valtoryn_drive.virtual_drive import DriveConfig, VirtualCiA402Drive
 
 
 class BusErrorTests(unittest.TestCase):
@@ -61,7 +62,12 @@ class BusErrorTests(unittest.TestCase):
             daemon.apply_command({"wheel": 1.0})
         daemon.start_control_loop()
         self.assertTrue(stopped.wait(2))
-        state = daemon.snapshot()
+        # A healthy sample must not clear the stored control fault.
+        with patch.object(VirtualCanBus, "state", new_callable=PropertyMock, return_value="ok"):
+            state = daemon.snapshot()
+            self.assertEqual(state["bus_state"], "ok")
+            with self.assertRaisesRegex(ValueError, "bus-off"):
+                daemon.apply_command({"wheel": 1.0})
         self.assertIn("bus-off", state["control_fault"])
         self.assertFalse(state["enabled"])
         self.assertEqual(state["drives"]["wheel"]["target_velocity"], 0.0)
@@ -79,6 +85,50 @@ class BusErrorTests(unittest.TestCase):
         self.assertEqual(writes, [])
         self.assertFalse(daemon._enabled)
         self.assertIn("bus-off", daemon.snapshot()["control_fault"])
+
+    def test_master_stops_if_bus_off_interrupts_the_drive_start(self):
+        bus = VirtualCanBus()
+        slave = VirtualCiA402Drive(bus, DriveConfig(node_id=2, name="wheel"))
+        daemon = self.daemon(bus, master=True)
+        starts = 0
+        words = []
+
+        def interrupt(frame):
+            nonlocal starts
+            if frame.data[0] == co.NMT_START:
+                starts += 1
+                if starts == 2:  # the master has passed the daemon's outer check
+                    bus.inject_error(0x40)
+                    daemon._latch_control_fault(RuntimeError("CAN bus-off"))
+
+        bus.subscribe(co.NMT_COB_ID, interrupt)
+        bus.subscribe(co.RPDO1_BASE + 2, lambda f: words.append(int.from_bytes(f.data[:2], "little")))
+        with self.assertRaisesRegex(ValueError, "bus-off"):
+            daemon._enable_all()
+        self.assertEqual(starts, 2)
+        self.assertIn(co.CW_QUICK_STOP, words)
+        self.assertEqual(words[-1], co.CW_DISABLE_VOLTAGE)
+        self.assertNotIn(co.CW_SHUTDOWN, words)
+        self.assertFalse(daemon.snapshot()["drives"]["wheel"]["enabled"])
+        self.assertNotEqual(slave.state, co.CiA402State.OPERATION_ENABLED)
+
+    def test_fault_during_the_last_enable_write_ends_with_a_stop(self):
+        bus = VirtualCanBus()
+        daemon = self.daemon(bus)
+
+        def interrupt(frame):
+            if frame.arbitration_id == co.RPDO1_BASE + 2 and frame.data == co.encode_rpdo1(
+                co.CW_ENABLE_OPERATION, 0
+            ):
+                # Wildcard callbacks run before the simulated slave receives this frame.
+                daemon._latch_control_fault(RuntimeError("tick failed"))
+
+        bus.subscribe_all(interrupt)
+        with self.assertRaisesRegex(ValueError, "tick failed"):
+            daemon._enable_all()
+        state = daemon.snapshot()
+        self.assertFalse(state["enabled"])
+        self.assertNotEqual(state["drives"]["wheel"]["state"], "operation_enabled")
 
     def test_waiting_command_cannot_restore_a_target_after_the_fault(self):
         bus = VirtualCanBus()
@@ -116,6 +166,29 @@ class BusErrorTests(unittest.TestCase):
             self.assertEqual(after["bus_state"], "bus_off")
             self.assertFalse(after["enabled"])
             self.assertIn("bus-off", after["control_fault"])
+
+    def test_first_socketcan_frame_can_reach_the_last_drive(self):
+        can = Mock()
+
+        def start(_bus, callbacks):
+            callbacks[0](SimpleNamespace(
+                arbitration_id=co.EMCY_BASE + 3, data=b"\x34\x12" + bytes(6),
+                is_extended_id=False, is_error_frame=False,
+            ))
+            return Mock()
+
+        can.Notifier.side_effect = start
+        with patch.dict("sys.modules", {"can": can}):
+            bus = SocketCanBus("fake")
+            daemon = DriveDaemon(
+                bus=bus, joints=[JointSpec("left", 2), JointSpec("right", 3)],
+                allow_physical_bus=True, allow_placeholder_eds=True,
+            )
+            self.addCleanup(daemon.stop)
+            can.Notifier.assert_called_once()
+            drives = daemon.snapshot()["drives"]
+            self.assertEqual(drives["right"]["error_code"], 0x1234)
+            self.assertFalse(drives["left"]["fault"])
 
     def test_socketcan_checks_the_error_flag_before_dispatch(self):
         can = Mock()

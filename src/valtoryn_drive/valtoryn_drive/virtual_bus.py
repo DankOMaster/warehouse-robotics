@@ -8,7 +8,8 @@ drives cannot tell which transport they are on.
 from __future__ import annotations
 
 import time
-from typing import Callable, Literal
+from contextlib import AbstractContextManager, contextmanager, nullcontext
+from typing import Callable, Iterator, Literal
 
 from .canopen import CanFrame
 
@@ -111,6 +112,7 @@ class SocketCanBus(_BusErrors):
         )
         self.name = f"socketcan:{channel}"
         self._notifier = None
+        self._registering = False
         self._closed = False
         self._subscribers: dict[int, list[RxCallback]] = {}
         self._wildcard: list[RxCallback] = []
@@ -129,8 +131,20 @@ class SocketCanBus(_BusErrors):
         self._wildcard.append(callback)
         self._ensure_notifier()
 
+    @contextmanager
+    def defer_notifier(self) -> Iterator[None]:
+        """Install all initial subscriptions before the first frame is dispatched."""
+        outer = self._registering
+        self._registering = True
+        try:
+            yield
+        finally:
+            self._registering = outer
+        if self._subscribers or self._wildcard:
+            self._ensure_notifier()
+
     def _ensure_notifier(self) -> None:
-        if self._notifier is not None:
+        if self._notifier is not None or self._registering:
             return
         import can  # type: ignore
 
@@ -173,6 +187,11 @@ class SocketCanBus(_BusErrors):
         if self._notifier is not None:
             self._notifier.stop()
         self._can.shutdown()
+
+
+def initial_subscriptions(bus: object) -> AbstractContextManager[None]:
+    """Delay SocketCAN startup across all drives. Synchronous buses need no setup."""
+    return bus.defer_notifier() if isinstance(bus, SocketCanBus) else nullcontext()
 
 
 def open_bus(
