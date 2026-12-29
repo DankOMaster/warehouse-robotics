@@ -1,0 +1,52 @@
+services:
+  fleet-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: valtoryn-fleet-api:0.1.0
+    restart: unless-stopped
+    environment:
+      VALTORYN_PROFILE: "${VALTORYN_PROFILE:-sim}"
+      VALTORYN_HOST: "0.0.0.0"
+      VALTORYN_PORT: "8080"
+      VALTORYN_SYNC_HZ: "${VALTORYN_SYNC_HZ:-4.0}"
+      VALTORYN_STALE_AFTER_S: "${VALTORYN_STALE_AFTER_S:-5.0}"
+      VALTORYN_API_TOKEN: "${VALTORYN_API_TOKEN:-}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - valtoryn-state:/app/state
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - mosquitto
+
+  mosquitto:
+    image: eclipse-mosquitto:2@sha256:9cf3929004e5a24a841d58d0ef66057ef8f48c0916d9a04c24a81506e7a7230d
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "healthcheck", "-m", "ok"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  valtoryn-state:

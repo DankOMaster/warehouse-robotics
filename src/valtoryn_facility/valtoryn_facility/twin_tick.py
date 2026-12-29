@@ -61,8 +61,16 @@ class TickMixin(_Host):
                 # Distance & energy accounting
                 mover = sim.simulator.movers.get(rid) if sim is not None else None
                 cur_dist = mover.distance if mover is not None else self._prev_dist[rid]
-                delta_d = max(0.0, cur_dist - self._prev_dist[rid])
+                if cur_dist >= self._prev_dist[rid]:
+                    delta_d = cur_dist - self._prev_dist[rid]
+                else:
+                    # A new mission gives the robot a fresh mover whose
+                    # counter starts at zero. The distance driven since the
+                    # restart is the whole current value, not a negative
+                    # difference to clamp away (issue #473).
+                    delta_d = max(0.0, cur_dist)
                 self._prev_dist[rid] = cur_dist
+                self._total_dist[rid] = self._total_dist.get(rid, 0.0) + delta_d
 
                 order = active_orders_by_robot.get(rid)
                 carrying = False

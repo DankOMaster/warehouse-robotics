@@ -4,6 +4,11 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-29: contributor changes and reviews
+
+- h55n made the total distance count every trip ([#485](https://github.com/valtoryn/warehouse-robotics/pull/485)). Before, it held only the last trip of each robot. A separate simulation with 4 robots and 4 seeds showed the same total as the driven distance, within 0.01 m.
+- The changes of panditbhavik15 from [#488](https://github.com/valtoryn/warehouse-robotics/pull/488) to [#495](https://github.com/valtoryn/warehouse-robotics/pull/495) were reviewed after their merge. The reviews list defects that were reproduced on `main` and are still open, and modules that the running system does not use yet.
+
 ## 2026-12-27: new roadmap
 
 - The [roadmap](../ROADMAP.md) was written new. It has ten phases, 0 to 9, with ten steps each, from the finished foundation to a pilot in a warehouse. The project is in phase 1. The [development roadmap](engineering/DEVELOPMENT_ROADMAP.md) says when each step is done and translates the old numbers.

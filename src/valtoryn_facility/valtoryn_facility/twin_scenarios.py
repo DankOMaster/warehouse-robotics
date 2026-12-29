@@ -68,6 +68,7 @@ class ScenarioMixin(_Host):
                 self.obstacles.clear()
                 self._trails.clear()
                 self._prev_dist.clear()
+                self._total_dist.clear()
                 self._energy_wh.clear()
                 self._idle_energy_wh.clear()
                 self._charged_wh.clear()

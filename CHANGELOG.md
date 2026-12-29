@@ -59,6 +59,7 @@ Orders and fleet
 
 - **Paused robots and maintenance:** a robot that was paused before its maintenance stays paused afterwards, and releasing an emergency stop no longer lets a robot leave during maintenance. The Maintenance panel shows the message of a refused request. (DankOMaster, [#422](https://github.com/valtoryn/warehouse-robotics/pull/422))
 - A cancelled order stays cancelled. Clearing tasks or cancelling a customer order used to leave it in the queue, and it was dispatched later. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
+- The total distance of a robot and of the fleet counts every trip. Before, it held only the last trip of each robot, so the 3D fleet view and the fulfillment benchmark showed too little. (h55n, [#485](https://github.com/valtoryn/warehouse-robotics/pull/485))
 - A robot that is paused or on its way to a charger is no longer sent to a siding to let others pass. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - A paused robot is no longer assigned new orders by `select_robot()` / `FleetCoordinator.assign_pending()`; orders queue with a retryable `PAUSED` denial until a robot resumes or another free robot is available ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)).
 - The shift log keeps recording after the event buffer is full. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))

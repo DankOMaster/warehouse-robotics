@@ -121,5 +121,4 @@ The E0–E4 engineering evidence ladder and L0–L4 safety evidence ladder are s
 - [Work progress log](../WORK_PROGRESS.md)
 - [Phase 6: Intelligent Energy Management & Charging Optimization](ENERGY_MANAGEMENT_PHASE6.md)
 - [Phase 7: Autonomous Warehouse Orchestration & Order Fulfillment](ORDER_ORCHESTRATION_PHASE7.md)
-- [Phase 8: Intelligent Inventory Management & Stock Replenishment](../PHASE_8_IMPLEMENTATION_REPORT.md)
-- [Phase 10: Autonomous Self-Optimization & Closed-Loop Learning](../PHASE_10_IMPLEMENTATION_REPORT.md)
+- [Phase 12: Cloud-Native, Infrastructure & Observability](../PHASE_12_IMPLEMENTATION_REPORT.md)

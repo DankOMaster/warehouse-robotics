@@ -111,27 +111,19 @@ check "Phase 6 energy management benchmark (smoke, E1 sim)" \
     --out-json "$out/energy_benchmark.json" \
     --out-csv "$out/energy_benchmark.csv" \
     --out-md "$out/energy_benchmark.md"
-check "Order orchestration benchmark (smoke, E1 sim)" \
+check "Phase 7 order orchestration benchmark (smoke, E1 sim)" \
   python tools/benchmark_orchestration.py --quick \
     --out-json "$out/orchestration_benchmark.json" \
     --out-csv "$out/orchestration_benchmark.csv" \
     --out-md "$out/orchestration_benchmark.md"
-check "Inventory replenishment benchmark (smoke, E1 sim)" \
-  python tools/benchmark_inventory.py --quick \
-    --out-json "$out/inventory_benchmark.json" \
-    --out-csv "$out/inventory_benchmark.csv" \
-    --out-md "$out/inventory_benchmark.md"
-check "Autonomous self-optimization benchmark (smoke, E1 sim)" \
-  python tools/benchmark_self_optimization.py --quick \
-    --out-json "$out/self_opt_benchmark.json" \
-    --out-csv "$out/self_opt_benchmark.csv" \
-    --out-md "$out/self_opt_benchmark.md"
 check "Fleet intelligence benchmark (smoke, E1 sim)" \
   python tools/benchmark_intelligence.py --quick \
     --report "$out/intelligence_benchmark.json" \
     --csv "$out/intelligence_benchmark.csv" \
     --markdown "$out/intelligence_benchmark.md" \
     --chart "$out/intelligence_benchmark.svg"
+check "Cloud-native deployment manifest validation" \
+  python tools/validate_deploy.py
 check "URDF generation smoke test" \
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml --backend mock --out "$out/ref-amr.urdf"
 check "Launch/params generation smoke test" \

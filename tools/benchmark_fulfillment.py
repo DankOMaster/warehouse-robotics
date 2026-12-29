@@ -71,7 +71,7 @@ def run_mode(mode: str, *, robot_count: int, max_ticks: int) -> dict[str, Any]:
 
     wall_s = time.perf_counter() - t0
     m = fp.metrics()
-    total_dist = round(sum(twin._prev_dist.values()), 2)
+    total_dist = round(sum(twin._total_dist.values()), 2)
     completed = int(m["completed_orders"])
     dist_per_order = round(total_dist / max(1, completed), 2) if completed else 0.0
     slotting = fp.slotting_report()

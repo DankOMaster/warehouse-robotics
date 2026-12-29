@@ -247,9 +247,9 @@ def run_fulfillment_scenario(scenario_id: str, *, use_optimizer: bool = True) ->
         "consistency_ok": cons["ok"],
         "violations": len(sim.simulator.violations),
         "orders": twin.oms.list_orders(),
-        "total_distance_m": round(sum(twin._prev_dist.values()), 2),
+        "total_distance_m": round(sum(twin._total_dist.values()), 2),
         "distance_per_completed_order_m": (
-            round(sum(twin._prev_dist.values()) / max(1, metrics["completed_orders"]), 2)
+            round(sum(twin._total_dist.values()) / max(1, metrics["completed_orders"]), 2)
             if metrics["completed_orders"]
             else 0.0
         ),
