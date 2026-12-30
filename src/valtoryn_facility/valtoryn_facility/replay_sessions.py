@@ -195,19 +195,19 @@ class SessionReplayStore:
                 ).fetchone()
                 if last is not None and tuple(last) == (r_json, o_json, a_json):
                     return
-            self._conn.execute(
-                """
-                INSERT INTO replay_frames
-                (session_id, warehouse_id, sim_time, wall_time, robots_json, orders_json, analytics_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (session_id, warehouse_id, round(sim_t, 3), wall, r_json, o_json, a_json),
-            )
-            self._conn.execute(
-                "UPDATE replay_sessions SET frame_count = frame_count + 1 WHERE session_id=?",
-                (session_id,),
-            )
-            self._conn.commit()
+            with self._conn:  # commits, or rolls back if a write or the commit fails
+                self._conn.execute(
+                    """
+                    INSERT INTO replay_frames
+                    (session_id, warehouse_id, sim_time, wall_time, robots_json, orders_json, analytics_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (session_id, warehouse_id, round(sim_t, 3), wall, r_json, o_json, a_json),
+                )
+                self._conn.execute(
+                    "UPDATE replay_sessions SET frame_count = frame_count + 1 WHERE session_id=?",
+                    (session_id,),
+                )
             if row["status"] == "RECORDING":
                 self._last_frame_digest[session_id] = digest
 
@@ -221,7 +221,14 @@ class SessionReplayStore:
         summary: str,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        with self._lock:
+        with self._lock, self._conn:
+            counted = self._conn.execute(
+                "UPDATE replay_sessions SET event_count = event_count + 1 WHERE session_id=? AND warehouse_id=?",
+                (session_id, warehouse_id),
+            )
+            # The session may have been pruned since its last frame was recorded.
+            if counted.rowcount == 0:
+                raise KeyError(f"unknown session {session_id!r} for warehouse {warehouse_id!r}")
             self._conn.execute(
                 """
                 INSERT INTO replay_events
@@ -230,11 +237,6 @@ class SessionReplayStore:
                 """,
                 (session_id, warehouse_id, round(sim_time, 3), event_type, summary, json.dumps(payload or {})),
             )
-            self._conn.execute(
-                "UPDATE replay_sessions SET event_count = event_count + 1 WHERE session_id=?",
-                (session_id,),
-            )
-            self._conn.commit()
 
     def get_session_meta(self, session_id: str, warehouse_id: str) -> dict[str, Any]:
         with self._lock:

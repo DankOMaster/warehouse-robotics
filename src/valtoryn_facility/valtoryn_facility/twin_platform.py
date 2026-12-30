@@ -20,6 +20,10 @@ from .replay_sessions import SessionReplayStore
 from .twin_sync import SyncConfig, TwinSyncEngine
 from .warehouse_registry import WarehouseRegistry
 
+# One sync sample, in millionths. Counting in whole numbers keeps rounding
+# errors from building up.
+_SAMPLE = 1_000_000
+
 
 class TwinPlatformHub:
     """Thread-safe platform layer attached to ``TwinEngine`` as ``self.platform``."""
@@ -28,6 +32,8 @@ class TwinPlatformHub:
         self.twin = twin
         self.warehouse_id = primary_warehouse_id
         self._lock = threading.RLock()
+        # Serialize store updates and hub publication for both starts and stops.
+        self._lifecycle_lock = threading.Lock()
         sync_hz = _env_float("VALTORYN_SYNC_HZ", 4.0)
         stale_s = _env_float("VALTORYN_STALE_AFTER_S", 5.0)
         self.sync = TwinSyncEngine(
@@ -39,19 +45,28 @@ class TwinPlatformHub:
         self.replays = SessionReplayStore(replay_db, max_sessions_per_warehouse=max_ses)
         self.registry = WarehouseRegistry(primary_warehouse_id, twin.service)
         self._tick_counter = 0
+        self._sample_credit = 0
         self._active_session_id: str | None = None
         self._prev_order_states: dict[str, tuple[str, str]] = {}
         self._prev_unavailable: set[str] = set()
         self._prev_high_zones: set[str] = set()
 
     def on_tick(self, dt: float) -> None:
-        """Sample live simulation state into sync health and active replay session."""
-        del dt
+        """Sample live simulation state into sync health and active replay session.
+
+        ``dt`` is the simulated time since the last tick. The sync rate is in
+        samples per simulated second, at most one per tick.
+        """
         with self._lock:
             self._tick_counter += 1
-            sample_every = max(1, int(round(4.0 / max(0.25, self.sync.config.update_hz))))
-            if (self._tick_counter - 1) % sample_every != 0:
-                return
+            if self._tick_counter == 1:
+                self._sample_credit = 0
+            else:
+                hz = max(0.25, self.sync.config.update_hz)
+                self._sample_credit += round(min(1.0, dt * hz) * _SAMPLE)
+                if self._sample_credit < _SAMPLE:
+                    return
+                self._sample_credit -= _SAMPLE
             active_sid = self._active_session_id
             # Taken together with the session ID: a tick still running when the next
             # recording starts must not mark that recording's events as written.
@@ -82,7 +97,6 @@ class TwinPlatformHub:
             rid = str(o.get("robot_id") or "")
             prev = prev_order_states.get(oid)
             if prev != (ostate, rid):
-                prev_order_states[oid] = (ostate, rid)
                 if ostate == "IN_PROGRESS" and rid:
                     self.replays.record_event(
                         session_id,
@@ -101,6 +115,8 @@ class TwinPlatformHub:
                         summary=f"Order {oid} completed by {rid or 'unknown'}",
                         payload={"order_id": oid, "robot_id": rid},
                     )
+                # Only now: if the write fails, the next sample tries again.
+                prev_order_states[oid] = (ostate, rid)
 
         unavail = {
             r["robot_id"]
@@ -120,8 +136,8 @@ class TwinPlatformHub:
                 summary=f"Robot {rid} entered unavailable/fault state",
                 payload={"robot_id": rid},
             )
-        prev_unavailable.clear()
-        prev_unavailable.update(unavail)
+            prev_unavailable.add(rid)
+        prev_unavailable.intersection_update(unavail)
 
         intel = getattr(self.twin, "intelligence", None)
         if intel is not None:
@@ -136,34 +152,36 @@ class TwinPlatformHub:
                     summary=f"High/Critical congestion predicted in {z}",
                     payload={"zone": z},
                 )
-            prev_high_zones.clear()
-            prev_high_zones.update(high_zones)
+                prev_high_zones.add(z)
+            prev_high_zones.intersection_update(high_zones)
 
     def start_recording(self, name: str = "", *, seed: int | None = None, warehouse_id: str = "") -> dict[str, Any]:
         wid = warehouse_id.strip() or self.warehouse_id
         self.registry.get_service(wid)  # fail closed on unknown warehouse
-        meta = self.replays.start_session(
-            wid,
-            name,
-            data_origin="simulated",
-            seed=seed,
-            config={"algorithm": self.twin.algorithm, "scenario": self.twin.active_scenario},
-        )
-        if wid == self.warehouse_id:
-            with self._lock:
-                self._active_session_id = meta["session_id"]
-                # Replaced, not cleared: a running tick may still hold the old ones.
-                self._prev_order_states = {}
-                self._prev_unavailable = set()
-                self._prev_high_zones = set()
+        with self._lifecycle_lock:
+            meta = self.replays.start_session(
+                wid,
+                name,
+                data_origin="simulated",
+                seed=seed,
+                config={"algorithm": self.twin.algorithm, "scenario": self.twin.active_scenario},
+            )
+            if wid == self.warehouse_id:
+                with self._lock:
+                    self._active_session_id = meta["session_id"]
+                    # Replaced, not cleared: a running tick may still hold the old ones.
+                    self._prev_order_states = {}
+                    self._prev_unavailable = set()
+                    self._prev_high_zones = set()
         return meta
 
     def stop_recording(self, session_id: str, *, warehouse_id: str = "") -> dict[str, Any]:
         wid = warehouse_id.strip() or self.warehouse_id
-        meta = self.replays.stop_session(session_id, wid)
-        with self._lock:
-            if self._active_session_id == session_id:
-                self._active_session_id = None
+        with self._lifecycle_lock:
+            meta = self.replays.stop_session(session_id, wid)
+            with self._lock:
+                if self._active_session_id == session_id:
+                    self._active_session_id = None
         return meta
 
     def summary(self) -> dict[str, Any]:
