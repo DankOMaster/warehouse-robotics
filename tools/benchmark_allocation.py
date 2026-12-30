@@ -25,6 +25,7 @@ Usage:
   python tools/benchmark_allocation.py --seeds 30 --jobs 8
   python tools/benchmark_allocation.py --quick
 """
+
 from __future__ import annotations
 
 import argparse
@@ -52,7 +53,12 @@ from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
 ROOT = Path(__file__).resolve().parent.parent
 FACILITY = ROOT / "facilities" / "warehouse_ai2.yaml"
 
-VARIANTS = (("old", "old"), ("current", "old"), ("old", "current"), ("current", "current"))
+VARIANTS = (
+    ("old", "old"),
+    ("current", "old"),
+    ("old", "current"),
+    ("current", "current"),
+)
 MEASURES = ("completed_orders", "distance_m", "reroutes")
 OLD_LIMITS: dict[str, Any] = {"min_penalty_threshold": 3.0, "reroute_cooldown_s": 4.0}
 CHARGE_THRESHOLD = 0.35  # as "proactive" in the digital twin benchmark
@@ -70,10 +76,15 @@ class OldMultiObjectivePolicy:
     """
 
     name = "multi_objective"
-    description = "Score before #488: linear battery cost, fixed weights, no payload cost."
+    description = (
+        "Score before #488: linear battery cost, fixed weights, no payload cost."
+    )
 
     def score(self, ctx: CandidateContext) -> float:
-        headroom = max(0.0, min(1.0, (ctx.battery - ctx.min_battery) / max(0.1, 1.0 - ctx.min_battery)))
+        headroom = max(
+            0.0,
+            min(1.0, (ctx.battery - ctx.min_battery) / max(0.1, 1.0 - ctx.min_battery)),
+        )
         return (
             ctx.w_distance * min(2.0, ctx.eta_to_pickup_s / 30.0)
             + ctx.w_battery * (1.0 - headroom)
@@ -126,11 +137,15 @@ def _release(twin: Any, backlog: list[OrderRequest]) -> list[OrderRequest]:
     """Give waiting tasks to free robots chosen by the allocator; return those still waiting."""
     coord: FleetCoordinator = twin.service.coordinator
     fleet = twin.intelligence
-    unavailable = fleet._unavailable_robots() | {o.request.robot_id for o in coord.pending_orders()}
+    unavailable = fleet._unavailable_robots() | {
+        o.request.robot_id for o in coord.pending_orders()
+    }
     waiting: list[OrderRequest] = []
     for request in backlog:
         choice = None
-        if any(r.available and rid not in unavailable for rid, r in coord.robots.items()):
+        if any(
+            r.available and rid not in unavailable for rid, r in coord.robots.items()
+        ):
             choice = fleet.allocator.choose_robot(
                 request.order_id,
                 coord.robots,
@@ -153,12 +168,21 @@ def _release(twin: Any, backlog: list[OrderRequest]) -> list[OrderRequest]:
 
 
 def run_variant(
-    seed: int, formula: str, limits: str, *, robots: int = 6, tasks: int = 16, sim_time_s: float = 300.0
+    seed: int,
+    formula: str,
+    limits: str,
+    *,
+    robots: int = 6,
+    tasks: int = 16,
+    sim_time_s: float = 300.0,
 ) -> dict[str, Any]:
     """Simulate one seed with one variant. The same arguments always give the same result."""
     facility = load_facility(FACILITY)
     work = make_workload(facility, seed, robots, tasks)
-    spawns = sorted(facility.nodes.values(), key=lambda n: (0 if n.node_type == "charging" else 1, n.id))
+    spawns = sorted(
+        facility.nodes.values(),
+        key=lambda n: (0 if n.node_type == "charging" else 1, n.id),
+    )
     fleet = {
         f"amr_{i + 1:02d}": RobotState(
             robot_id=f"amr_{i + 1:02d}",
@@ -169,7 +193,9 @@ def run_variant(
         )
         for i in range(robots)
     }
-    coord = FleetCoordinator(facility, fleet, avoid_occupied_nodes=True, charge_threshold=CHARGE_THRESHOLD)
+    coord = FleetCoordinator(
+        facility, fleet, avoid_occupied_nodes=True, charge_threshold=CHARGE_THRESHOLD
+    )
     sim = LiveSimController(coord, dt=STEP_S, speed=1.0, resolve_deadlocks=True)
     service = OrderService(facility, coord, clock=sim.clock, sim_controller=sim)
     sim.attach_service(service)
@@ -205,7 +231,11 @@ def _estimate(differences: list[float]) -> dict[str, float]:
     """Mean and 95 % interval of paired differences (normal approximation)."""
     mean = statistics.fmean(differences)
     half = 1.96 * statistics.stdev(differences) / math.sqrt(len(differences))
-    return {"mean": round(mean, 3), "low": round(mean - half, 3), "high": round(mean + half, 3)}
+    return {
+        "mean": round(mean, 3),
+        "low": round(mean - half, 3),
+        "high": round(mean + half, 3),
+    }
 
 
 def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -216,7 +246,12 @@ def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
         {
             "formula": formula,
             "limits": limits,
-            **{m: round(statistics.fmean(table[s, formula, limits][m] for s in seeds), 3) for m in MEASURES},
+            **{
+                m: round(
+                    statistics.fmean(table[s, formula, limits][m] for s in seeds), 3
+                )
+                for m in MEASURES
+            },
         }
         for formula, limits in VARIANTS
     ]
@@ -224,16 +259,28 @@ def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
     for m in MEASURES:
         v = {key: float(run[m]) for key, run in table.items()}
         effects["formula"][m] = _estimate(
-            [statistics.fmean(v[s, "current", x] - v[s, "old", x] for x in ("old", "current")) for s in seeds]
+            [
+                statistics.fmean(
+                    v[s, "current", x] - v[s, "old", x] for x in ("old", "current")
+                )
+                for s in seeds
+            ]
         )
         effects["limits"][m] = _estimate(
-            [statistics.fmean(v[s, x, "current"] - v[s, x, "old"] for x in ("old", "current")) for s in seeds]
+            [
+                statistics.fmean(
+                    v[s, x, "current"] - v[s, x, "old"] for x in ("old", "current")
+                )
+                for s in seeds
+            ]
         )
     return {
         "averages": averages,
         "effects": effects,
         "measured_advantage": {
-            part: effects[part]["completed_orders"]["low"] > 0 if len(seeds) >= MIN_SEEDS_FOR_VERDICT else None
+            part: effects[part]["completed_orders"]["low"] > 0
+            if len(seeds) >= MIN_SEEDS_FOR_VERDICT
+            else None
             for part in effects
         },
     }
@@ -249,9 +296,16 @@ def to_markdown(summary: dict[str, Any]) -> str:
             f"| {a['formula']} | {a['limits']} | {a['completed_orders']:.2f} "
             f"| {a['distance_m']:.1f} | {a['reroutes']:.2f} |"
         )
-    lines += ["", "| Current minus old | Completed orders | Distance (m) | New routes |", "|---|---|---|---|"]
+    lines += [
+        "",
+        "| Current minus old | Completed orders | Distance (m) | New routes |",
+        "|---|---|---|---|",
+    ]
     for part, effect in summary["effects"].items():
-        cells = [f"{e['mean']:+.2f} ({e['low']:+.2f} to {e['high']:+.2f})" for e in (effect[m] for m in MEASURES)]
+        cells = [
+            f"{e['mean']:+.2f} ({e['low']:+.2f} to {e['high']:+.2f})"
+            for e in (effect[m] for m in MEASURES)
+        ]
         lines.append(f"| {part} | {' | '.join(cells)} |")
     return "\n".join(lines)
 
@@ -260,34 +314,70 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--seeds", type=int, default=100, help="how many seeds to run, starting at 1 (default: 100)")
+    parser.add_argument(
+        "--seeds",
+        type=int,
+        default=100,
+        help="how many seeds to run, starting at 1 (default: 100)",
+    )
     parser.add_argument("--robots", type=int, default=6)
     parser.add_argument("--tasks", type=int, default=16)
-    parser.add_argument("--sim-time", type=float, default=300.0, help="simulated seconds per run (default: 300)")
-    parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1), help="parallel processes")
-    parser.add_argument("--quick", action="store_true", help="2 short runs per variant, only to see that it works")
-    parser.add_argument("--report", type=Path, default=ROOT / "generated" / "allocation_benchmark.json")
+    parser.add_argument(
+        "--sim-time",
+        type=float,
+        default=300.0,
+        help="simulated seconds per run (default: 300)",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=min(4, os.cpu_count() or 1),
+        help="parallel processes",
+    )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="2 short runs per variant, only to see that it works",
+    )
+    parser.add_argument(
+        "--report", type=Path, default=ROOT / "generated" / "allocation_benchmark.json"
+    )
     args = parser.parse_args(argv)
     if args.quick:
         args.seeds, args.robots, args.tasks, args.sim_time = 2, 4, 6, 60.0
-    if args.seeds < MIN_SEEDS or not 1 <= args.tasks <= MAX_TASKS or args.robots < 1 or args.jobs < 1:
-        parser.error(f"needs at least {MIN_SEEDS} seeds, 1 robot, 1 job and 1 to {MAX_TASKS} tasks")
+    if (
+        args.seeds < MIN_SEEDS
+        or not 1 <= args.tasks <= MAX_TASKS
+        or args.robots < 1
+        or args.jobs < 1
+    ):
+        parser.error(
+            f"needs at least {MIN_SEEDS} seeds, 1 robot, 1 job and 1 to {MAX_TASKS} tasks"
+        )
     nodes = len(load_facility(FACILITY).nodes)
     if args.robots > nodes:
-        parser.error(f"--robots must be at most {nodes}: every robot starts on its own node")
+        parser.error(
+            f"--robots must be at most {nodes}: every robot starts on its own node"
+        )
     if not math.isfinite(args.sim_time) or args.sim_time <= 0:
         parser.error("--sim-time must be a positive number of seconds")
 
-    cases = [(seed, *variant) for seed in range(1, args.seeds + 1) for variant in VARIANTS]
+    cases = [
+        (seed, *variant) for seed in range(1, args.seeds + 1) for variant in VARIANTS
+    ]
     setup = {"robots": args.robots, "tasks": args.tasks, "sim_time_s": args.sim_time}
     if args.jobs == 1:
         runs = [run_variant(*case, **setup) for case in cases]
     else:
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            runs = [f.result() for f in [pool.submit(run_variant, *case, **setup) for case in cases]]
+            runs = [
+                f.result()
+                for f in [pool.submit(run_variant, *case, **setup) for case in cases]
+            ]
 
     limits = {
-        name: {key: getattr(limits_config(name), key) for key in OLD_LIMITS} for name in ("old", "current")
+        name: {key: getattr(limits_config(name), key) for key in OLD_LIMITS}
+        for name in ("old", "current")
     }
     summary = summarize(runs)
     report = {
@@ -303,13 +393,19 @@ def main(argv: list[str] | None = None) -> int:
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    print(f"{args.seeds} seeds, {args.robots} robots, {args.tasks} tasks, {args.sim_time:g} s simulated; average per run")
+    print(
+        f"{args.seeds} seeds, {args.robots} robots, {args.tasks} tasks, {args.sim_time:g} s simulated; average per run"
+    )
     print(to_markdown(summary))
     for part, better in summary["measured_advantage"].items():
         if better is None:
-            print(f"{part}: no verdict, it needs at least {MIN_SEEDS_FOR_VERDICT} seeds")
+            print(
+                f"{part}: no verdict, it needs at least {MIN_SEEDS_FOR_VERDICT} seeds"
+            )
         else:
-            print(f"{part}: {'measured advantage' if better else 'no measured advantage'} in completed orders")
+            print(
+                f"{part}: {'measured advantage' if better else 'no measured advantage'} in completed orders"
+            )
     print(f"report written to {args.report}")
     return 1 if any(r["violations"] for r in runs) else 0
 
