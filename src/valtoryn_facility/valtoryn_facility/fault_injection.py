@@ -15,6 +15,8 @@ from .dispatch import OrderRequest, RobotState
 from .facility_model import load_facility
 from .fault_detector import FaultCategory, FaultDetector, FaultSeverity, FaultThresholds
 from .fault_recovery_engine import AutonomousRecoveryEngine, RecoveryPolicy
+from .mission_checkpoint import MissionStage
+from .recovery_policies import RecoveryPolicyConfig, RecoveryStrategy
 from .sim import LiveSimController
 from .twin_core import DEFAULT_ROBOT_CAPS
 
@@ -166,3 +168,170 @@ def run_fault_scenario(scenario_id: str) -> dict[str, Any]:
 
 def run_all_fault_scenarios() -> list[dict[str, Any]]:
     return [run_fault_scenario(s) for s in FAULT_SCENARIOS]
+
+
+EXTENDED_FAULT_SCENARIOS = (
+    "disconnect_during_navigation",
+    "fail_during_delivery",
+    "stuck_in_corridor",
+    "fail_after_pickup_before_delivery",
+    "replacement_becomes_unavailable",
+    "all_candidates_unavailable",
+    "recovery_timeout",
+    "delayed_heartbeat_after_failure",
+    "simultaneous_dual_robot_failure",
+    "duplicate_failure_event",
+)
+
+
+def _find_active_robot(coord: FleetCoordinator, fallback: str = "amr_01") -> str:
+    for rid in sorted(coord.robots):
+        if coord.active_order(rid) is not None:
+            return rid
+    return fallback
+
+
+def run_extended_scenario(scenario_id: str) -> dict[str, Any]:
+    """Execute one of the 10 extended deterministic failure-injection scenarios (A-J)."""
+    if scenario_id not in EXTENDED_FAULT_SCENARIOS:
+        raise KeyError(
+            f"unknown extended scenario {scenario_id!r}; expected {EXTENDED_FAULT_SCENARIOS}"
+        )
+
+    coord, _sim, detector, engine = _build_stack(4)
+    _submit_sample_order(coord, "ord-01", "pick_1", "drop_1", priority=3)
+    coord.assign_pending(t=0.0)
+    coord.tick(0.25, t=0.0)
+    owner = _find_active_robot(coord)
+
+    result: dict[str, Any]
+    if scenario_id == "disconnect_during_navigation":
+        coord.go_offline(owner, 1.0)
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.COMMUNICATION_LOSS, FaultSeverity.CRITICAL, 2.0,
+            robot_state=coord.robot_lifecycle_state(owner).value,
+            task_id="ord-01", detail="disconnected during navigation", injected_at=1.0,
+        )
+        engine.handle_fault(coord, flt, 2.0, release_reservations="all")
+        new_owner = _find_active_robot(coord, fallback="")
+        result = {"original_robot": owner, "replacement_robot": new_owner, "reassigned": bool(new_owner and new_owner != owner)}
+
+    elif scenario_id == "fail_during_delivery":
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.NAVIGATION_FAILURE, FaultSeverity.HIGH, 2.0,
+            robot_state=coord.robot_lifecycle_state(owner).value,
+            task_id="ord-01", detail="navigation abort during delivery", injected_at=1.5,
+        )
+        engine.handle_fault(coord, flt, 2.0, release_reservations="all")
+        new_owner = _find_active_robot(coord, fallback="")
+        result = {"original_robot": owner, "replacement_robot": new_owner, "reassigned": bool(new_owner and new_owner != owner)}
+
+    elif scenario_id == "stuck_in_corridor":
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.ROBOT_STUCK, FaultSeverity.HIGH, 5.0,
+            robot_state=coord.robot_lifecycle_state(owner).value,
+            task_id="ord-01", detail="no corridor progress for 15s", injected_at=4.0,
+        )
+        engine.handle_fault(coord, flt, 5.0, release_reservations="all")
+        new_owner = _find_active_robot(coord, fallback="")
+        result = {"original_robot": owner, "replacement_robot": new_owner, "reassigned": bool(new_owner and new_owner != owner)}
+
+    elif scenario_id == "fail_after_pickup_before_delivery":
+        cp = engine.checkpoint_store.create("ord-01", owner, "pick_1", "drop_1", now=0.0, last_confirmed_node="pick_1")
+        engine.checkpoint_store.advance("ord-01", owner, MissionStage.EN_ROUTE_TO_PICKUP, now=0.5)
+        engine.checkpoint_store.advance("ord-01", owner, MissionStage.AT_PICKUP, now=1.0, node_id="pick_1")
+        engine.checkpoint_store.advance("ord-01", owner, MissionStage.PICKED_UP, now=1.2, node_id="pick_1")
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.TASK_EXECUTION_TIMEOUT, FaultSeverity.HIGH, 2.5,
+            robot_state=coord.robot_lifecycle_state(owner).value,
+            task_id="ord-01", detail="timeout after pickup", injected_at=2.0,
+        )
+        engine.handle_fault(coord, flt, 2.5)
+        requires_recon = cp.requires_reconciliation
+        reconciled = engine.checkpoint_store.reconcile(
+            "ord-01", 3.0, pickup_confirmed=True, dropoff_confirmed=False, confirmed_node="pick_1", note="sensor confirmed"
+        )
+        result = {
+            "required_reconciliation": requires_recon,
+            "reconciled_stage": reconciled.stage.value,
+            "pickup_confirmed": reconciled.pickup_confirmed,
+            "dropoff_confirmed": reconciled.dropoff_confirmed,
+        }
+
+    elif scenario_id == "replacement_becomes_unavailable":
+        coord.mark_robot_unavailable(owner, "HEARTBEAT_TIMEOUT", 2.0, detail="first failure", release_reservations="all")
+        second = _find_active_robot(coord, fallback="")
+        if second:
+            coord.mark_robot_unavailable(second, "NAV_FAILURE", 3.0, detail="replacement failed", release_reservations="all")
+        third = _find_active_robot(coord, fallback="")
+        result = {"first": owner, "second": second, "third": third, "chain_recovered": third not in ("", owner, second)}
+
+    elif scenario_id == "all_candidates_unavailable":
+        for rid in sorted(coord.robots):
+            coord.mark_robot_unavailable(rid, "SIM_ALL_DOWN", 2.0, reassign_now=False)
+        reassigned = coord.reconcile_reassignments(2.0)
+        snap = coord.reassignment_snapshot(2.0)
+        result = {"reassigned_count": len(reassigned), "waiting_count": snap["summary"]["waiting"]}
+
+    elif scenario_id == "recovery_timeout":
+        engine.update_policy_config(RecoveryPolicyConfig(strategy=RecoveryStrategy.RETRY_BEFORE_REASSIGN, recovery_timeout_s=5.0))
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.NAVIGATION_FAILURE, FaultSeverity.HIGH, 2.0,
+            robot_state=coord.robot_lifecycle_state(owner).value, task_id="ord-01", detail="persistent fault",
+        )
+        engine.handle_fault(coord, flt, 2.0)
+        outcome = engine.attempt_recovery(coord, owner, 10.0, health_ok=False, comms_ok=False, position_confirmed=False)
+        result = {"status": outcome["status"], "state": outcome["state"], "escalated": outcome["status"] == "recovery_timeout"}
+
+    elif scenario_id == "delayed_heartbeat_after_failure":
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.HEARTBEAT_TIMEOUT, FaultSeverity.HIGH, 5.0,
+            robot_state=coord.robot_lifecycle_state(owner).value, task_id="ord-01", detail="timeout at t=5",
+        )
+        engine.handle_fault(coord, flt, 5.0)
+        accepted = engine.evaluate_heartbeat(coord, owner, heartbeat_ts=3.0, now=6.0)
+        result = {
+            "stale_heartbeat_accepted": accepted,
+            "robot_state": coord.robot_lifecycle_state(owner).value,
+            "remained_unavailable": coord.robot_lifecycle_state(owner).value == "UNAVAILABLE",
+        }
+
+    elif scenario_id == "simultaneous_dual_robot_failure":
+        _submit_sample_order(coord, "ord-02", "pick_2", "drop_2", priority=4)
+        coord.assign_pending(t=0.5)
+        coord.tick(0.25, t=0.5)
+        active_robots = [rid for rid in sorted(coord.robots) if coord.active_order(rid) is not None][:2]
+        for rid in active_robots:
+            flt = detector.record_explicit_fault(
+                rid, FaultCategory.COMMUNICATION_LOSS, FaultSeverity.CRITICAL, 2.0,
+                robot_state=coord.robot_lifecycle_state(rid).value, detail="simultaneous failure",
+            )
+            engine.handle_fault(coord, flt, 2.0)
+        issues = coord.verify_ownership_consistency()
+        result = {"failed_robots": active_robots, "consistency_issues": issues}
+
+    else:  # duplicate_failure_event
+        flt = detector.record_explicit_fault(
+            owner, FaultCategory.HEARTBEAT_TIMEOUT, FaultSeverity.HIGH, 2.0,
+            robot_state=coord.robot_lifecycle_state(owner).value, task_id="ord-01", detail="dup event",
+        )
+        wf1 = engine.handle_fault(coord, flt, 2.0, dedup_key="evt-1")
+        wf2 = engine.handle_fault(coord, flt, 2.5, dedup_key="evt-1")
+        wf3 = engine.handle_fault(coord, flt, 3.0, dedup_key="evt-1")
+        snap = engine.snapshot(total_robots=len(coord.robots))
+        result = {
+            "same_workflow": wf1 is wf2 is wf3,
+            "duplicate_events_suppressed": snap["duplicate_events_suppressed"],
+            "consistency_issues": coord.verify_ownership_consistency(),
+        }
+
+    return {
+        "scenario": scenario_id,
+        "evidence": "simulated",
+        "result": result,
+        "consistency_issues": coord.verify_ownership_consistency(),
+    }
+
+
+def run_all_extended_scenarios() -> list[dict[str, Any]]:
+    return [run_extended_scenario(s) for s in EXTENDED_FAULT_SCENARIOS]

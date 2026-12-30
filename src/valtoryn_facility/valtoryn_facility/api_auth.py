@@ -110,6 +110,8 @@ ROUTE_SCOPES = {
     "post_robot_unavailable": (OPERATOR_SCOPE,),
     "post_robot_recover": (OPERATOR_SCOPE,),
     "post_reassignment_reconcile": (OPERATOR_SCOPE,),
+    "post_recovery_policy": (OPERATOR_SCOPE,),
+    "post_recovery_trigger": (OPERATOR_SCOPE,),
     "post_traffic_resolve": (OPERATOR_SCOPE,),
     "post_robot_health": (OPERATOR_SCOPE,),
     "post_health_maintenance": (OPERATOR_SCOPE,),

@@ -259,6 +259,37 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.reconcile_reassignments(body)
 
+    def get_recovery_status(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_status
+
+        return get_recovery_status(self.service)
+
+    def get_recovery_history(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_history
+
+        raw_limit = query.get("limit", ["50"])[0]
+        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500:
+            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 500")
+        return get_recovery_history(self.service, limit=int(raw_limit))
+
+    def post_recovery_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import update_recovery_policy
+
+        return update_recovery_policy(self.service, body)
+
+    def post_recovery_trigger(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import trigger_manual_recovery
+
+        return trigger_manual_recovery(self.service, body)
+
     def post_robot_unavailable(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
