@@ -78,11 +78,14 @@ class BusErrorTests(unittest.TestCase):
         bus = VirtualCanBus()
         daemon = self.daemon(bus)
         writes = []
+        network = []
         bus.subscribe(co.RPDO1_BASE + 2, writes.append)
+        bus.subscribe(co.NMT_COB_ID, lambda frame: network.append(frame.data[0]))
         bus.subscribe(co.NMT_COB_ID, lambda frame: bus.inject_error(0x40))
         with self.assertRaisesRegex(ValueError, "bus-off"):
             daemon._enable_all()
         self.assertEqual(writes, [])
+        self.assertEqual(network, [co.NMT_START, co.NMT_STOP])
         self.assertFalse(daemon._enabled)
         self.assertIn("bus-off", daemon.snapshot()["control_fault"])
 
@@ -129,6 +132,7 @@ class BusErrorTests(unittest.TestCase):
         state = daemon.snapshot()
         self.assertFalse(state["enabled"])
         self.assertNotEqual(state["drives"]["wheel"]["state"], "operation_enabled")
+        self.assertFalse(daemon._joints["wheel"]._nmt_operational)
 
     def test_waiting_command_cannot_restore_a_target_after_the_fault(self):
         bus = VirtualCanBus()
@@ -210,6 +214,15 @@ class BusErrorTests(unittest.TestCase):
         self.assertEqual((directed, wildcard), ([], []))
         msg.is_error_frame = False
         receive(msg)
+        self.assertEqual(len(directed), 1)
+        self.assertEqual(wildcard, directed)
+
+        # An extended ID can be larger than 11 bits or match a real EMCY.
+        # Neither one, nor a longer payload, may disrupt subsequent error handling.
+        for arb_id, extended, length in ((0x1800, True, 8), (0x82, True, 8), (0x82, False, 12)):
+            receive(SimpleNamespace(
+                arbitration_id=arb_id, data=bytes(length), is_extended_id=extended, is_error_frame=False
+            ))
         self.assertEqual(len(directed), 1)
         self.assertEqual(wildcard, directed)
 

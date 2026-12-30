@@ -323,11 +323,13 @@ class DriveDaemon:
         moment the drive reaches OPERATION_ENABLED."""
         with self._sequence_lock:
             self._sequencing = True
+            nmt_started = False
             started = False
             try:
                 self._require_no_fault()
                 self._zero_targets()
                 self._require_no_fault()
+                nmt_started = True
                 self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, 0x00])))
                 self._require_no_fault()
                 started = True
@@ -351,6 +353,13 @@ class DriveDaemon:
                     # the control loop's first stop. Finish with another stop.
                     if started:
                         self._stop_faulted_drives()
+                    # Physical drive.disable() already sends NMT stop. If the
+                    # start itself was interrupted, no drive writes have begun.
+                    if nmt_started and (not started or not self._master):
+                        try:
+                            self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_STOP, 0x00])))
+                        except Exception:  # noqa: BLE001 - preserve the original fault
+                            pass
                 self._sequencing = False
 
     def _disable_all(self) -> None:

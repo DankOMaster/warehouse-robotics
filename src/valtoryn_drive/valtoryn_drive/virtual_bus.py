@@ -156,6 +156,10 @@ class SocketCanBus(_BusErrors):
         if msg.is_error_frame:
             self._handle_error(msg.arbitration_id)
             return
+        # An extended ID can alias a standard identifier. Out-of-range
+        # identifiers and long payloads would raise and stop the notifier.
+        if msg.is_extended_id or not 0 <= msg.arbitration_id <= 0x7FF or len(msg.data) > 8:
+            return
         frame = self._to_frame(msg)
         for callback in list(self._wildcard):
             callback(frame)
