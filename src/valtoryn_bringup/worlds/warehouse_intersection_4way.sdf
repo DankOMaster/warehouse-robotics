@@ -1,0 +1,88 @@
+<?xml version="1.0" ?>
+<!--
+  Valtoryn 4-Way Intersection and Narrow-Aisle Traffic Scenario World
+  Target: Gazebo Harmonic (gz-sim 8) / ROS 2 Jazzy Jalisco
+  Coordinates: Right-handed Z-up (REP-103)
+  Paired with facilities/warehouse_intersection_4way.yaml.
+  Status: authored simulation asset; not physically validated.
+-->
+<sdf version="1.9">
+  <world name="warehouse_intersection_4way">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>24 20</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>24 20</size></plane></geometry>
+          <material><ambient>0.72 0.72 0.74 1</ambient><diffuse>0.72 0.72 0.74 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Corner rack blocks framing the narrow central 4-way intersection -->
+    <model name="rack_nw">
+      <static>true</static>
+      <pose>-2.0 1.5 1.0 0 0 0</pose>
+      <link name="body">
+        <collision name="col"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></visual>
+      </link>
+    </model>
+    <model name="rack_ne">
+      <static>true</static>
+      <pose>2.0 1.5 1.0 0 0 0</pose>
+      <link name="body">
+        <collision name="col"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></visual>
+      </link>
+    </model>
+    <model name="rack_sw">
+      <static>true</static>
+      <pose>-2.0 -1.5 1.0 0 0 0</pose>
+      <link name="body">
+        <collision name="col"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></visual>
+      </link>
+    </model>
+    <model name="rack_se">
+      <static>true</static>
+      <pose>2.0 -1.5 1.0 0 0 0</pose>
+      <link name="body">
+        <collision name="col"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></collision>
+        <visual name="vis"><geometry><box><size>2.2 1.2 2.0</size></box></geometry></visual>
+      </link>
+    </model>
+
+    <!-- Station markers aligned with facilities/warehouse_intersection_4way.yaml -->
+    <model name="station_bay_west"><static>true</static><pose>-8.0 0.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+    <model name="station_bay_east"><static>true</static><pose>8.0 0.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+    <model name="station_bay_north"><static>true</static><pose>0.0 6.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+    <model name="station_bay_south"><static>true</static><pose>0.0 -6.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+    <model name="station_charge_nw"><static>true</static><pose>-8.0 3.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+    <model name="station_charge_se"><static>true</static><pose>8.0 -3.0 0.02 0 0 0</pose><link name="m"><visual name="v"><geometry><box><size>0.9 0.9 0.04</size></box></geometry></visual></link></model>
+  </world>
+</sdf>

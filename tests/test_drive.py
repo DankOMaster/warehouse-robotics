@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the Valtoryn drive layer (Phase 5, ADR-014).
+"""Unit tests for the Valtoryn drive layer (ADR-014).
 
 Covers:
   - CiA 402 codec: SDO expedited encode/parse, PDO framing, statusword decode

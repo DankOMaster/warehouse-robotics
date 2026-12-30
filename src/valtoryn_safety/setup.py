@@ -22,7 +22,7 @@ setup(
     zip_safe=True,
     maintainer="Ram Bhogesara",
     maintainer_email="bhogesara.ram23@gmail.com",
-    description="Valtoryn safety-domain read-only interface (Phase 5, HA-6 software side).",
+    description="Valtoryn safety-domain read-only interface (HA-6 software side).",
     license="AGPL-3.0-only",
     tests_require=["pytest"],
 )

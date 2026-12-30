@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VDA 5050 v3 MQTT transport for the fleet order API (gate G-E, TD-9).
 
-Thin gateway per the Phase 1 gate decision: `ros-industrial/vda5050_interfaces`
+Thin gateway per gate decision G-E: `ros-industrial/vda5050_interfaces`
 implements spec 2.0.0 only, so Valtoryn speaks VDA 5050 **v3** JSON directly
 over MQTT using the codecs in :mod:`valtoryn_facility.exporters` (validated
 against the vendored upstream schemas).

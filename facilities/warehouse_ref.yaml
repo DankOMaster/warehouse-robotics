@@ -1,4 +1,4 @@
-# Reference facility model — warehouse digital twin (Phase 4 fleet layer).
+# Reference facility model — warehouse digital twin.
 #
 # Geometry is derived from worlds/warehouse.sdf: a 20 m x 16 m hall, four storage
 # rack rows (9.0 m x 0.9 m each, centred at x = 0, y = ±1.6 and y = ±4.2) leaving

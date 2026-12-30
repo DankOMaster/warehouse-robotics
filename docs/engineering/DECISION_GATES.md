@@ -1,7 +1,7 @@
-# Decision gates — Phase 1 evidence record
+# Decision gates — evidence record
 
-> **Status:** Living record of Phase 1 decisions and remaining evidence. The ROS 2 Jazzy distribution pin and core software/simulation work have progressed; remaining evidence includes physical hardware, site measurements, and external interoperability.
-> Current roadmap: [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md#phase-1--platform-decisions-and-compatibility-gates).
+> **Status:** Living record of the platform decisions made in phase 0 and remaining evidence. The ROS 2 Jazzy distribution pin and core software/simulation work have progressed; remaining evidence includes physical hardware, site measurements, and external interoperability.
+> Current roadmap: [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
 > Evidence tags per CLAUDE.md; this document records what was checked, when, and what remains open.
 > Last updated: 2026-12-24. Gate G-A was decided on 2026-12-04 in [ADR-013](../architecture/ARCHITECTURE_DECISION_RECORDS.md): ROS 2 Jazzy on Ubuntu 24.04.
 
@@ -9,7 +9,7 @@
 
 | Gate | Question | Status | Evidence |
 |---|---|---|---|
-| G-A | Compute BSP supports Ubuntu 26.04 (Lyrical base) | **DECIDED — ROS 2 Jazzy Jalisco** | NVIDIA Jetson Orin Nano ships JetPack 7.2 on **Ubuntu 24.04** (Noble), not 26.04. **Decision (Phase 5 start): standardize on ROS 2 Jazzy Jalisco (LTS to May 2029) on Ubuntu 24.04 for both hardware and simulation** — see ADR-013. CI already builds `osrf/ros:jazzy-desktop`; `config/robots/ref-amr-diff-v1.yaml` pins `ros_distro: jazzy`. |
+| G-A | Compute BSP supports Ubuntu 26.04 (Lyrical base) | **DECIDED — ROS 2 Jazzy Jalisco** | NVIDIA Jetson Orin Nano ships JetPack 7.2 on **Ubuntu 24.04** (Noble), not 26.04. **Decision (4 December 2026): standardize on ROS 2 Jazzy Jalisco (LTS to May 2029) on Ubuntu 24.04 for both hardware and simulation** — see ADR-013. CI already builds `osrf/ros:jazzy-desktop`; `config/robots/ref-amr-diff-v1.yaml` pins `ros_distro: jazzy`. |
 | G-B | Driver availability for shortlist | **Verified for Jazzy; partially open for Lyrical** | LiDAR (`sllidar_ros2`/`rplidar_ros`) released on Jazzy and Lyrical. Safety scanner telemetry (`sick_safetyscanners2`) maintained on Jazzy (replacing stale `sicktoolbox` citation). Cameras (`realsense2_camera`, `orbbec_camera`, `depthai-ros`) released on Jazzy. IMU-over-MCU and motor-over-SocketCAN are architecture decisions/candidates, not completed physical integrations; see issues #18–#20. |
 | G-C | Integration spike (diff_drive + Nav2 + Gazebo + ros_gz) | **CI verified** | ROS 2 Jazzy integration spike and Gazebo Harmonic/Nav2 scenario workflow pass in CI. A local Windows host still needs a Linux/ROS environment to reproduce these runs directly. |
 | G-D | `ros2_control` static-hardware claims and API stability | **Verified with distro-specific API constraints** | Static hardware topology confirmed in both Jazzy and Lyrical. Jazzy uses stable `export_*_interfaces` / `HardwareInfo`; Lyrical (6.x) introduces breaking API changes. |

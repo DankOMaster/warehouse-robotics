@@ -65,6 +65,12 @@ def _manifest(tmp: Path, runs_per_condition: int = 5) -> dict:
         "robot": "valtoryn-ref-amr",
         "variant": "diff-v1",
         "ground_truth": {"method": "motion_capture", "reference": "rig-A"},
+        "fault_injection": [{
+            "id": "FI-01",
+            "fault": "unit-test fault",
+            "expected_reaction": "unit-test reaction",
+            "result": "pass",
+        }],
         "conditions": conditions,
     }
 

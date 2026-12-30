@@ -11,6 +11,7 @@ Run: python -m unittest tests.test_fleet_api -v
 from __future__ import annotations
 
 import json
+import socket
 import threading
 import time
 import unittest
@@ -110,6 +111,22 @@ class ApiTestCase(unittest.TestCase):
                 self.assertIn(field, payload["error"]["detail"])
 
     # ---- liveness and facility ---------------------------------------
+    def test_a_burst_of_connections_waits_in_the_listen_queue(self) -> None:
+        server = make_server(self.service, host="127.0.0.1", port=0)
+        self.addCleanup(server.server_close)
+        burst_size = 32
+        server.socket.settimeout(1)
+        for _ in range(burst_size):
+            client = socket.create_connection(server.server_address, timeout=1)
+            self.addCleanup(client.close)
+        # On macOS, connect() can succeed before the reset is seen, so count what is accepted.
+        for accepted in range(burst_size):
+            try:
+                connection, _ = server.get_request()
+            except TimeoutError:
+                self.fail(f"accepted only {accepted} of {burst_size} connections")
+            connection.close()
+
     def test_health_reports_facility_version(self) -> None:
         status, payload = self.request("GET", "/health")
         self.assertEqual(status, 200)

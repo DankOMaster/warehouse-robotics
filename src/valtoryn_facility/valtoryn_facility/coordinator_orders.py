@@ -5,6 +5,7 @@ Split out of ``coordinator.py`` (roadmap step 4.2); the methods are unchanged.
 from __future__ import annotations
 
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .dispatch import (
@@ -23,6 +24,7 @@ from .coordinator_models import (
     _request_differences,
     MAX_DELAY_REASON,
 )
+from .robot_lifecycle import RobotLifecycleState
 
 
 if TYPE_CHECKING:
@@ -174,23 +176,57 @@ class OrderFlowMixin(_Host):
         pending.sort(key=lambda o: (-o.request.priority, o.created_at, o.order_id))
         occupied = self._occupied_node_owners()
         for order in pending:
-            assignment = select_robot(
-                order.request,
-                self.robots,
-                self.facility,
-                self.min_battery,
-                blocked_nodes=self._all_blocked_nodes(),
-                blocked_edges=self._all_blocked_edges(),
-                low_battery_retryable=self._has_chargers(),
-                recovering=(
-                    set(self.charge_tasks)
-                    | set(self.holds)
-                    | set(self.paused)
-                    | set(self.yield_tasks)
-                ),
-                offline=self.offline,
-                occupied_nodes=occupied,
+            req = (
+                replace(order.request, robot_id="")
+                if order.order_id in self._unpinned_orders and order.request.robot_id
+                else order.request
             )
+            health_blocked = self._health_restricted_robots(
+                order_priority=order.request.priority
+            )
+            energy_blocked: set[str] = set()
+            while True:
+                assignment = select_robot(
+                    req,
+                    self.robots,
+                    self.facility,
+                    self.min_battery,
+                    blocked_nodes=self._all_blocked_nodes(),
+                    blocked_edges=self._all_blocked_edges(),
+                    low_battery_retryable=self._has_chargers(),
+                    recovering=(
+                        set(self.charge_tasks)
+                        | set(self.holds)
+                        | set(self.paused)
+                        | set(self.yield_tasks)
+                        | self._non_dispatchable_lifecycle_robots()
+                    ),
+                    offline=self.offline,
+                    occupied_nodes=occupied,
+                    paused=self.paused,
+                    health_restricted=health_blocked,
+                    energy_restricted=energy_blocked,
+                    score_penalties=self._health_dispatch_penalties(),
+                )
+                if (
+                    isinstance(assignment, Rejection)
+                    or not self.battery_config.enforce_energy_checks
+                ):
+                    break
+                est = self.estimate_task_energy(
+                    assignment.robot_id,
+                    route_to_pickup=assignment.route_to_pickup,
+                    route_to_dropoff=assignment.route_to_dropoff,
+                )
+                if est.sufficient:
+                    self._energy_blocked_robots.discard(assignment.robot_id)
+                    break
+                energy_blocked.add(assignment.robot_id)
+            if isinstance(assignment, Rejection) and energy_blocked:
+                self._energy_blocked_robots.update(energy_blocked)
+                order.queue_detail = assignment.detail
+                order.history.append(f"t={t:.2f} queued: insufficient energy on {sorted(energy_blocked)}")
+                continue
             if isinstance(assignment, Rejection):
                 if assignment.retryable:
                     # Transient denial (busy robot, low battery, lanes reserved
@@ -245,10 +281,18 @@ class OrderFlowMixin(_Host):
         )
         robot = self.robots[robot_id]
         robot.available = False
+        if self.robot_lifecycle_state(robot_id) is RobotLifecycleState.AVAILABLE:
+            self._set_lifecycle_state(robot_id, RobotLifecycleState.BUSY)
+        self.last_heartbeat.setdefault(robot_id, t)
         self._active[robot_id] = order
         self.routes[robot_id] = node_ids
         self.route_edges[robot_id] = edge_ids
         self.route_index[robot_id] = 0
+        self._requeued_from.pop(order.order_id, None)
+        self.traffic_manager.reservations.cancel_robot(robot_id, reason="replaced route")
+        self.traffic_manager.reservations.reserve_route(
+            robot_id, node_ids, edge_ids, t, order_id=order.order_id, priority=order.request.priority
+        )
         self._log(t, f"{order.order_id} started on {robot_id}")
         started.append(order)
         if (
@@ -322,6 +366,7 @@ class OrderFlowMixin(_Host):
             reported_at=float(t),
         )
         self.progress[robot_id] = report
+        self.last_heartbeat[robot_id] = float(t)
         detail = f"ETA {eta:.1f}s" if eta is not None else "no ETA"
         if reason:
             detail += f", delay: {reason}"

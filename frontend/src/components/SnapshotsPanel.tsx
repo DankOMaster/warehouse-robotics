@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Camera, History, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Camera, CircleDot, Download, History, Pause, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useTwinStore } from '../store';
-import type { ReplayFrame, SnapshotMeta } from '../types';
+import type { ReplayFrame, ReplaySessionMeta, SnapshotMeta } from '../types';
 import { dataMode } from '../format';
+
+const REPLAY_SPEEDS = [0.5, 1, 2, 4];
 
 export function SnapshotsPanel() {
   const replayMode = useTwinStore((s) => s.replayMode);
@@ -14,14 +16,24 @@ export function SnapshotsPanel() {
   const [name, setName] = useState('');
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
   const [frames, setFrames] = useState<ReplayFrame[]>([]);
+  const [sessions, setSessions] = useState<ReplaySessionMeta[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [sn, fr] = await Promise.all([api.getSnapshots(), api.getReplayFrames(180)]);
+      const [sn, fr, ses, sync] = await Promise.all([
+        api.getSnapshots(),
+        api.getReplayFrames(180),
+        api.getPlatformSessions(),
+        api.getPlatformSync(),
+      ]);
       setSnapshots(sn.snapshots);
       setFrames(fr.frames);
+      setSessions(ses.sessions);
+      setActiveSessionId(sync.active_session_id);
       if (!replayMode && fr.frames.length > 0) setCursor(fr.frames.length - 1);
     } catch {
       /* ignore transient */
@@ -36,6 +48,7 @@ export function SnapshotsPanel() {
 
   useEffect(() => {
     if (!playing || !replayMode || frames.length === 0) return;
+    const intervalMs = Math.max(60, Math.round(300 / playbackSpeed));
     const id = window.setInterval(() => {
       setCursor((c) => {
         const next = c + 1;
@@ -46,9 +59,39 @@ export function SnapshotsPanel() {
         setReplay(true, frames[next]);
         return next;
       });
-    }, 300);
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [playing, replayMode, frames, setReplay]);
+  }, [playing, replayMode, frames, playbackSpeed, setReplay]);
+
+  const toggleRecording = async () => {
+    try {
+      if (activeSessionId) {
+        await api.stopPlatformSession(activeSessionId);
+        showToast('Stopped replay session recording');
+      } else {
+        const res = await api.startPlatformSession({ name: name.trim() || undefined });
+        showToast(`Recording session ${res.session.session_id}`);
+      }
+      refresh();
+    } catch (e) {
+      showToast(`Error: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const exportSession = async (sid: string) => {
+    try {
+      const data = await api.getPlatformSessionExport(sid);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sid}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showToast(`Export error: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,6 +136,12 @@ export function SnapshotsPanel() {
           </button>
         </div>
 
+        {replayMode && (
+          <div className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 font-mono text-[10px] font-semibold text-amber-300">
+            REPLAY MODE — NOT LIVE TELEMETRY
+          </div>
+        )}
+
         {frames.length > 0 ? (
           <>
             <input
@@ -103,9 +152,9 @@ export function SnapshotsPanel() {
               onChange={(e) => scrub(Number(e.target.value))}
               className="w-full accent-cyan-400"
             />
-            <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-slate-400">
+            <div className="mt-1.5 flex items-center justify-between gap-1 font-mono text-[10px] text-slate-400">
               <span>{frames[cursor] ? `t=${frames[cursor].sim_time}s` : '—'}</span>
-              <div className="flex gap-1.5">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -118,12 +167,63 @@ export function SnapshotsPanel() {
                   {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                   {playing ? 'Pause' : 'Play'}
                 </button>
+                {REPLAY_SPEEDS.map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => setPlaybackSpeed(sp)}
+                    className={`rounded px-1 py-0.5 text-[9px] ${
+                      playbackSpeed === sp ? 'bg-amber-500/25 text-amber-200' : 'text-slate-500 hover:text-slate-200'
+                    }`}
+                  >
+                    {sp}x
+                  </button>
+                ))}
               </div>
-              <span>{frames.length} frames</span>
+              <span>{frames.length}f</span>
             </div>
           </>
         ) : (
           <div className="text-[11px] text-slate-500">Recording frames as simulation runs…</div>
+        )}
+
+        <div className="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2">
+          <button
+            type="button"
+            onClick={toggleRecording}
+            className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold ${
+              activeSessionId
+                ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                : 'border-cyan-500/35 bg-cyan-500/15 text-cyan-200'
+            }`}
+          >
+            {activeSessionId ? <Square className="h-3 w-3" /> : <CircleDot className="h-3 w-3" />}
+            {activeSessionId ? 'Stop Recording' : 'Record Session'}
+          </button>
+          <span className="font-mono text-[10px] text-slate-500">{sessions.length} saved</span>
+        </div>
+
+        {sessions.length > 0 && (
+          <div className="mt-2 max-h-28 space-y-1 overflow-y-auto pr-1">
+            {sessions.slice(0, 6).map((ses) => (
+              <div key={ses.session_id} className="flex items-center justify-between rounded border border-slate-800/70 bg-slate-900/40 px-2 py-1 text-[10px]">
+                <div className="truncate pr-2">
+                  <div className="truncate text-slate-200">{ses.name}</div>
+                  <div className="font-mono text-[9px] text-slate-500">
+                    {ses.status} · {ses.frame_count}f · {ses.recorded_origin}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => exportSession(ses.session_id)}
+                  className="rounded p-1 text-slate-400 hover:text-cyan-300"
+                  title="Export session JSON"
+                >
+                  <Download className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

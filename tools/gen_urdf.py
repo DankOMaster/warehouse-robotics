@@ -10,7 +10,7 @@ not be edited by hand.
 
 This generator is intentionally minimal: it proves the config -> description
 pipeline works end to end. Sensor, payload and compute modules are represented
-as fixed frames only; full generation lands with the Phase 2 config generator.
+as fixed frames only; their geometry is not generated yet.
 
 Usage:
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml [--out PATH]

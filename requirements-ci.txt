@@ -5,8 +5,8 @@
 -r requirements.txt
 ruff==0.17.8
 mypy==2.4.1
-types-PyYAML==6.0.12.20261217
-types-jsonschema==4.26.0.20261006
+types-PyYAML==6.0.12.20261223
+types-jsonschema==4.26.0.20261224
 coverage==7.18.0
 build==1.6.1
 pip-audit==2.10.1

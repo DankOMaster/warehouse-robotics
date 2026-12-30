@@ -164,3 +164,21 @@ The real hardware path is still blocked:
 A request to start the daemon on `socketcan:IFACE` is refused unless `--allow-unvalidated-physical-bus` is passed. This is intentional fail-closed behavior, so a bench bring-up cannot start by accident and no virtual result is mistaken for a real motor adapter. Issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18) tracks the physical CAN path and bench validation. Do not connect real motors or claim a physical backend until that issue is resolved with code and evidence.
 
 The independent safety-domain boundary remains outside ROS. The repository's safety-gate code does not implement protective functions, STO, emergency-stop circuits, or safety certification.
+
+## 12. Differential-drive assumptions and generalization boundary (issue #346)
+
+Two robot configurations validate the configuration pipeline today, and **both use the differential-drive chassis** (`com.valtoryn.chassis.differential`): Config A (`ref-amr-diff-v1`, single LiDAR) and Config B (`ref-amr-diff-v2-dual-lidar`, dual LiDAR). No non-differential chassis or validated payload module exists yet.
+
+| File | Current assumption | Classification | Change required per new chassis / sensor / payload |
+|---|---|---|---|
+| `schemas/robot-config.schema.json` | No top-level `chassis.kinematics_type` enum; chassis params are free-form | Interface gap | Add optional `kinematics_type` (default `differential`) keeping existing configs valid |
+| `tools/gen_urdf.py` | Fails without `chassis.differential` (line 125); emits two driven wheels + two casters (`DRIVE_WHEELS`, `CASTERS`) | Reference-robot-specific | Dispatch geometry/joints/`ros2_control` plugins by `kinematics_type` (diff, mecanum, omni, Ackermann, swerve) |
+| `tools/gen_launch.py` | Looks up `chassis.differential` (lines 31, 61); emits `diff_drive_controller`; hardcodes single `/scan` observation source in Nav2 local costmap | Reference-robot-specific + interface gap | Select controller plugin by `kinematics_type`; emit all declared `sensor.lidar_2d` topics into Nav2 costmap observation sources |
+| `tools/check_config.py` | Checks schema, manifests, frames, mounts, backend consistency | Generic (reusable) | Extend C2 check to validate controller/kinematics compatibility and payload retention/safety flags |
+| `src/valtoryn_diff_drive/` | Two-wheel `DiffDriveHardware` plugin and TCP daemon client | Reference-robot-specific | Keep as differential-drive baseline; add separate `ros2_control` component per locomotion family |
+| `config/robots/ref-amr-diff-v2.yaml` | Reuses chassis/compute, varies sensor poses, topics (`/scan`, `/scan_rear`), rates, and ranges | Generic (config-only) | Proves zero-code sensor addition in URDF; `gen_launch.py` does not yet wire `/scan_rear` into Nav2 |
+
+**What must change per dimension:**
+- **Chassis / locomotion:** kinematics plugin, wheel/steer joints, `ros2_control` controller YAML, UMBmark/equivalent calibration, physical stopping-distance and stability tests (E3/L3 per chassis).
+- **Sensor set:** module manifest, mount claim, frame/topic parameters, Gazebo sensor generation (`gen_urdf.py`), Nav2 costmap `observation_sources` (`gen_launch.py`), and driver integration (e.g. IMU issue `#19`). Never share a safety scanner with Nav2.
+- **Payload module:** payload geometry/inertia/CoM limits, footprint & speed-limit switching (`FR-A3`), retention sensing, hazard analysis, and replacing fail-closed stubs (`dock_robot_stub.hpp`, `payload_stubs.hpp`) only after physical validation.

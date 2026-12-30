@@ -10,7 +10,7 @@ An open-source platform for autonomous warehouse robots: ROS 2 Jazzy packages, f
 
 ## Current priority
 
-Fixing defects from the December 2026 audit comes first, then the milestones in [ROADMAP.md](ROADMAP.md). Exit criteria are in [docs/engineering/DEVELOPMENT_ROADMAP.md](docs/engineering/DEVELOPMENT_ROADMAP.md) and clean-up steps in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md). Work that a milestone or an open issue names is welcome, and so are bug fixes and tests. Do not add planners, UI panels, simulated subsystems, ROS packages or dependencies that no milestone mentions. Some steps (module splits, UI consolidation) are led by the maintainers; `ROADMAP.md` says which. If a task would collide with one of them, stop and ask.
+The plan has ten phases, 0 to 9, in [ROADMAP.md](ROADMAP.md). The project is in phase 1: correct what exists before the project grows. Each step and its "done when" are in [docs/engineering/DEVELOPMENT_ROADMAP.md](docs/engineering/DEVELOPMENT_ROADMAP.md). Work that has an open issue is welcome, also for a later phase, and so are bug fixes and tests. Do not add planners, UI panels, simulated subsystems, ROS packages or dependencies that no step or issue names. A step without an issue needs a discussion first. Some steps (module splits, UI consolidation) are led by the maintainers; `ROADMAP.md` says which. If a task would collide with one of them, stop and ask.
 
 ## Commands
 
@@ -37,7 +37,7 @@ The ROS 2 and Gazebo checks need ROS 2 Jazzy and Gazebo Harmonic on Ubuntu 24.04
 - **Project documents.** The maintainers write `README.md`, `ROADMAP.md`, `CHANGELOG.md`, the other top-level documents and everything under `docs/`. If you act for someone who is not a maintainer, do not edit them unless the issue asks for a document. Write docstrings and help texts, and describe the effect on users in the pull request. [CONTRIBUTING.md](CONTRIBUTING.md#documentation) has the details.
 - **Generated output.** Never hand-edit `digital_twin/`; rebuild it from `frontend/` and commit the whole directory with the source change. `generated/` stays untracked.
 - **Authorship and history.** Use the git identity already configured and do not change it. Do not add `Co-authored-by` trailers, tool signatures or bot contributors to commits; the human who submits a change is its author and is responsible for it. Never force-push or rewrite published history. Never commit credentials or personal data.
-- **Wording.** Write plain, specific text. No marketing adjectives, emoji or decorative banners, and no "Phase N" labels in new code or docs. Comments explain why, not what.
+- **Wording.** Write plain, specific text. No marketing adjectives, emoji or decorative banners, and no phase numbers in code, configuration or tests. Phase numbers belong in the roadmap, in issues and in documents that link to the roadmap. Comments explain why, not what.
 
 ## Working next to other people and agents
 
@@ -52,6 +52,8 @@ Several people and agents may be working at once.
 ## Pull requests
 
 If you are acting for someone who is not a project maintainer, tell them that the pull request must disclose AI assistance, and fill in the template's AI assistance section truthfully: the tool, the model and what it did. Put it in the description, not in commit trailers. Do not claim a human reviewed or ran something unless they did.
+
+The description belongs to the author. If you review a pull request, write your findings and summaries as review comments; never edit, shorten or replace the description, and never tick its boxes or add a confirmation for the author.
 
 Open the pull request against `main`. Use the template: state the problem and approach, list the commands you ran with their results, name the evidence level, and call out risks and anything you could not run. Use scoped, descriptive commit messages such as `fix(drive): reject non-finite wheel commands`.
 

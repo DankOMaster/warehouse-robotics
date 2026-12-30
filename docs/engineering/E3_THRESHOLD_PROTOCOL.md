@@ -117,6 +117,15 @@ E2–E4 and the log it came from, and a run may only be passed or failed against
 tool refuses to judge a report, which is what keeps issue #23 open rather than
 quietly satisfied by a proposal.
 
+The campaign report itself is machine-checked: [`schemas/e3-report.schema.json`](../../schemas/e3-report.schema.json)
+and `tools/e3_report.py` validate the report, require the declared domain to match
+the measured conditions, and for status `pass` require at least five repeats per
+condition, every applied threshold `MEASURED` with verdict `pass`, and at least
+one fault-injection check recorded as `pass` (VALIDATION_STRATEGY §2.6). The
+skeleton in [`config/e3/report-template.json`](../../config/e3/report-template.json)
+is deliberately rejected. The campaign plan is
+[E3_CAMPAIGN_PLAN.md](E3_CAMPAIGN_PLAN.md).
+
 ## 5. Repeat count (N)
 
 - `N_min = 5` independent runs per condition set `[REC]` provisional floor.
@@ -131,7 +140,7 @@ quietly satisfied by a proposal.
 
 ## 6. E3 measurement procedure
 
-Prerequisites: Phase 5 acceptance (SP-1), VS-2 ground-truth method selected and calibrated, the
+Prerequisites: bench and vehicle acceptance (SP-1), VS-2 ground-truth method selected and calibrated, the
 parameter registry updated with the measured component data, and a signed test plan naming the
 operating domain. If any is missing, the campaign does not start.
 
@@ -187,7 +196,8 @@ against `config/thresholds/f-dimensions.yaml`. It refuses a log containing `"syn
 condition with fewer than `N_min` usable repeats, a floor or payload that contradicts the manifest, a
 checksum mismatch, and — the point of the exercise — any comparison against a threshold that is not
 `MEASURED` in the registry. A campaign whose logs exist but whose thresholds do not yet produces
-`status: thresholds_unmeasured`, not a pass.
+`status: thresholds_unmeasured`, not a pass. The written report is then checked with
+`python tools/e3_report.py generated/e3_campaign.json` (exit 0 valid, 1 invalid).
 
 ## 7. Confirming the limits (closing VS-1)
 
@@ -245,11 +255,14 @@ does not invalidate the evidence label. The report is still filed with E4 and th
 ```
 python tools/site_pilot_eval.py site_missions.jsonl --sim sim_missions.jsonl \
     --evidence E4 --safety-case <iso-3691-4-case-ref> \
+    --e3-report generated/e3_campaign.json \
     --out generated/site_pilot_report.json
 ```
 
-Exit 2 means the gate refused the claim; fix the gate, do not lower it. Exit 0 means a valid E4 report
-exists, then apply §8 and record the outcome per threshold.
+Exit 2 means the gate refused the claim; fix the gate, do not lower it. A site record that carries
+`floor`, `payload_kg` or `speed_mps` is checked against the E3 report's validated domain; a missing,
+invalid or non-passing E3 report, or any mission outside that envelope, blocks the claim. Exit 0
+means a valid E4 report exists, then apply §8 and record the outcome per threshold.
 7. **SP-G4** — safety workstream and owner review the report, its verdict, the domain bounds and the
    claim wording. A claim may not exceed the recorded domain.
 
@@ -270,6 +283,7 @@ exists, then apply §8 and record the outcome per threshold.
 | Version | Date | Change | Evidence behind it |
 |---|---|---|---|
 | v0 | 2026-12-05 | Initial proposed protocol: E3 limits, N rule, E3 and E4 measurement procedures, confirmation rule | None measured. Proposals derived from the reference-world geometry and configured limits only. |
+| v0.1 | 2026-12-26 | Enforced machine-checkable E3 report schema/validator, fault-injection evidence for a pass, campaign plan, and E3 envelope check in site-pilot evaluation; no limit changed | None measured. Software and documentation only. |
 
 When VS-1 closes, this table gains a row recording the campaign, the confirmed or revised limits, the
 final `N`, and the validated domain. A limit changed without such a row is not a protocol revision.

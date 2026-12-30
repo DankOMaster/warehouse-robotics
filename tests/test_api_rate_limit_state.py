@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
 from valtoryn_tooling.run_fleet_sim import build_fleet  # noqa: E402
+from valtoryn_facility import api_server  # noqa: E402
 from valtoryn_facility.api import FleetApiServer, OrderService  # noqa: E402
 from valtoryn_facility.coordinator import FleetCoordinator  # noqa: E402
 from valtoryn_facility.facility_model import load_facility  # noqa: E402
@@ -116,6 +120,131 @@ class PersistenceClockTests(unittest.TestCase):
             _tokens, last = server._buckets["a"]
             server.server_close()
             self.assertLessEqual(last, time.monotonic())
+
+
+class ConcurrentWriterTests(unittest.TestCase):
+    """Two API servers on one host share a rate-limit path (issue #300)."""
+
+    def test_concurrent_writers_leave_readable_json_and_no_temp_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            servers = [make_server() for _ in range(4)]
+            for index, server in enumerate(servers):
+                server._bucket_path = path
+                server._buckets = {f"10.0.0.{index}": (0.0, time.monotonic())}
+            start = threading.Barrier(len(servers))
+
+            def flush(server):
+                start.wait()
+                for _ in range(20):
+                    server._bucket_flush_at = 0.0
+                    server._flush_buckets(time.monotonic() + 1.0)
+
+            threads = [threading.Thread(target=flush, args=(s,)) for s in servers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            for server in servers:
+                server.server_close()
+
+            json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(p.name for p in Path(tmp).glob("*.tmp")), [])
+
+    def test_two_writers_never_share_a_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            first, second = make_server(), make_server()
+            seen = []
+            real_replace = os.replace
+
+            def recording_replace(src, dst, *args, **kwargs):
+                seen.append(Path(src))
+                return real_replace(src, dst, *args, **kwargs)
+
+            for server, address in ((first, "10.0.0.1"), (second, "10.0.0.2")):
+                server._bucket_path = path
+                server._buckets = {address: (0.0, time.monotonic())}
+                server._bucket_flush_at = 0.0
+            with mock.patch.object(api_server.os, "replace", recording_replace):
+                first._flush_buckets(1000.0)
+                second._flush_buckets(1000.0)
+            first.server_close()
+            second.server_close()
+
+            self.assertEqual(len(seen), 2)
+            self.assertNotEqual(seen[0], seen[1])
+
+    @unittest.skipUnless(os.name == "posix", "file modes need POSIX")
+    def test_the_bucket_file_keeps_the_mode_other_servers_need(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            path.write_text('{"version": 2, "buckets": {}}', encoding="utf-8")
+            os.chmod(path, 0o640)
+            server = make_server()
+            server._bucket_path = path
+            server._buckets = {"10.0.0.1": (0.0, time.monotonic())}
+            server._bucket_flush_at = 0.0
+            server._flush_buckets(1000.0)
+            server.server_close()
+
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    @unittest.skipUnless(os.name == "posix", "file modes need POSIX")
+    def test_a_new_bucket_file_follows_the_umask(self):
+        previous = os.umask(0o022)
+        try:
+            for umask, expected in ((0o022, 0o644), (0o077, 0o600)):
+                with (
+                    self.subTest(umask=oct(umask)),
+                    tempfile.TemporaryDirectory() as tmp,
+                ):
+                    path = Path(tmp) / "buckets.json"
+                    server = make_server()
+                    server._bucket_path = path
+                    server._buckets = {"10.0.0.1": (0.0, time.monotonic())}
+                    server._bucket_flush_at = 0.0
+                    os.umask(umask)
+                    server._flush_buckets(1000.0)
+                    server.server_close()
+
+                    self.assertEqual(path.stat().st_mode & 0o777, expected)
+        finally:
+            os.umask(previous)
+
+    def test_a_slow_flush_cannot_replace_a_newer_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "buckets.json"
+            server = make_server()
+            server._bucket_path = path
+            server._buckets = {"10.0.0.1": (0.0, time.monotonic())}
+            server._bucket_flush_at = 0.0
+            written = []
+            released = threading.Event()
+            real_replace = os.replace
+
+            def slow_first_replace(src, dst, *args, **kwargs):
+                written.append(json.loads(Path(src).read_text(encoding="utf-8")))
+                if len(written) == 1:
+                    released.wait(5.0)
+                return real_replace(src, dst, *args, **kwargs)
+
+            with mock.patch.object(api_server.os, "replace", slow_first_replace):
+                slow = threading.Thread(target=server._flush_buckets, args=(1000.0,))
+                slow.start()
+                for _ in range(500):
+                    if written:
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(len(written), 1)
+                server._buckets["10.0.0.2"] = (0.0, time.monotonic())
+                server._bucket_flush_at = 0.0
+                server._flush_buckets(2000.0)
+                released.set()
+                slow.join()
+            server.server_close()
+
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), written[-1])
 
 
 if __name__ == "__main__":

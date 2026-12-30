@@ -25,6 +25,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 
 import jsonschema
 import yaml
+from .facility_finite import non_finite_errors
 
 SCHEMA_RELPATH = Path("schemas") / "facility-map.schema.json"
 DEFAULT_FACILITY_RELPATH = Path("facilities") / "warehouse_ref.yaml"
@@ -513,11 +514,10 @@ class FacilityMap:
         blocked_edge_ids = set(blocked_edges)
         if start in blocked or goal in blocked:
             return RouteSearch(None, 0, 0.0)
-
+        zone_state = self._zone_state()  # snapshot once; avoids O(E+Z) signature per edge
+        use_fast = getattr(self.is_traversable, "__func__", None) is _ORIG_TRAV and getattr(self.effective_speed, "__func__", None) is _ORIG_SPEED
         start_h = heuristic(start) if heuristic is not None else 0.0
-        cost_to: dict[str, float] = {start: 0.0}  # includes penalties
-        time_to: dict[str, float] = {start: 0.0}  # travel time only
-        penalty_to: dict[str, float] = {start: 0.0}
+        cost_to, time_to, penalty_to = {start: 0.0}, {start: 0.0}, {start: 0.0}
         prev: dict[str, tuple[str, str]] = {}
         closed: set[str] = set()
         # (priority, cost so far, node): equal priorities fall back to the node id
@@ -536,9 +536,9 @@ class FacilityMap:
             for neighbour, edge in self.links(node):
                 if neighbour in blocked or edge.id in blocked_edge_ids:
                     continue
-                if not self.is_traversable(edge):
+                if not (zone_state.traversable.get(edge.id, True) if use_fast else self.is_traversable(edge)):
                     continue
-                speed = self.effective_speed(edge)
+                speed = zone_state.speed.get(edge.id, 0.0) if use_fast else self.effective_speed(edge)
                 if speed <= 0:
                     continue
                 travel = self.edge_length(edge) / speed
@@ -591,7 +591,7 @@ class FacilityMap:
         errors: list[str] = []
         warnings: list[str] = []
         raw = self.raw or self.to_dict()
-
+        errors.extend(non_finite_errors(raw))
         if not self.name:
             errors.append("facility name is empty")
         if self.facility_map_version < 1:
@@ -691,12 +691,10 @@ class FacilityMap:
         return set(self.nodes) - seen
 
 
+_ORIG_TRAV, _ORIG_SPEED = FacilityMap.is_traversable, FacilityMap.effective_speed
+
 def _pose(data: dict[str, Any]) -> Pose2D:
-    return Pose2D(
-        x=float(data.get("x", 0.0)),
-        y=float(data.get("y", 0.0)),
-        theta=float(data.get("theta", 0.0)),
-    )
+    return Pose2D(x=float(data.get("x", 0.0)), y=float(data.get("y", 0.0)), theta=float(data.get("theta", 0.0)))
 
 
 def schema_errors(document: dict[str, Any], schema: dict[str, Any] | None = None) -> list[str]:
@@ -705,6 +703,7 @@ def schema_errors(document: dict[str, Any], schema: dict[str, Any] | None = None
     for error in sorted(validator.iter_errors(document), key=lambda e: list(e.path)):
         location = "/".join(str(p) for p in error.path) or "<document>"
         errors.append(f"schema: {location}: {error.message}")
+    errors.extend(non_finite_errors(document))
     return errors
 
 
@@ -718,9 +717,10 @@ def load_facility(
         raise FacilityValidationError(facility_path, ["document is not a mapping"])
 
     errors = schema_errors(document, schema)
-    facility = FacilityMap.from_dict(document)
-    structural_errors, _warnings = facility.validate()
-    errors.extend(structural_errors)
     if errors:
         raise FacilityValidationError(facility_path, errors)
+    facility = FacilityMap.from_dict(document)
+    structural_errors, _warnings = facility.validate()
+    if structural_errors:
+        raise FacilityValidationError(facility_path, structural_errors)
     return facility

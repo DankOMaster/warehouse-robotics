@@ -1,0 +1,46 @@
+# Tunable parameters for fleet congestion prediction, multi-factor task
+# allocation, and dynamic route optimization.
+#
+# Evidence status: engineering defaults [EST] for deterministic software
+# simulation only. Not calibrated on physical warehouse hardware.
+
+congestion_predictor:
+  horizon_steps: 4
+  lookahead_seconds: 25.0
+  ewma_alpha: 0.35
+  history_window: 60
+  severity_thresholds:
+    medium: 25.0
+    high: 50.0
+    critical: 75.0
+  weights:
+    density_per_robot: 18.0
+    route_inflow_per_robot: 14.0
+    wait_event_factor: 6.0
+    history_factor: 0.45
+
+task_allocator:
+  strategy: weighted_intelligent
+  weights:
+    distance: 0.38
+    battery: 0.22
+    workload: 0.18
+    congestion: 0.14
+    payload: 0.08
+    priority_bonus: 0.08
+  min_battery: 0.25
+  battery_warning_threshold: 0.35
+  delayed_task_threshold_s: 45.0
+  reassignment_cooldown_s: 2.0
+
+dynamic_routing:
+  algorithm: congestion_astar
+  reroute_severity: HIGH
+  reroute_cooldown_s: 3.0
+  min_cost_improvement_ratio: 0.05
+  min_penalty_threshold: 0.8
+  congestion_weight: 2.5
+
+assistant:
+  mode: deterministic_query_engine
+  allow_safety_bypass: false

@@ -940,5 +940,123 @@ class FacilityCheckToolTests(unittest.TestCase):
             self.assertTrue(any("ghost" in e for e in errors))
 
 
+class FacilityNonFiniteAndShapeTests(unittest.TestCase):
+    def setUp(self):
+        self.schema = load_schema()
+
+    def write_doc(self, folder, doc):
+        import yaml
+
+        path = Path(folder) / "facility.yaml"
+        path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+        return path
+
+    def bad_documents(self):
+        cases = []
+        doc = facility_document()
+        node_id = doc["nodes"][0]["id"]
+        doc["nodes"][0]["pose"]["x"] = float("nan")
+        cases.append((doc, f"node {node_id!r} pose.x"))
+
+        doc = facility_document()
+        edge_id = doc["edges"][0]["id"]
+        doc["edges"][0]["max_velocity"] = float("inf")
+        cases.append((doc, f"edge {edge_id!r} max_velocity"))
+
+        doc = facility_document()
+        zone_id = doc["zones"][0]["id"]
+        doc["zones"][0]["polygon"][0][1] = float("-inf")
+        cases.append((doc, f"zone {zone_id!r} polygon[0][1]"))
+
+        doc = facility_document()
+        asset_id = doc["assets"][0]["id"]
+        doc["assets"][0]["pose"]["theta"] = float("nan")
+        cases.append((doc, f"asset {asset_id!r} pose.theta"))
+
+        doc = facility_document()
+        doc["default_speed"] = float("nan")
+        cases.append((doc, "default_speed"))
+        return cases
+
+    def test_non_finite_numbers_name_the_element_id(self):
+        for doc, expected in self.bad_documents():
+            with self.subTest(expected=expected):
+                errors = schema_errors(doc, self.schema)
+                self.assertTrue(any(expected in e for e in errors), errors)
+
+    def test_load_facility_refuses_non_finite_numbers(self):
+        import tempfile
+
+        for doc, expected in self.bad_documents():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                path = self.write_doc(tmp, doc)
+                with self.assertRaises(FacilityValidationError) as caught:
+                    load_facility(path, self.schema)
+                self.assertIn(expected, str(caught.exception))
+
+    def test_validate_reports_non_finite_values_on_built_maps(self):
+        doc = facility_document()
+        doc["nodes"][0]["pose"]["y"] = float("nan")
+        errors, _warnings = FacilityMap.from_dict(doc).validate()
+        self.assertTrue(any("pose.y" in e and doc["nodes"][0]["id"] in e for e in errors))
+
+    def malformed_documents(self):
+        doc = facility_document()
+        doc["nodes"] = None
+        yield doc, "nodes"
+        doc = facility_document()
+        doc["edges"] = None
+        yield doc, "edges"
+        doc = facility_document()
+        doc["nodes"].append("just a string")
+        yield doc, "nodes"
+        doc = facility_document()
+        doc["edges"][0]["start_node"] = ["pick_1"]
+        yield doc, "start_node"
+
+    def test_load_facility_reports_schema_errors_without_traceback(self):
+        import tempfile
+
+        for doc, expected in self.malformed_documents():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                path = self.write_doc(tmp, doc)
+                with self.assertRaises(FacilityValidationError) as caught:
+                    load_facility(path, self.schema)
+                self.assertIn(expected, str(caught.exception))
+
+    def test_check_document_stops_after_schema_errors(self):
+        import tempfile
+
+        for doc, expected in self.malformed_documents():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                path = self.write_doc(tmp, doc)
+                errors, warnings = check_facility.check_document(path, self.schema)
+                self.assertTrue(errors)
+                self.assertTrue(any(expected in e for e in errors), errors)
+                self.assertEqual(warnings, [])
+
+        doc = facility_document()
+        doc["edges"].append(dict(doc["edges"][0]))
+        doc["nodes"][0]["colour"] = "blue"
+        with tempfile.TemporaryDirectory() as tmp:
+            errors, warnings = check_facility.check_document(self.write_doc(tmp, doc), self.schema)
+        self.assertTrue(any("colour" in e for e in errors))
+        self.assertEqual(warnings, [])
+
+    def test_check_document_reports_non_finite_numbers(self):
+        import tempfile
+
+        for doc, expected in self.bad_documents():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                errors, _warnings = check_facility.check_document(self.write_doc(tmp, doc), self.schema)
+                self.assertTrue(any(expected in e for e in errors), errors)
+
+    def test_all_facility_documents_pass(self):
+        for path in sorted((ROOT / "facilities").glob("*.yaml")):
+            with self.subTest(path=path.name):
+                errors, _warnings = check_facility.check_document(path, self.schema)
+                self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

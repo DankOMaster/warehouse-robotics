@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the safety-domain read-only gate (Phase 5).
+"""Unit tests for the safety-domain read-only gate.
 
 Covers every verdict path of ``safety_gate.evaluate``: allow, degraded,
 deny on each cause, heartbeat staleness, and the fail-safe None case.

@@ -6,15 +6,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from . import api_routes_v2_platform as _platform_routes
 from .api_common import (
     ROBOT_NOT_FOUND,
     ApiError,
+    _bool_value,
     _float_value,
     _int_value,
     _optional_id,
     _optional_text,
     _required_text,
 )
+from .inventory import DuplicateSkuError
 
 
 if TYPE_CHECKING:
@@ -38,7 +41,7 @@ class V2RoutesMixin(_Host):
         return self.service.twin.reset_simulation(robot_count=count)
 
     def post_v2_auto_assign(self, match, body, query) -> dict[str, Any]:
-        self.service.twin.auto_assign = bool(body.get("enabled", True))
+        self.service.twin.auto_assign = _bool_value(body.get("enabled", True), "enabled")
         return {"auto_assign": self.service.twin.auto_assign}
 
     def post_v2_robot_add(self, match, body, query) -> dict[str, Any]:
@@ -60,9 +63,11 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def post_v2_robot_estop(self, match, body, query) -> dict[str, Any]:
+        """Stop one robot (the default), or release it with an explicit ``"active": false``."""
         rid = self._param(match, "robot_id")
+        active = _bool_value(body.get("active", True), "active")
         try:
-            return self.service.twin.set_robot_estop(rid, bool(body.get("active", True)))
+            return self.service.twin.set_robot_estop(rid, active)
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
 
@@ -73,6 +78,8 @@ class V2RoutesMixin(_Host):
         return self.service.twin.release_estop()
 
     def post_v2_task_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        # Without the field the fleet's auto-assign setting decides, which is not the same as false.
+        auto_dispatch = _bool_value(body["auto_dispatch"], "auto_dispatch") if "auto_dispatch" in body else None
         try:
             order = self.service.twin.create_v2_task(
                 pickup_node=str(body["pickup_node"]),
@@ -81,7 +88,7 @@ class V2RoutesMixin(_Host):
                 robot_id=_optional_text(body.get("robot_id"), "robot_id"),
                 sku=_optional_text(body.get("sku"), "sku"),
                 task_type=str(body.get("task_type") or "move_pallet"),
-                auto_dispatch=body.get("auto_dispatch"),
+                auto_dispatch=auto_dispatch,
             )
             return 201, {"order": order}
         except (KeyError, ValueError) as exc:
@@ -115,8 +122,14 @@ class V2RoutesMixin(_Host):
         return {"obstacles": items, "count": len(items)}
 
     def post_v2_obstacle_add(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        payload = dict(body)
+        payload["active"] = _bool_value(body.get("active", True), "active")
+        radius = _float_value(body.get("radius", 0.9), "radius")
+        if radius <= 0:
+            raise ApiError(400, "INVALID_REQUEST", "'radius' must be greater than 0")
+        payload["radius"] = radius
         try:
-            obs = self.service.twin.add_obstacle(body)
+            obs = self.service.twin.add_obstacle(payload)
             return 201, {"obstacle": obs}
         except ValueError as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
@@ -145,28 +158,28 @@ class V2RoutesMixin(_Host):
         sku = _required_text(body.get("sku"), "sku")
         location = _required_text(body.get("location_node", "pick_1"), "location_node").strip()
         weight = _float_value(body.get("unit_weight_kg", 2.5), "unit_weight_kg")
-        threshold = _int_value(body.get("min_threshold", 8), "min_threshold")
+        max_capacity = _int_value(body.get("max_capacity", 100), "max_capacity")
+        quantity = _int_value(body["quantity"], "quantity") if "quantity" in body else None
+        threshold = _int_value(body["min_threshold"], "min_threshold") if "min_threshold" in body else None
         try:
             if location not in self.service.facility.nodes:
                 raise ValueError("location_node must be a node in the facility")
-            if weight < 0:
-                raise ValueError("unit_weight_kg must be non-negative")
-            if threshold < 0:
-                raise ValueError("min_threshold must be non-negative")
             item = self.service.twin.inventory.add_item(
                 sku=sku,
                 name=_required_text(body.get("name", sku), "name"),
                 category=_required_text(body.get("category", "General"), "category"),
                 location_node=location,
                 shelf_code=_required_text(body.get("shelf_code", "Shelf A1"), "shelf_code"),
-                quantity=_int_value(body.get("quantity", 20), "quantity"),
+                quantity=quantity,
                 min_threshold=threshold,
-                max_capacity=_int_value(body.get("max_capacity", 100), "max_capacity"),
+                max_capacity=max_capacity,
                 unit_weight_kg=weight,
                 barcode=_optional_text(body.get("barcode"), "barcode"),
                 timestamp=self.service.twin.now(),
             )
             return 201, {"item": item}
+        except DuplicateSkuError as exc:
+            raise ApiError(409, "SKU_ALREADY_EXISTS", str(exc)) from exc
         except (KeyError, ValueError) as exc:
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
@@ -208,7 +221,7 @@ class V2RoutesMixin(_Host):
         except KeyError as exc:
             raise ApiError(404, "NOT_FOUND", str(exc)) from exc
 
-    # ---- Phases 6-12 handlers ------------------------------------------
+    # ---- History, fleet, maintenance, order and analytics handlers -----
     def get_v2_analytics_export(self, match, body, query) -> None:
         data = self.service.twin.export_analytics_csv()
         self._send_raw(
@@ -292,6 +305,8 @@ class V2RoutesMixin(_Host):
             return {"profile": self.service.twin.start_robot_maintenance(rid)}
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
 
     def post_v2_maintenance_complete(self, match, body, query) -> dict[str, Any]:
         rid = self._param(match, "robot_id")
@@ -299,6 +314,8 @@ class V2RoutesMixin(_Host):
             return {"profile": self.service.twin.complete_robot_maintenance(rid)}
         except KeyError as exc:
             raise ApiError(404, ROBOT_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
 
     def get_v2_optimization(self, match, body, query) -> dict[str, Any]:
         return self.service.twin.optimization_report()
@@ -355,3 +372,220 @@ class V2RoutesMixin(_Host):
         if not self.service.twin.builder.delete(sid):
             raise ApiError(404, "NOT_FOUND", f"unknown custom scenario {sid!r}")
         return {"deleted": sid}
+
+    # ---- Multi-warehouse digital-twin platform routes (delegated to api_routes_v2_platform) ----
+    def get_v2_platform_sync(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_sync(self, match, body, query)
+    def get_v2_platform_sessions(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_sessions(self, match, body, query)
+    def post_v2_platform_session_start(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        return _platform_routes.post_v2_platform_session_start(self, match, body, query)
+    def post_v2_platform_session_stop(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_session_stop(self, match, body, query)
+    def get_v2_platform_session_frames(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_session_frames(self, match, body, query)
+    def get_v2_platform_session_export(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_session_export(self, match, body, query)
+    def post_v2_platform_sessions_compare(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_sessions_compare(self, match, body, query)
+    def get_v2_platform_warehouses(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouses(self, match, body, query)
+    def post_v2_platform_warehouse_register(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        return _platform_routes.post_v2_platform_warehouse_register(self, match, body, query)
+    def get_v2_platform_warehouses_compare(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouses_compare(self, match, body, query)
+    def get_v2_platform_warehouse_state(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_warehouse_state(self, match, body, query)
+    def post_v2_platform_layout_validate(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.post_v2_platform_layout_validate(self, match, body, query)
+    def get_v2_platform_layout_export(self, match, body, query) -> None:
+        return _platform_routes.get_v2_platform_layout_export(self, match, body, query)
+    def get_v2_platform_deployment(self, match, body, query) -> dict[str, Any]:
+        return _platform_routes.get_v2_platform_deployment(self, match, body, query)
+
+    # ---- Fleet intelligence and optimization routes --------------------
+    def get_v2_intelligence_state(self, match, body, query) -> dict[str, Any]:
+        zone = query.get("zone", [""])[0]
+        robot = query.get("robot", [""])[0]
+        return self.service.twin.intelligence.snapshot(zone_filter=zone, robot_filter=robot)
+
+    def get_v2_intelligence_congestion(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.intelligence.predictor.snapshot(
+            blocked_nodes=self.service.twin.obstacles.active_blocked_nodes(),
+            blocked_edges=self.service.twin.obstacles.active_blocked_edges(),
+        )
+
+    def get_v2_intelligence_allocator(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.intelligence.allocator.snapshot()
+
+    def get_v2_intelligence_explain(self, match, body, query) -> dict[str, Any]:
+        oid = self._param(match, "order_id")
+        exp = self.service.twin.intelligence.allocator.explain(oid)
+        if exp is None:
+            raise ApiError(404, "NOT_FOUND", f"no allocation decision for {oid!r}")
+        return {"allocation": exp}
+
+    def post_v2_intelligence_allocate(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        pickup = _required_text(body.get("pickup_node"), "pickup_node")
+        dropoff = _required_text(body.get("dropoff_node"), "dropoff_node")
+        prio = _int_value(body.get("priority", 1), "priority")
+        strategy = _optional_text(body.get("strategy"), "strategy")
+        try:
+            res = self.service.twin.intelligence.allocate_and_create_task(
+                pickup_node=pickup,
+                dropoff_node=dropoff,
+                priority=prio,
+                sku=_optional_text(body.get("sku"), "sku"),
+                task_type=str(body.get("task_type") or "move_pallet"),
+                strategy=strategy,
+            )
+            return 201, res
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_strategy(self, match, body, query) -> dict[str, Any]:
+        strat = _required_text(body.get("strategy"), "strategy")
+        try:
+            active = self.service.twin.intelligence.allocator.set_strategy(strat)
+            return {"strategy": active}
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_route_recommend(self, match, body, query) -> dict[str, Any]:
+        nodes = sorted(self.service.facility.nodes)
+        start = str(body.get("start") or ("pick_1" if "pick_1" in self.service.facility.nodes else nodes[0]))
+        goal = str(body.get("goal") or ("drop_4" if "drop_4" in self.service.facility.nodes else nodes[-1]))
+        try:
+            return self.service.twin.intelligence.recommend_route(start, goal)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_intelligence_assistant(self, match, body, query) -> dict[str, Any]:
+        prompt = str(body.get("prompt") or body.get("message") or "")
+        return self.service.twin.intelligence.assistant.ask(prompt)
+
+    def get_v2_intelligence_scenarios(self, match, body, query) -> dict[str, Any]:
+        from .intelligence_scenarios import list_intelligence_scenarios
+
+        return {"scenarios": list_intelligence_scenarios()}
+
+    def post_v2_intelligence_scenario_run(self, match, body, query) -> dict[str, Any]:
+        from .intelligence_scenarios import run_intelligence_scenario
+
+        scenario_id = _required_text(body.get("scenario_id"), "scenario_id")
+        strategy = str(body.get("strategy") or "weighted_intelligent")
+        algorithm = str(body.get("algorithm") or "congestion_astar")
+        try:
+            return run_intelligence_scenario(scenario_id, algorithm=algorithm, strategy=strategy)
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    # ---- Autonomous order fulfillment routes ----------------------------
+    def get_v2_fulfillment_metrics(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.metrics()
+
+    def get_v2_fulfillment_orders(self, match, body, query) -> dict[str, Any]:
+        min_t = _float_value(query["min_time"][0], "min_time") if "min_time" in query else None
+        max_t = _float_value(query["max_time"][0], "max_time") if "max_time" in query else None
+        orders = self.service.twin.oms.list_orders(
+            query.get("status", [""])[0],
+            priority_filter=query.get("priority", [""])[0],
+            sku_filter=query.get("sku", [""])[0],
+            zone_filter=query.get("zone", [""])[0],
+            min_time=min_t,
+            max_time=max_t,
+        )
+        return {"orders": orders, "count": len(orders), "summary": self.service.twin.oms.summary()}
+
+    def post_v2_fulfillment_order_create(self, match, body, query) -> tuple[int, dict[str, Any]]:
+        from .inventory_ops import InsufficientStockError
+
+        use_opt = _bool_value(body.get("use_optimizer", True), "use_optimizer")
+        auto_dispatch = _bool_value(body["auto_dispatch"], "auto_dispatch") if "auto_dispatch" in body else None
+        try:
+            order = self.service.twin.fulfillment.create_order(
+                body, use_optimizer=use_opt, auto_dispatch=auto_dispatch
+            )
+            return 201, {"order": order}
+        except InsufficientStockError as exc:
+            raise ApiError(409, "INSUFFICIENT_STOCK", str(exc)) from exc
+        except (KeyError, ValueError) as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def post_v2_fulfillment_order_cancel(self, match, body, query) -> dict[str, Any]:
+        coid = self._param(match, "coid")
+        reason = str(body.get("reason") or "cancelled by operator")
+        try:
+            return {"order": self.service.twin.fulfillment.cancel_order(coid, reason=reason)}
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def post_v2_fulfillment_order_retry(self, match, body, query) -> dict[str, Any]:
+        from .inventory_ops import InsufficientStockError
+
+        coid = self._param(match, "coid")
+        try:
+            return {"order": self.service.twin.fulfillment.retry_order(coid)}
+        except InsufficientStockError as exc:
+            raise ApiError(409, "INSUFFICIENT_STOCK", str(exc)) from exc
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+
+    def get_v2_fulfillment_reservations(self, match, body, query) -> dict[str, Any]:
+        status = query.get("status", [""])[0]
+        sku = query.get("sku", [""])[0]
+        items = self.service.twin.fulfillment.reservations.list_reservations(status=status, sku=sku)
+        return {"reservations": items, "count": len(items)}
+
+    def get_v2_fulfillment_consistency(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.reservations.check_consistency(set(self.service.facility.nodes))
+
+    def get_v2_fulfillment_slotting(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.slotting_report()
+
+    def get_v2_fulfillment_batches(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.batch_plan()
+
+    def get_v2_fulfillment_packing(self, match, body, query) -> dict[str, Any]:
+        return self.service.twin.fulfillment.packing.snapshot(self.service.twin.now())
+
+    def post_v2_fulfillment_station_availability(self, match, body, query) -> dict[str, Any]:
+        station_id = self._param(match, "station_id")
+        available = _bool_value(body.get("available", True), "available")
+        try:
+            return self.service.twin.fulfillment.toggle_packing_station(station_id, available)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_fulfillment_events(self, match, body, query) -> dict[str, Any]:
+        raw_limit = query.get("limit", ["80"])[0]
+        limit = min(500, max(1, int(raw_limit))) if raw_limit.isdigit() else 80
+        evts = self.service.twin.fulfillment.events.list_events(
+            limit=limit,
+            event_type=query.get("type", [""])[0],
+            order_id=query.get("order_id", [""])[0],
+        )
+        return {"events": evts, "stats": self.service.twin.fulfillment.events.stats()}
+
+    def get_v2_fulfillment_scenarios(self, match, body, query) -> dict[str, Any]:
+        from .fulfillment_scenarios import list_fulfillment_scenarios
+
+        return {"scenarios": list_fulfillment_scenarios()}
+
+    def post_v2_fulfillment_scenario_run(self, match, body, query) -> dict[str, Any]:
+        from .fulfillment_scenarios import run_fulfillment_scenario
+
+        scenario_id = _required_text(body.get("scenario_id"), "scenario_id")
+        use_opt = _bool_value(body.get("use_optimizer", True), "use_optimizer")
+        try:
+            return run_fulfillment_scenario(scenario_id, use_optimizer=use_opt)
+        except KeyError as exc:
+            raise ApiError(404, "NOT_FOUND", str(exc)) from exc
+
+    def get_v2_fulfillment_zones(self, match, body, query) -> dict[str, Any]:
+        return {
+            "zones": self.service.twin.fulfillment.zone_occupancy(),
+            "inventory_heatmap": self.service.twin.fulfillment.reservations.heatmap_by_node(),
+        }

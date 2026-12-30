@@ -37,6 +37,13 @@ from typing import Any
 from .coordinator import ChargeTask, FleetCoordinator, Order, OrderState, RobotHold
 from .dispatch import Capability, OrderRequest, RobotState
 from .facility_model import FacilityMap
+from .reassignment_scoring import ReassignmentWeights
+from .robot_lifecycle import (
+    FailureRecord,
+    ReassignmentEvent,
+    ReassignmentRecord,
+    RobotLifecycleState,
+)
 
 STATE_FORMAT = "valtoryn-fleet-state"
 STATE_VERSION = 1
@@ -250,6 +257,9 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
             "charge_threshold": coordinator.charge_threshold,
             "charge_resume": coordinator.charge_resume,
             "charge_rate": coordinator.charge_rate,
+            "heartbeat_timeout": coordinator.heartbeat_timeout,
+            "stall_timeout": coordinator.stall_timeout,
+            "reassignment_weights": coordinator.reassignment_weights.to_dict(),
         },
         "robots": {
             robot_id: _robot_to_dict(robot)
@@ -294,6 +304,37 @@ def coordinator_to_dict(coordinator: FleetCoordinator) -> dict[str, Any]:
         },
         "events": list(coordinator.events),
         "last_t": coordinator.last_t,
+        "lifecycle_states": {
+            rid: coordinator.robot_lifecycle_state(rid).value
+            for rid in sorted(coordinator.robots)
+        },
+        "failure_records": {
+            rid: rec.to_dict()
+            for rid, rec in sorted(coordinator.failure_records.items())
+        },
+        "last_heartbeat": {
+            rid: float(ts) for rid, ts in sorted(coordinator.last_heartbeat.items())
+        },
+        "offline_since": {
+            rid: float(ts) for rid, ts in sorted(coordinator._offline_since.items())
+        },
+        "failure_paused": sorted(coordinator._failure_paused),
+        "requeued_from": dict(sorted(coordinator._requeued_from.items())),
+        "unpinned_orders": sorted(coordinator._unpinned_orders),
+        "reassignment_records": {
+            tid: rec.to_dict()
+            for tid, rec in sorted(coordinator.reassignment_records.items())
+        },
+        "reassignment_history": [
+            rec.to_dict() for rec in coordinator.reassignment_history
+        ],
+        "reassignment_events": [
+            evt.to_dict() for evt in coordinator.reassignment_events
+        ],
+        "traffic": coordinator.traffic_manager.to_dict(),
+        "health": coordinator.health_engine.to_dict(),
+        "battery": coordinator.battery_monitor.to_dict(),
+        "charging_scheduler": coordinator.charging_scheduler.to_dict(),
     }
 
 
@@ -331,6 +372,11 @@ def coordinator_from_dict(
         charge_threshold=float(tuning.get("charge_threshold", 0.30)),
         charge_resume=float(tuning.get("charge_resume", 0.80)),
         charge_rate=float(tuning.get("charge_rate", 0.01)),
+        heartbeat_timeout=float(tuning.get("heartbeat_timeout", 30.0)),
+        stall_timeout=float(tuning.get("stall_timeout", 120.0)),
+        reassignment_weights=ReassignmentWeights.from_dict(
+            tuning.get("reassignment_weights")
+        ),
     )
 
     orders = [_order_from_dict(raw) for raw in data.get("orders", [])]
@@ -390,6 +436,55 @@ def coordinator_from_dict(
     coordinator.events = list(data.get("events", []))
     coordinator.events_logged = len(coordinator.events)
     coordinator.last_t = float(data.get("last_t", 0.0))  # absent in files written before December 2026
+    raw_states = data.get("lifecycle_states", {})
+    for rid, raw_state in raw_states.items():
+        if rid in coordinator.robots:
+            try:
+                coordinator.lifecycle_states[rid] = RobotLifecycleState(str(raw_state))
+            except ValueError as exc:
+                raise StateFormatError(f"unknown robot lifecycle state {raw_state!r}") from exc
+    coordinator.failure_records = {
+        rid: FailureRecord.from_dict(raw)
+        for rid, raw in data.get("failure_records", {}).items()
+    }
+    coordinator.last_heartbeat = {
+        rid: float(ts) for rid, ts in data.get("last_heartbeat", {}).items()
+    }
+    coordinator._offline_since = {
+        rid: float(ts) for rid, ts in data.get("offline_since", {}).items()
+    }
+    coordinator._failure_paused = set(data.get("failure_paused", []))
+    coordinator._requeued_from = {
+        str(tid): str(rid) for tid, rid in data.get("requeued_from", {}).items()
+    }
+    coordinator._unpinned_orders = set(data.get("unpinned_orders", []))
+    coordinator.reassignment_records = {
+        tid: ReassignmentRecord.from_dict(raw)
+        for tid, raw in data.get("reassignment_records", {}).items()
+    }
+    coordinator.reassignment_history = [
+        ReassignmentRecord.from_dict(raw)
+        for raw in data.get("reassignment_history", [])
+    ]
+    coordinator.reassignment_events = [
+        ReassignmentEvent.from_dict(raw)
+        for raw in data.get("reassignment_events", [])
+    ]
+    coordinator.traffic_manager.load_dict(data.get("traffic"))
+    coordinator.health_engine.load_dict(data.get("health"))
+    coordinator.battery_monitor.load_dict(data.get("battery"))
+    if data.get("battery"):
+        coordinator.battery_config = coordinator.battery_monitor.config
+    coordinator.charging_scheduler.load_dict(data.get("charging_scheduler"))
+    # A file written before stations were tracked has only the charge tasks.
+    for robot_id, task in coordinator.charge_tasks.items():
+        station = coordinator.charging_scheduler.station_for_node(task.charge_node)
+        if station is None or not station.is_free:
+            continue
+        if task.docked:
+            coordinator.charging_scheduler.mark_occupied(station.station_id, robot_id, coordinator.last_t)
+        else:
+            coordinator.charging_scheduler.reserve_station(station.station_id, robot_id, coordinator.last_t)
     return coordinator
 
 

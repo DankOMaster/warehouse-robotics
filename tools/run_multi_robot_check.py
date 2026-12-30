@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -40,18 +41,23 @@ EXIT_SIM_CRASH = 3
 EXIT_CHECK_FAILED = 4
 
 
-def sh(cmd: list[str] | str, timeout: float = 30.0) -> subprocess.CompletedProcess:
+# Only a shell can source the workspace. The script is constant; the setup file and the
+# command arrive as separate arguments, so nothing in them is read as shell code.
+_WITH_SETUP = '_ros_command=("$@"); set --; source "${_ros_command[0]}" && exec "${_ros_command[@]:1}"'
+
+
+def ros_command(setup: Path, *argv: object) -> list[str]:
+    """The argument list that runs ``argv`` in the sourced ROS workspace."""
+    return ["/bin/bash", "-c", _WITH_SETUP, "bash", str(setup), *map(str, argv)]
+
+
+def sh(cmd: list[str], timeout: float = 30.0) -> subprocess.CompletedProcess:
     """Run a command; a timeout is returned as ``returncode=124``, never raised.
 
     A slow ``ros2`` CLI start under CI load must not abort the whole check
     with a traceback (issue #137): callers decide what an empty/failed result
     means."""
     try:
-        if isinstance(cmd, str):
-            return subprocess.run(
-                cmd, shell=True, executable="/bin/bash",
-                capture_output=True, text=True, timeout=timeout,
-            )
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         def _text(value) -> str:
@@ -65,12 +71,14 @@ def sh(cmd: list[str] | str, timeout: float = 30.0) -> subprocess.CompletedProce
         )
 
 
-def bash(script: str, setup: Path, timeout: float = 30.0) -> subprocess.CompletedProcess:
-    return sh(f"source {setup} && {script}", timeout=timeout)
+def bash(command: str | list[str], setup: Path, timeout: float = 30.0) -> subprocess.CompletedProcess:
+    """Run one command in the sourced workspace. A string is split into words, not run by a shell."""
+    argv = shlex.split(command) if isinstance(command, str) else command
+    return sh(ros_command(setup, *argv), timeout=timeout)
 
 
 def bash_retry(
-    script: str,
+    command: str | list[str],
     setup: Path,
     timeout: float = 30.0,
     attempts: int = 3,
@@ -80,12 +88,12 @@ def bash_retry(
 
     A genuinely missing topic still fails after ``attempts`` tries; only a
     one-off slow CLI start is absorbed."""
-    result = bash(script, setup, timeout)
+    result = bash(command, setup, timeout)
     for _ in range(attempts - 1):
         if ok(result):
             break
         time.sleep(2.0)
-        result = bash(script, setup, timeout)
+        result = bash(command, setup, timeout)
     return result
 
 
@@ -146,8 +154,7 @@ def send_goal(
     out = ""
     for attempt in range(attempts):
         res = bash(
-            f"ros2 action send_goal {action} nav2_msgs/action/NavigateToPose "
-            f"'{goal}' --feedback",
+            ["ros2", "action", "send_goal", action, "nav2_msgs/action/NavigateToPose", goal, "--feedback"],
             setup, timeout=timeout,
         )
         out = res.stdout + res.stderr
@@ -161,7 +168,7 @@ def send_goal(
 def service_call(setup: Path, svc: str, srv_type: str, request: str,
                  timeout: float = 30.0) -> str:
     res = bash(
-        f"ros2 service call {svc} {srv_type} '{request}'",
+        ["ros2", "service", "call", svc, srv_type, request],
         setup, timeout=timeout,
     )
     return res.stdout + res.stderr
@@ -195,17 +202,16 @@ def run_fleet_orders(setup: Path) -> bool:
     """Drive two facility orders through the ROS fleet bridge to COMPLETED."""
     print("  [fleet] starting fleet_ros_bridge...")
     bridge_log = ROOT / "generated" / "fleet_bridge.log"
-    bridge_cmd = (
-        f"source {setup} && cd {ROOT} && "
-        "exec python3 tools/fleet_ros_bridge.py "
-        "--robot amr_01:pick_1:/ "
-        "--robot amr_02:pick_2:/amr02 "
-        f"--state-out {ROOT}/generated/vehicle_states.json"
+    bridge_cmd = ros_command(
+        setup, "python3", "tools/fleet_ros_bridge.py",
+        "--robot", "amr_01:pick_1:/",
+        "--robot", "amr_02:pick_2:/amr02",
+        "--state-out", ROOT / "generated" / "vehicle_states.json",
     )
     popen_kwargs: dict[str, Any] = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(bridge_log, "w", encoding="utf-8") as bf:
         bridge = subprocess.Popen(
-            bridge_cmd, shell=True, executable="/bin/bash",
+            bridge_cmd, cwd=ROOT,
             stdout=bf, stderr=subprocess.STDOUT,
             **popen_kwargs,
         )
@@ -240,7 +246,7 @@ def run_fleet_orders(setup: Path) -> bool:
                 "}"
             )
             submit = bash_retry(
-                f"ros2 service call /fleet/submit_order valtoryn_interfaces/srv/SubmitOrder '{req}'",
+                ["ros2", "service", "call", "/fleet/submit_order", "valtoryn_interfaces/srv/SubmitOrder", req],
                 setup,
                 timeout=30.0,
                 attempts=3,
@@ -317,7 +323,7 @@ def check_drive_publishers(setup: Path, safety_gate: bool) -> bool:
     for ns in ("", "/amr02"):
         topic = f"{ns}/diff_drive_controller/cmd_vel"
         info = bash_retry(
-            f"ros2 topic info -v {topic}", setup, 30,
+            ["ros2", "topic", "info", "-v", topic], setup, 30,
             ok=lambda r: publisher_nodes(r.stdout) == expected,
         )
         found = publisher_nodes(info.stdout)
@@ -359,19 +365,18 @@ def main() -> int:
     log = ROOT / "generated" / "fleet_sim.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     gen = ROOT / "generated"
-    launch = (
-        f"source {setup} && "
-        "ros2 launch valtoryn_bringup warehouse_sim.launch.py "
-        f"headless:=True fleet:=True "
-        f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'} "
-        f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}"
-        + (" safety_gate:=True" if args.safety_gate else "")
+    launch = ros_command(
+        setup, "ros2", "launch", "valtoryn_bringup", "warehouse_sim.launch.py",
+        "headless:=True", "fleet:=True",
+        f"urdf_path:={gen / 'ref-amr-diff-v1_gazebo.urdf'}",
+        f"robot2_urdf_path:={gen / 'ref-amr02_gazebo.urdf'}",
+        *(["safety_gate:=True"] if args.safety_gate else []),
     )
     print("Launching fleet simulation (this takes a few minutes)...")
     popen_kwargs: dict[str, Any] = {"start_new_session": True} if hasattr(os, "setsid") else {}
     with open(log, "w", encoding="utf-8") as lf:
         proc = subprocess.Popen(
-            launch, shell=True, executable="/bin/bash",
+            launch,
             stdout=lf, stderr=subprocess.STDOUT,
             **popen_kwargs,
         )
@@ -387,12 +392,9 @@ def main() -> int:
             if any(k in line for k in ("amr02", "tf", "odom")):
                 print(f"  {line}")
         for t in ("/amr02/tf", "/tf", "/amr02/diff_drive_controller/odom", "/odom"):
-            probe = bash(
-                f"timeout 5 ros2 topic echo --once {t} "
-                "| grep -m4 -E 'frame_id|child_frame_id'",
-                setup, timeout=15,
-            )
-            print(f"  probe {t}: {(probe.stdout + probe.stderr).strip()[:200] or '(no data)'}")
+            probe = bash(["timeout", "5", "ros2", "topic", "echo", "--once", t], setup, timeout=15)
+            frames = "\n".join([line for line in probe.stdout.splitlines() if "frame_id" in line][:4])
+            print(f"  probe {t}: {(frames + probe.stderr).strip()[:200] or '(no data)'}")
 
         if not ok:
             return EXIT_CHECK_FAILED

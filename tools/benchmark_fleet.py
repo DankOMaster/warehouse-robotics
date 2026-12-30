@@ -365,10 +365,16 @@ def summarize(report: dict[str, Any]) -> list[str]:
                 suffix = "  rejected=" + str(rejected) + " (" + ", ".join(
                     f"{reason}x{count}" for reason, count in reasons.items()
                 ) + ")"
+            orders_per_sim_hour = result["orders_per_sim_hour"]
+            sim_rate = (
+                f"{orders_per_sim_hour:>8.1f}"
+                if orders_per_sim_hour is not None
+                else f"{'n/a':>8}"
+            )
             rows.append(
                 f"fleet           {result['units']:>6} orders completed "
                 f"{result['per_second']:>10.0f} orders/s wall   "
-                f"{result['orders_per_sim_hour']:>8.1f} orders/sim-hour   "
+                f"{sim_rate} orders/sim-hour   "
                 f"sim={result['sim_seconds']:.1f}s"
                 f"{suffix}"
             )

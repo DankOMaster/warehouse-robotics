@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l0-l4-mapping.schema.json",
+  "title": "Valtoryn L0-L4 safety evidence mapping",
+  "description": "Maps every safety-adjacent software item, fail-closed stub, hardware protective function, and regulatory dossier item to its honest L0-L4 evidence level. Never claim L1-L4 without real hardware/assessor evidence.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "certified_safety_function_exists",
+    "production_safety_approved",
+    "reference_ladder",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "certified_safety_function_exists": {"type": "boolean"},
+    "production_safety_approved": {"type": "boolean"},
+    "reference_ladder": {"type": "string", "minLength": 1},
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "component",
+          "function",
+          "current_level",
+          "target_level",
+          "role",
+          "classification",
+          "stub_state",
+          "evidence_artifact",
+          "blocker_type",
+          "missing_for_next_level"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^SAF-[A-Z]+-[0-9]{2}$"},
+          "component": {"type": "string", "minLength": 2},
+          "function": {"type": "string", "minLength": 3},
+          "current_level": {"type": "string", "enum": ["NONE", "L0", "L1", "L2", "L3", "L4"]},
+          "target_level": {"type": "string", "enum": ["L0", "L1", "L2", "L3", "L4"]},
+          "role": {
+            "type": "string",
+            "enum": [
+              "safety_adjacent_software_groundwork",
+              "simulation_fixture",
+              "mission_stub",
+              "protective_safety_domain",
+              "regulatory_assurance"
+            ]
+          },
+          "classification": {
+            "type": "string",
+            "enum": ["groundwork", "partially_validated", "validated", "fail_closed_stub", "not_implemented"]
+          },
+          "stub_state": {
+            "type": "string",
+            "enum": ["implemented_non_protective", "simulated_only", "fail_closed", "not_implemented"]
+          },
+          "evidence_artifact": {"type": "string", "minLength": 3},
+          "hardware_test_ref": {"type": "string", "minLength": 3},
+          "assessor_report_ref": {"type": "string", "minLength": 3},
+          "blocker_type": {
+            "type": "string",
+            "enum": ["none_stay_l0", "software_defect", "hardware", "external_assessment"]
+          },
+          "missing_for_next_level": {"type": "string", "minLength": 3}
+        }
+      }
+    }
+  }
+}

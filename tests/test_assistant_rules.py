@@ -9,8 +9,10 @@ need it, the fall-through for a scenario name that matches nothing, and size lim
 from __future__ import annotations
 
 import ast
+import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.test_warehouse_ai2 import _build_stack
 from valtoryn_facility import assistant as assistant_module
@@ -77,6 +79,24 @@ class BehaviourTests(unittest.TestCase):
             self.assertEqual(self.twin.assistant._drop_node(text), drop or default)
         order = self.ask("create a task from shelf a to dock 3")["data"]["order"]
         self.assertEqual(order["dropoff_node"], "drop_3")
+
+    def test_mode_always_reports_local_rule_parser_regardless_of_api_keys(self):
+        clean_env = {
+            k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "GEMINI_API_KEY")
+        }
+        with patch.dict(os.environ, clean_env, clear=True):
+            self.assertEqual(self.twin.assistant.mode, "local_rule_parser")
+            self.assertEqual(self.ask("   ")["mode"], "local_rule_parser")
+
+        for env_override in (
+            {"OPENAI_API_KEY": "test-openai-key"},
+            {"GEMINI_API_KEY": "test-gemini-key"},
+            {"OPENAI_API_KEY": "test-openai-key", "GEMINI_API_KEY": "test-gemini-key"},
+        ):
+            with self.subTest(env=sorted(env_override)):
+                with patch.dict(os.environ, env_override, clear=False):
+                    self.assertEqual(self.twin.assistant.mode, "local_rule_parser")
+                    self.assertEqual(self.ask("   ")["mode"], "local_rule_parser")
 
 
 class SizeTests(unittest.TestCase):

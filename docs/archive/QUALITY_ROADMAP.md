@@ -1,9 +1,13 @@
 # Quality-debt remediation roadmap
 
-> **Status:** Active priority (baseline recorded 2026-12-21 at commit `d839f46`, audited in [Repository quality audit](REPO_QUALITY_AUDIT.md)).
+> **Archived 27 December 2026.** This plan is no longer followed. Its phase numbers are not the ones of the current
+> [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md), which contains the steps that were still open and a table of old and new numbers.
+> The text below is unchanged since then, apart from links.
+>
+> **Status:** Active priority (baseline recorded 2026-12-21 at commit `d839f46`, audited in [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md)).
 > **Purpose:** Reversible steps that bring claims, documents, modules, web pages, media and packaging in line with the evidence.
-> **Place in the plan (24 December 2026):** this is upkeep that runs next to the milestones in [ROADMAP.md](../../ROADMAP.md). Defects from the [December audit](QA_AUDIT_2026-12-25.md) come first, in milestone 1 of the [development roadmap](DEVELOPMENT_ROADMAP.md). The table below is the only place that records the status of these phases.
-> **Evidence tags:** `[FACT]`, `[CALC]`, `[EST]`, `[REC]`, `[UNRESOLVED]` per [Implementation status](IMPLEMENTATION_STATUS.md).
+> **Place in the plan (24 December 2026):** this is upkeep that runs next to the milestones in [ROADMAP.md](../../ROADMAP.md). Defects from the [December audit](../engineering/QA_AUDIT_2026-12-25.md) come first, in milestone 1 of the [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md). The table below is the only place that records the status of these phases.
+> **Evidence tags:** `[FACT]`, `[CALC]`, `[EST]`, `[REC]`, `[UNRESOLVED]` per [Implementation status](../engineering/IMPLEMENTATION_STATUS.md).
 
 ## Current status
 
@@ -202,7 +206,7 @@
 3. Missing ADRs recorded for `mqtt_broker.py`, `api.py`, `json_minimal.hpp`, and `/api/v1/v2` simulation subsystems.
 4. Full test suite and `python-checks.sh` pass cleanly.
 
-- [ ] **Step 3.1 — Remove dead/speculative code and fix broken `check_params.py` entrypoint**
+- [x] **Step 3.1 — Remove dead/speculative code and fix broken `check_params.py` entrypoint**
   - **Goal:** Remove the dead `OPENAI_API_KEY`/`GEMINI_API_KEY` check in `assistant.py:40-43`; fix `argv[1]` off-by-one bug in `tools/check_params.py:51` and add unit tests; reject missing `sku` in `twin_engine.py:1426` instead of defaulting to `"SKU-102"`; replace `"Enterprise Client"` default (`twin_engine.py:1413`) with `""` or `"Unassigned"`; clean `"Phase N"` comments (`C-02`, `C-04`, `C-05`).
   - **Exact files:** `src/valtoryn_facility/valtoryn_facility/assistant.py`, `src/valtoryn_facility/valtoryn_facility/twin_engine.py`, `tools/check_params.py`, `tests/test_tools.py`, `tests/test_warehouse_ai2.py`, `tests/test_advanced_warehouse_ai.py` (plus docstring cleanup across `coordination.py`, `maintenance.py`, `optimization.py`, `orders_oms.py`, `snapshots.py`, `scenario_builder.py`).
   - **Exact commands:**
@@ -213,7 +217,8 @@
   - **Risk and rollback:** Low risk; add tests for `check_params.py` and missing-SKU HTTP `400` validation before editing; rollback via `git revert`.
   - **Size `[EST]`:** M (`4 h`).
   - **Dependencies:** Phase 2 (or executable independently after Phase 1).
-  - **Progress (22 December 2026):** the `check_params.py` part is done. An outside contributor fixed the ignored path argument and added six tests ([#234](https://github.com/valtoryn/warehouse-robotics/pull/234), issue #222). On 23 December 2026 the old numbered feature phases were removed from the source, a missing `sku` on an order line is now rejected instead of defaulting to `SKU-102`, and `tests/test_source_hygiene.py` guards both; `Enterprise Client` was already gone. Still open: the `assistant.py` key check (#223, left for an outside contributor). The step stays unticked until it is done.
+  - **Progress (22 December 2026):** the `check_params.py` part is done. An outside contributor fixed the ignored path argument and added six tests ([#234](https://github.com/valtoryn/warehouse-robotics/pull/234), issue #222). On 23 December 2026 the old numbered feature phases were removed from the source, a missing `sku` on an order line is now rejected instead of defaulting to `SKU-102`, and `tests/test_source_hygiene.py` guards both; `Enterprise Client` was already gone.
+  - **Done 2026-12-26:** Nurik0016 removed the `assistant.py` key check and added a test ([#385](https://github.com/valtoryn/warehouse-robotics/pull/385), issue #223). The regex scan of `src/` returns 0 matches, and `check_params.py` fails for a path that does not exist.
 
 - [x] **Step 3.2 — Deduplicate Dijkstra routing, cycle detection, and `tools/` helpers**
   - **Goal:** Unify graph search between `facility_model.shortest_path` and `pathfinding.find_path`, unify directed wait-for cycle detection (`coordinator.py:1580` and `pathfinding.py:356`), consolidate replay frame serialization (`telemetry_store.py` vs `snapshots.py`), and extract `_sha256`, `_semantic_errors`, `_rmse`, `load_jsonl`, and `load_yaml` into `tools/_common.py` (`C-08`).

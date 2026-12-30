@@ -107,6 +107,25 @@ ROUTE_SCOPES = {
     "post_verification": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_cancel_order": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_clear_hold": (OPERATOR_SCOPE,),
+    "post_robot_unavailable": (OPERATOR_SCOPE,),
+    "post_robot_recover": (OPERATOR_SCOPE,),
+    "post_reassignment_reconcile": (OPERATOR_SCOPE,),
+    "post_recovery_policy": (OPERATOR_SCOPE,),
+    "post_recovery_trigger": (OPERATOR_SCOPE,),
+    "post_allocation_batch": (OPERATOR_SCOPE,),
+    "post_allocation_optimize": (OPERATOR_SCOPE,),
+    "post_allocation_benchmark": (OPERATOR_SCOPE,),
+    "post_traffic_resolve": (OPERATOR_SCOPE,),
+    "post_traffic_reservation": (OPERATOR_SCOPE,),
+    "post_traffic_reservation_release": (OPERATOR_SCOPE,),
+    "post_traffic_incident": (OPERATOR_SCOPE,),
+    "post_traffic_policy": (OPERATOR_SCOPE,),
+    "post_robot_health": (OPERATOR_SCOPE,),
+    "post_health_maintenance": (OPERATOR_SCOPE,),
+    "post_charging_station": (OPERATOR_SCOPE,),
+    "post_charging_schedule": (OPERATOR_SCOPE,),
+    "post_charging_estimate": (OPERATOR_SCOPE,),
+    "post_charging_policy": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
     # ---- 3D fleet view (/v2) ----
@@ -114,6 +133,8 @@ ROUTE_SCOPES = {
     # maintenance, snapshots and the assistant (which can issue all of the above).
     # Same scope as post_sim_control; a robot gateway credential must never reach these.
     "post_v2_sim_reset": (OPERATOR_SCOPE,),
+    "post_v2_benchmark_run": (OPERATOR_SCOPE,),
+    "post_v2_benchmark_compare": (OPERATOR_SCOPE,),
     "post_v2_robot_add": (OPERATOR_SCOPE,),
     "post_v2_robot_remove": (OPERATOR_SCOPE,),
     "post_v2_robot_estop": (OPERATOR_SCOPE,),
@@ -147,11 +168,28 @@ ROUTE_SCOPES = {
     "post_v2_oms_create": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_oms_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_platform_session_start": (OPERATOR_SCOPE,),
+    "post_v2_platform_session_stop": (OPERATOR_SCOPE,),
+    "post_v2_platform_warehouse_register": (OPERATOR_SCOPE,),
+    "post_v2_intelligence_allocate": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_intelligence_strategy": (OPERATOR_SCOPE,),
+    "post_v2_intelligence_scenario_run": (OPERATOR_SCOPE,),
+    "post_v2_fulfillment_order_create": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_cancel": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_order_retry": (WMS_SCOPE, OPERATOR_SCOPE),
+    "post_v2_fulfillment_station_availability": (OPERATOR_SCOPE,),
+    "post_v2_fulfillment_scenario_run": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.
 # tests/test_v2_authorization.py fails if any other POST/DELETE route lacks a scope.
-UNSCOPED_COMPUTE_ROUTES = frozenset({"post_v2_routing_compare"})
+UNSCOPED_COMPUTE_ROUTES = frozenset({
+    "post_v2_routing_compare",
+    "post_v2_platform_sessions_compare",
+    "post_v2_platform_layout_validate",
+    "post_v2_intelligence_route_recommend",
+    "post_v2_intelligence_assistant",
+})
 
 ROBOT_GATEWAY_ROUTES = {
     "post_position",

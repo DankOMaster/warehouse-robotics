@@ -3,7 +3,7 @@
 
 Runs the *same* control path a physical robot uses — ros2_control-style
 read/write contract over the drive daemon — against the virtual CiA 402
-drives on an in-process CAN bus. This is the Phase 5 "HIL rig for control
+drives on an in-process CAN bus. This is the "HIL rig for control
 loop" at software tier: it exercises enable sequencing, cyclic command/
 state exchange, velocity tracking, and odometry integration end to end
 without hardware.

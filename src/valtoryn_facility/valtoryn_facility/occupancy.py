@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from .coordinator import FleetCoordinator
 from .facility_model import FacilityMap
+
+if TYPE_CHECKING:
+    from .coordinator import FleetCoordinator
 
 STALLED = "STALLED"
 HOLD_ESCALATION = "HOLD_ESCALATION"

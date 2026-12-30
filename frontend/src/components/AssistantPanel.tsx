@@ -14,29 +14,49 @@ const QUICK_PROMPTS = [
   'Show low stock alerts',
 ];
 
+const INTEL_PROMPTS = [
+  'What tasks are currently delayed?',
+  'Why was the latest task assigned?',
+  'Which route is optimal for the next task?',
+  'How can warehouse throughput be improved?',
+];
+
 export function AssistantPanel() {
   const messages = useTwinStore((s) => s.assistantMessages);
   const push = useTwinStore((s) => s.pushAssistantMessage);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const send = async (text: string) => {
+  const send = async (text: string, readOnlyIntel = false) => {
     const prompt = text.trim();
     if (!prompt || busy) return;
     push({ id: `u-${Date.now()}`, role: 'user', text: prompt, ts: Date.now() });
     setInput('');
     setBusy(true);
     try {
-      const res = await api.sendAssistant(prompt);
-      push({
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        text: res.message,
-        intent: res.intent,
-        mode: res.mode,
-        actions: res.actions,
-        ts: Date.now(),
-      });
+      if (readOnlyIntel) {
+        const res = await api.sendIntelligenceAssistant(prompt);
+        push({
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: res.message,
+          intent: res.intent,
+          mode: res.mode,
+          actions: ['read_only_query'],
+          ts: Date.now(),
+        });
+      } else {
+        const res = await api.sendAssistant(prompt);
+        push({
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: res.message,
+          intent: res.intent,
+          mode: res.mode,
+          actions: res.actions,
+          ts: Date.now(),
+        });
+      }
     } catch (e) {
       push({
         id: `e-${Date.now()}`,
@@ -67,6 +87,16 @@ export function AssistantPanel() {
             type="button"
             onClick={() => send(q)}
             className="rounded border border-slate-700/80 bg-slate-900/70 px-2 py-0.5 text-[10px] text-slate-300 hover:border-cyan-400/50 hover:text-cyan-200"
+          >
+            {q}
+          </button>
+        ))}
+        {INTEL_PROMPTS.map((q) => (
+          <button
+            key={q}
+            type="button"
+            onClick={() => send(q, true)}
+            className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2 py-0.5 text-[10px] text-emerald-200 hover:border-emerald-400"
           >
             {q}
           </button>

@@ -56,6 +56,19 @@ def find_generated(filename: str) -> str:
     return str(Path(__file__).resolve().parents[3] / "generated" / filename)
 
 
+def _read_urdf(path: str, requested: str = "", ns: str = "") -> str:
+    if not os.path.exists(path):
+        tried = f"{requested} (and {path})" if requested and requested != path else path
+        extra = f" --namespace {ns} --params src/valtoryn_bringup/config/controllers_{ns}.yaml" if ns else ""
+        raise RuntimeError(
+            f"Missing URDF file: {tried}. "
+            "Generate it with: python tools/gen_urdf.py "
+            f"config/robots/ref-amr-diff-v1.yaml --backend gazebo{extra} --out {path}"
+        )
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
 def launch_setup(context, *args, **kwargs):
     headless = LaunchConfiguration("headless").perform(context).lower() == "true"
     x_pose = LaunchConfiguration("x_pose").perform(context)
@@ -69,7 +82,8 @@ def launch_setup(context, *args, **kwargs):
         world_path = find_file(world_path)
 
     # URDF generation or load
-    urdf_path = LaunchConfiguration("urdf_path").perform(context)
+    requested_urdf = LaunchConfiguration("urdf_path").perform(context)
+    urdf_path = requested_urdf
     if not urdf_path or not os.path.exists(urdf_path):
         # Fall back to generated or default location
         candidate = find_generated("ref-amr-diff-v1_gazebo.urdf")
@@ -78,8 +92,7 @@ def launch_setup(context, *args, **kwargs):
         else:
             urdf_path = find_generated("spike_robot.urdf")
 
-    with open(urdf_path, "r", encoding="utf-8") as f:
-        robot_description = f.read()
+    robot_description = _read_urdf(urdf_path, requested=requested_urdf)
 
     # 1. Gazebo Harmonic Launch
     gz_args = f"-r {world_path}"
@@ -232,11 +245,11 @@ def _build_extra_robot_actions(
     default_urdf_name: str,
 ) -> list:
     """Build Gazebo spawn, RSP, scan bridge, controllers and TF relay for a namespaced AMR."""
-    urdf_path = LaunchConfiguration(f"{prefix}_urdf_path").perform(context)
+    requested_urdf = LaunchConfiguration(f"{prefix}_urdf_path").perform(context)
+    urdf_path = requested_urdf
     if not urdf_path or not os.path.exists(urdf_path):
         urdf_path = find_generated(default_urdf_name)
-    with open(urdf_path, "r", encoding="utf-8") as f:
-        robot_description = f.read()
+    robot_description = _read_urdf(urdf_path, requested=requested_urdf, ns=ns)
 
     x = LaunchConfiguration(f"{prefix}_x_pose").perform(context)
     y = LaunchConfiguration(f"{prefix}_y_pose").perform(context)
@@ -323,7 +336,6 @@ def _build_extra_robot_actions(
 
 def generate_launch_description() -> LaunchDescription:
     default_world = find_file("worlds/warehouse.sdf")
-    default_controllers = find_file("config/controllers.yaml")
 
     return LaunchDescription([
         DeclareLaunchArgument("headless", default_value="True", description="Run Gazebo headlessly (-s)"),
@@ -333,7 +345,6 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("z_pose", default_value="0.10", description="Spawn Z coordinate (meters)"),
         DeclareLaunchArgument("yaw", default_value="-1.570796", description="Spawn Yaw orientation (radians)"),
         DeclareLaunchArgument("urdf_path", default_value="", description="Path to generated URDF description"),
-        DeclareLaunchArgument("controllers_file", default_value=default_controllers, description="Path to controllers YAML"),
         DeclareLaunchArgument(
             "safety_gate",
             default_value="False",

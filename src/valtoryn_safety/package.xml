@@ -3,7 +3,7 @@
 <package format="3">
   <name>valtoryn_safety</name>
   <version>0.1.0</version>
-  <description>Valtoryn safety-domain read-only interface: gate logic and ROS monitor node (Phase 5).</description>
+  <description>Valtoryn safety-domain read-only interface: gate logic and ROS monitor node.</description>
   <maintainer email="bhogesara.ram23@gmail.com">Ram Bhogesara</maintainer>
   <license>AGPL-3.0-only</license>
 

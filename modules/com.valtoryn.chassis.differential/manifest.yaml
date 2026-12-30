@@ -1,6 +1,6 @@
 # Example module manifest — com.valtoryn.chassis.differential
 # All values are proposed/placeholder pending hardware selection; verification
-# capabilities are declared-only (verified list is empty) until Phase 5+ testing.
+# capabilities are declared-only (verified list is empty) until hardware is tested.
 
 manifest_schema_version: "1.0.0"
 module_type: "com.valtoryn.chassis.differential"

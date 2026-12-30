@@ -1,0 +1,27 @@
+# Third-party module certification submission — TEMPLATE.
+# Never self-certify: granted_level stays 'none' until an independent reviewer
+# distinct from author verifies the required E1/E2/E3+ evidence artifacts.
+
+schema_version: "1.0.0"
+submission_id: "ECO-TEMPLATE-000"
+module_type: "com.example.module.template"
+module_version: "0.1.0"
+manifest_path: "modules/<module_type>/manifest.yaml"
+author: "<author or organization>"
+independent_reviewer: ""
+review_status: "pending_independent_review"
+requested_level: "simulation_validated"
+granted_level: "none"
+evidence_level: "E0"
+evidence_artifacts: []
+safety_attestation:
+  weakens_fail_closed: false
+  weakens_safety_gates: false
+  weakens_fault_reactions: false
+  safety_claim: "none"
+  assessor_report_ref: ""
+interface_compatibility:
+  manifest_schema_version: "1.0.0"
+  ros_distro: "jazzy"
+  breaking_changes: false
+revocation_reason: ""

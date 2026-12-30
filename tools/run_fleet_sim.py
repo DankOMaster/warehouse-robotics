@@ -39,7 +39,7 @@ def build_fleet() -> dict[str, RobotState]:
         "navigation.autonomous",
         "navigation",
         verified=True,
-        verification_ref="ci:generated/scenario_report.json (Phase 3 simulation closure)",
+        verification_ref="ci:generated/scenario_report.json (single-robot simulation)",
     )
     traffic = Capability(
         "traffic.route_following",

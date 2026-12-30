@@ -115,6 +115,13 @@ class FleetMixin(_Host):
                 coord.yield_tasks.pop(target, None)
                 coord.offline.discard(target)
                 self._paused_before_estop.discard(target)
+                self._paused_before_maintenance.discard(target)
+                self.maintenance.remove_robot(target)
+                coord.health_engine.forget_robot(target)
+                coord.charging_scheduler.release_robot(target, self.now())
+                coord.charging_scheduler.dequeue_robot(target)
+                coord.battery_monitor.records.pop(target, None)
+                coord._energy_blocked_robots.discard(target)
                 self._robot_avoiding_until.pop(target, None)
                 # Release any reservations held by this robot cleanly
                 coord.paused.discard(target)
@@ -144,6 +151,8 @@ class FleetMixin(_Host):
         self.robot_estops.discard(rid)
         if rid in self._paused_before_estop:
             self._paused_before_estop.discard(rid)  # someone else's pause: leave it in place
+        elif self.maintenance.is_in_maintenance(rid):
+            pass  # still in maintenance bay: keep paused until maintenance completes
         else:
             coord.paused.discard(rid)
 

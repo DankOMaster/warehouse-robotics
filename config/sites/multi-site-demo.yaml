@@ -1,0 +1,73 @@
+# Two-site simulated deployment configuration (multi-site software model).
+#
+# Demonstrates partitioning coordinators, MQTT namespaces, WMS endpoints,
+# charging bays, and robot fleets across two isolated sites from one file.
+# Simulation configuration only; no physical multi-site deployment exists.
+
+schema_version: "1.0.0"
+environment: "simulation_only"
+notes: >
+  Simulated two-site fixture pairing Config A (ref-amr-diff-v1) at site_alpha
+  with Config B (ref-amr-diff-v2) at site_beta. Uses disjoint ports, MQTT
+  namespaces, WMS endpoints, data owners, and robot IDs.
+
+sites:
+  - site_id: "site_alpha"
+    data_owner: "site-alpha-ops"
+    facility_ref: "facilities/warehouse_ref.yaml"
+    facility_map_version: 1
+    charging_bays: ["charge_west"]
+    network:
+      mqtt_broker: "mqtts://broker-alpha.invalid:8883"
+      mqtt_namespace: "vda5050/v3/valtoryn/site_alpha"
+      api_bind: "127.0.0.1:8101"
+      tls_enabled: true
+    wms_endpoint: "https://wms-alpha.invalid/api/v1"
+    coordinator:
+      port: 9101
+      min_battery: 0.25
+      charge_threshold: 0.30
+      charge_resume: 0.80
+    robots:
+      - robot_id: "alpha-amr-01"
+        config_ref: "config/robots/ref-amr-diff-v1.yaml"
+        start_node: "pick_1"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]
+      - robot_id: "alpha-amr-02"
+        config_ref: "config/robots/ref-amr-diff-v1.yaml"
+        start_node: "pick_2"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]
+
+  - site_id: "site_beta"
+    data_owner: "site-beta-ops"
+    facility_ref: "facilities/warehouse_ai2.yaml"
+    facility_map_version: 1
+    charging_bays: ["charge_1", "charge_2", "charge_3", "charge_4"]
+    network:
+      mqtt_broker: "mqtts://broker-beta.invalid:8883"
+      mqtt_namespace: "vda5050/v3/valtoryn/site_beta"
+      api_bind: "127.0.0.1:8102"
+      tls_enabled: true
+    wms_endpoint: "https://wms-beta.invalid/api/v1"
+    coordinator:
+      port: 9102
+      min_battery: 0.25
+      charge_threshold: 0.30
+      charge_resume: 0.80
+    robots:
+      - robot_id: "beta-amr-01"
+        config_ref: "config/robots/ref-amr-diff-v2.yaml"
+        start_node: "pick_1"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]
+      - robot_id: "beta-amr-02"
+        config_ref: "config/robots/ref-amr-diff-v2.yaml"
+        start_node: "pick_2"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]
+      - robot_id: "beta-amr-03"
+        config_ref: "config/robots/ref-amr-diff-v2.yaml"
+        start_node: "pick_3"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]
+      - robot_id: "beta-amr-04"
+        config_ref: "config/robots/ref-amr-diff-v2.yaml"
+        start_node: "pick_4"
+        capabilities: ["navigation.autonomous", "traffic.route_following"]

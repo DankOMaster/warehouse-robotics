@@ -415,3 +415,183 @@ class OrderCommandsMixin(OrderViewsMixin):
                     else self.coordinator.order_snapshot(order)
                 ),
             }
+
+    # ---- failure-aware dynamic task reassignment -----------------------
+    def reassignment_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.coordinator.reassignment_snapshot(self.now())
+
+    @_mutating
+    def mark_robot_unavailable(
+        self, robot_id: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        with self._lock:
+            robot = self._robot(robot_id)
+            reason_code = (
+                self._string(body, "reason_code", required=False) or "ROBOT_OFFLINE"
+            )
+            detail = self._string(body, "detail", required=False)
+            release_mode = body.get("release_reservations", "stale_only")
+            reassign_now = body.get("reassign_now", True)
+            if not isinstance(reassign_now, bool):
+                raise ApiError(
+                    400, "INVALID_REQUEST", "'reassign_now' must be a boolean"
+                )
+            try:
+                result = self.coordinator.mark_robot_unavailable(
+                    robot_id,
+                    reason_code,
+                    self._time(body),
+                    detail=detail,
+                    release_reservations=release_mode,
+                    reassign_now=reassign_now,
+                )
+            except ValueError as exc:
+                raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+            self._persist()
+            return {"result": result, "robot": self._robot_view(robot)}
+
+    @_mutating
+    def recover_robot(
+        self, robot_id: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        with self._lock:
+            robot = self._robot(robot_id)
+            stage = (self._string(body, "stage", required=False) or "full").lower()
+            t = self._time(body)
+            health_ok = body.get("health_ok", True)
+            comms_ok = body.get("comms_ok", True)
+            position_confirmed = body.get("position_confirmed", False)
+            force_position = body.get("force_position", False)
+            for flag_name, flag_val in (
+                ("health_ok", health_ok),
+                ("comms_ok", comms_ok),
+                ("position_confirmed", position_confirmed),
+                ("force_position", force_position),
+            ):
+                if not isinstance(flag_val, bool):
+                    raise ApiError(
+                        400, "INVALID_REQUEST", f"'{flag_name}' must be a boolean"
+                    )
+            node_id = self._string(body, "node", required=False) or None
+            if node_id is not None and node_id not in self.facility.nodes:
+                raise ApiError(400, "INVALID_REQUEST", f"unknown node {node_id!r}")
+            try:
+                if stage == "begin":
+                    result = self.coordinator.begin_robot_recovery(robot_id, t)
+                elif stage == "complete":
+                    result = self.coordinator.complete_robot_recovery(
+                        robot_id,
+                        t,
+                        health_ok=health_ok,
+                        comms_ok=comms_ok,
+                        position_confirmed=position_confirmed,
+                        node_id=node_id,
+                        force_position=force_position,
+                    )
+                elif stage == "full":
+                    result = self.coordinator.recover_robot(
+                        robot_id,
+                        t,
+                        health_ok=health_ok,
+                        comms_ok=comms_ok,
+                        position_confirmed=position_confirmed,
+                        node_id=node_id,
+                        force_position=force_position,
+                    )
+                else:
+                    raise ApiError(
+                        400,
+                        "INVALID_REQUEST",
+                        "'stage' must be 'begin', 'complete', or 'full'",
+                    )
+            except ValueError as exc:
+                raise ApiError(409, "INVALID_LIFECYCLE_STATE", str(exc)) from exc
+            self._persist()
+            return {"result": result, "robot": self._robot_view(robot)}
+
+    @_mutating
+    def reconcile_reassignments(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            t = self._time(body)
+            check_health = body.get("check_health", True)
+            if not isinstance(check_health, bool):
+                raise ApiError(
+                    400, "INVALID_REQUEST", "'check_health' must be a boolean"
+                )
+            detections = (
+                self.coordinator.check_robot_health(t, auto_reassign=False)
+                if check_health
+                else []
+            )
+            reassigned = self.coordinator.reconcile_reassignments(t)
+            self._persist()
+            return {
+                "detections": detections,
+                "reassigned": reassigned,
+                "reassignment": self.coordinator.reassignment_snapshot(t),
+            }
+
+    # ---- deadlock prevention & traffic recovery ------------------------
+    def traffic_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.coordinator.traffic_snapshot(self.now())
+
+    @_mutating
+    def resolve_traffic_deadlocks(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            t = self._time(body)
+            actions = self.coordinator.resolve_traffic_deadlocks(t)
+            self._persist()
+            return {
+                "actions": actions,
+                "traffic": self.coordinator.traffic_snapshot(t),
+            }
+
+    # ---- predictive fleet health & maintenance -------------------------
+    def fleet_health_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.coordinator.health_snapshot(self.now())
+
+    @_mutating
+    def record_robot_health(self, robot_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        from .health_telemetry import RobotHealthSample
+
+        with self._lock:
+            robot = self._robot(robot_id)
+            t = self._time(body)
+            payload = dict(body)
+            payload["robot_id"] = robot_id
+            payload["timestamp"] = t
+            payload.setdefault("data_origin", "diagnostics")
+            payload.setdefault("is_simulated", payload["data_origin"] != "hardware")
+            try:
+                sample = RobotHealthSample.from_dict(payload)
+                result = self.coordinator.record_health_telemetry(sample)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
+            self._persist()
+            return {"result": result, "robot": self._robot_view(robot)}
+
+    @_mutating
+    def health_maintenance_action(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            robot_id = self._string(body, "robot_id", required=True)
+            self._robot(robot_id)
+            action = (self._string(body, "action", required=True)).lower()
+            t = self._time(body)
+            try:
+                if action == "schedule":
+                    task_type = self._string(body, "task_type", required=False) or "preventive_inspection"
+                    note = self._string(body, "note", required=False)
+                    res = self.coordinator.schedule_robot_maintenance(robot_id, task_type, note, t)
+                elif action == "start":
+                    res = self.coordinator.start_robot_maintenance(robot_id, t)
+                elif action == "complete":
+                    res = self.coordinator.complete_robot_maintenance(robot_id, t)
+                else:
+                    raise ApiError(400, "INVALID_REQUEST", "'action' must be 'schedule', 'start', or 'complete'")
+            except ValueError as exc:
+                raise ApiError(409, "MAINTENANCE_CONFLICT", str(exc)) from exc
+            self._persist()
+            return {"result": res, "health": self.coordinator.health_snapshot(t)}

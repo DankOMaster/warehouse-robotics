@@ -54,6 +54,11 @@ class FleetSimulator:
 
     # ---- bookkeeping ---------------------------------------------------
     def _sync_movers(self) -> None:
+        # Drop movers whose route was cleared externally (e.g. hold or reassignment).
+        for robot_id in [
+            rid for rid in self.movers if rid not in self.coordinator.routes
+        ]:
+            del self.movers[robot_id]
         for robot_id, route in self.coordinator.routes.items():
             existing = self.movers.get(robot_id)
             if existing is not None and existing.node_ids == route:
@@ -108,7 +113,12 @@ class FleetSimulator:
         advance = speed * self.dt
         mover.travelled_on_edge += advance
         mover.distance += advance
-        self.coordinator.consume_distance(mover.robot_id, advance)
+        active_order = self.coordinator.active_order(mover.robot_id)
+        carrying = bool(
+            active_order is not None
+            and active_order.request.pickup_node in mover.node_ids[: mover.index + 1]
+        )
+        self.coordinator.consume_distance(mover.robot_id, advance, carrying=carrying)
 
         if mover.travelled_on_edge >= length - 1e-9:
             mover.index += 1
@@ -128,10 +138,9 @@ class FleetSimulator:
             self.coordinator.resolve_deadlocks(self.time)
         else:
             self.coordinator.assign_pending(self.time)
-        # Idle robots below the charge threshold head for the nearest charger;
-        # this is what keeps a long closed-loop run from draining the fleet.
-        for robot_id in list(self.coordinator.robots):
-            self.coordinator.maybe_send_to_charge(robot_id, self.time)
+        # Idle robots below the charge threshold head for the best available
+        # charger (or queue); expired reservations and station failovers run too.
+        self.coordinator.evaluate_charging_and_energy(self.time)
         self._sync_movers()
         for mover in list(self.movers.values()):
             self._step_mover(mover)

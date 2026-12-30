@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from .coordinator import OrderState
-from .orders_oms import PRIORITY_MAP, OrderLineItem
+from .orders_oms import PRIORITY_MAP, OrderLineItem, normalize_priority
 
 
 if TYPE_CHECKING:
@@ -22,8 +22,9 @@ class CustomerOrderMixin(_Host):
 
     def create_customer_order(self, payload: dict[str, Any]) -> dict[str, Any]:
         customer = str(payload.get("customer_name") or "Customer")
-        prio_str = str(payload.get("priority") or "NORMAL").upper()
-        prio_int = PRIORITY_MAP.get(prio_str, 1)
+        raw_priority = payload["priority"] if "priority" in payload else "NORMAL"
+        prio_str = normalize_priority(raw_priority)
+        prio_int = PRIORITY_MAP[prio_str]
         default_drop = str(payload.get("dropoff_node") or ("drop_1" if "drop_1" in self.facility.nodes else sorted(self.facility.nodes)[-1]))
         raw_items = payload.get("items") or []
         if not isinstance(raw_items, list) or not raw_items:

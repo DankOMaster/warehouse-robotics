@@ -1,7 +1,7 @@
 # Static chassis descriptor published once at bring-up (HA-2).
 # Carries the kinematics identity and hard limits that the chassis contract
 # (HARDWARE_ABSTRACTION.md section 3) declares above ros2_control.
-# Status: proposed interface — Phase 5.
+# Status: proposed interface, not used on hardware yet.
 
 string kinematics_type      # open/extensible enum: DIFFERENTIAL, OMNIDIRECTIONAL,
                             # ACKERMANN, TRICYCLE, SWERVE, ...

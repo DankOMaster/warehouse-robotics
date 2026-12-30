@@ -1,0 +1,141 @@
+# Preliminary AMR hazard log (unassessed baseline — NOT a completed ISO 12100 assessment).
+#
+# Every hazard below maps to its target safety function (SF-*), independent
+# hardware owner, non-safety ROS boundary, and FAULT_REACTION_MATRIX.md rows.
+# PLr values are intentionally omitted until licensed ISO 3691-4:2023 full text
+# is inspected and a qualified functional-safety engineer conducts the assessment.
+
+schema_version: "1.0.0"
+risk_assessment_complete: false
+qualified_assessor_reviewed: false
+
+hazards:
+  - hazard_id: "HZ-01"
+    title: "Collision with a person in travel path"
+    source_methods: ["ISO_12100", "ISO_3691_4_ANNEX_B", "STPA"]
+    sf_id: "SF-01"
+    safety_function: "Personnel detection and protective stop before contact (IEC 61496-3 scanner -> safety controller -> SS1/STO + brake)"
+    hardware_owner: "SAF-HW-01 + SAF-HW-02 + SAF-HW-04"
+    software_boundary: "Nav2 collision monitor and safety_gate are non-protective availability layers only; nav LiDAR must not replace certified scanner."
+    fault_matrix_rows: [6, 13, 14, 15]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No certified scanner, safety controller, brake, measured stopping distances, or ISO 3691-4 person-detection tests."
+
+  - hazard_id: "HZ-02"
+    title: "Crushing or pinching during in-place rotation, rear travel, or docking"
+    source_methods: ["ISO_12100", "ISO_3691_4_ANNEX_B", "HAZOP"]
+    sf_id: "SF-02"
+    safety_function: "360-degree / rotational protective field switching and supervised low-speed docking interlock"
+    hardware_owner: "SAF-HW-01 + SAF-HW-02"
+    software_boundary: "DockRobotStub fails closed (FAILURE); rear /scan_rear is not a safety sensor and is not wired to Nav2 costmap."
+    fault_matrix_rows: [13, 21]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No multi-scanner 360-degree coverage, rotational field sets, physical dock mechanism, or charger interlock."
+
+  - hazard_id: "HZ-03"
+    title: "Unintended or unexpected start after stop, fault, or restart"
+    source_methods: ["ISO_12100", "ISO_3691_4_ANNEX_B", "STPA"]
+    sf_id: "SF-03"
+    safety_function: "Prevention of unexpected start via manual restart interlock and external device monitoring (EDM)"
+    hardware_owner: "SAF-HW-01 + SAF-HW-03"
+    software_boundary: "Daemon sequence lock and zeroed enable targets are software-only groundwork; ROS cannot hold off a powered drive safely."
+    fault_matrix_rows: [4, 12, 14]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No hardwired restart interlock, EDM, or certified safety controller state machine."
+
+  - hazard_id: "HZ-04"
+    title: "Failure to stop when emergency stop is actuated"
+    source_methods: ["ISO_12100", "ISO_3691_4_ANNEX_B", "FMEA"]
+    sf_id: "SF-04"
+    safety_function: "Hardwired dual-channel emergency stop (ISO 13850) triggering Stop Category 0/1 (STO + holding brake)"
+    hardware_owner: "SAF-HW-03 + SAF-HW-04"
+    software_boundary: "Software e-stop in dashboard/digital twin and SafetyStatus.emergency_stop_active are non-protective signals only."
+    fault_matrix_rows: [6, 12, 14, 15]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No hardwired E-stop circuit, certified STO/SS1 drive input, or spring-applied holding brake."
+
+  - hazard_id: "HZ-05"
+    title: "Excess speed or active protective field-set mismatch for current speed/zone"
+    source_methods: ["ISO_12100", "STPA", "FMEA"]
+    sf_id: "SF-05"
+    safety_function: "Safely limited speed (SLS) and safe encoder-driven protective field-set selection inside safety controller"
+    hardware_owner: "SAF-HW-01 + SAF-HW-02"
+    software_boundary: "Facility speed-limit zones and MotionGateCore degraded scaling are non-safety speed requests only."
+    fault_matrix_rows: [13, 16, 20]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No safety-rated encoder feedback, cross-circuit-protected field switching, or SLS verification."
+
+  - hazard_id: "HZ-06"
+    title: "Loss of braking, drive runaway, or free-rolling on power loss or drive fault"
+    source_methods: ["ISO_12100", "FMEA", "ISO_3691_4_ANNEX_B"]
+    sf_id: "SF-06"
+    safety_function: "Drive fault STO plus spring-applied power-off holding brake with brake-state monitoring"
+    hardware_owner: "SAF-HW-04"
+    software_boundary: "DiffDriveHardware on_error and CiA 402 codec run on unvalidated software/virtual bus only."
+    fault_matrix_rows: [1, 14, 15, 16, 17]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No vendor drive selected, no physical CAN bench run (#18), no holding brake, and no measured braking data."
+
+  - hazard_id: "HZ-07"
+    title: "Compute hang, ROS graph failure, or coordinator/network comms loss during motion"
+    source_methods: ["STPA", "HAZOP", "FMEA"]
+    sf_id: "SF-07"
+    safety_function: "Independent hardware watchdog monitoring autonomy heartbeat -> controlled stop / STO + brake"
+    hardware_owner: "SAF-HW-01"
+    software_boundary: "Daemon 0.5 s watchdog, cmd_vel_timeout, SafetyGateConsumer timeouts, and go_offline store-and-forward are software groundwork only."
+    fault_matrix_rows: [2, 3, 5, 7, 8, 17, 19]
+    current_level: "L0"
+    target_level: "L4"
+    status: "GROUNDWORK_ONLY"
+    mitigation_gap: "No external hardware watchdog cutting drive enable when compute hangs or daemon dies (#334)."
+
+  - hazard_id: "HZ-08"
+    title: "Battery thermal runaway, over-current, deep discharge, or unsafe auto-charging"
+    source_methods: ["ISO_12100", "ISO_3691_4_ANNEX_B", "HAZOP"]
+    sf_id: "SF-08"
+    safety_function: "Certified pack/BMS electrical protection (IEC 62619 / UN 38.3), accessible disconnect, and digital charge-enable interlock"
+    hardware_owner: "SAF-HW-05"
+    software_boundary: "DEFAULT_MIN_BATTERY (25%) and coordinator charge tasks are modelled SoC scheduling only, not BMS protection."
+    fault_matrix_rows: [9, 18]
+    current_level: "NONE"
+    target_level: "L4"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No traction battery pack, BMS hardware cut-off, manual disconnect, or physical charging handshake."
+
+  - hazard_id: "HZ-09"
+    title: "Payload shift, drop, or false-positive pick/drop completion"
+    source_methods: ["ISO_12100", "HAZOP", "STPA"]
+    sf_id: "SF-09"
+    safety_function: "Payload retention sensing, mechanical load restraint, and verified pick/drop interlock"
+    hardware_owner: "SAF-BT-02 + physical payload actuator/sensors (TBD)"
+    software_boundary: "PayloadPickStub and PayloadDropStub fail closed (FAILURE); ambiguous outcomes park orders in NEEDS_VERIFICATION."
+    fault_matrix_rows: [21]
+    current_level: "NONE"
+    target_level: "L3"
+    status: "OPEN_UNMITIGATED"
+    mitigation_gap: "No payload actuator, retention sensor, stability test, or hazard study for loaded dynamics."
+
+  - hazard_id: "HZ-10"
+    title: "Unauthorized modification or corruption of safety-relevant configuration or state"
+    source_methods: ["STPA", "HAZOP"]
+    sf_id: "SF-05"
+    safety_function: "Controlled safety parameters, checksummed state, access separation, and 5-year version/intervention logging"
+    hardware_owner: "SAF-HW-01 + SAF-PROC-01"
+    software_boundary: "state_io checksum/HMAC, API RBAC scopes, and C1/C2 config checks are software groundwork; C5 safety-hash gate is not hardware-enforced."
+    fault_matrix_rows: [10, 11]
+    current_level: "L0"
+    target_level: "L4"
+    status: "GROUNDWORK_ONLY"
+    mitigation_gap: "No safety controller parameter lock, signed hardware config deployment, or 5-year immutable compliance archive."

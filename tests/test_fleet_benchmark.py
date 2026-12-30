@@ -89,6 +89,54 @@ class BenchmarkTests(unittest.TestCase):
         lines = summarize(report)
         self.assertTrue(any(line.startswith("FAILURE:") for line in lines))
 
+    def test_summarize_formats_fleet_without_sim_time(self) -> None:
+        report = {
+            "results": [
+                {
+                    "workload": "fleet",
+                    "units": 0,
+                    "per_second": 0.0,
+                    "orders_completed": 0,
+                    "orders_submitted": 0,
+                    "orders_rejected": 0,
+                    "orders_stalled": 0,
+                    "rejection_reasons": {},
+                    "sim_seconds": 0.0,
+                    "orders_per_sim_hour": None,
+                    "converged": True,
+                    "violations": 0,
+                }
+            ]
+        }
+        lines = summarize(report)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("n/a orders/sim-hour", lines[0])
+        self.assertIn("sim=0.0s", lines[0])
+
+    def test_summarize_formats_fleet_with_sim_time(self) -> None:
+        report = {
+            "results": [
+                {
+                    "workload": "fleet",
+                    "units": 12,
+                    "per_second": 24.0,
+                    "orders_completed": 12,
+                    "orders_submitted": 12,
+                    "orders_rejected": 0,
+                    "orders_stalled": 0,
+                    "rejection_reasons": {},
+                    "sim_seconds": 1800.0,
+                    "orders_per_sim_hour": 24.0,
+                    "converged": True,
+                    "violations": 0,
+                }
+            ]
+        }
+        lines = summarize(report)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("24.0 orders/sim-hour", lines[0])
+        self.assertIn("sim=1800.0s", lines[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate ROS 2 launch and parameter artifacts from a Valtoryn robot config.
 
-Phase 2 scaffolding: emits, for a given robot config,
+Emits, for a given robot config,
   * <name>_controllers.yaml  — ros2_control controller parameters
   * <name>_nav2.yaml         — Nav2 parameter stub (placeholder values; real
-                               tuning is Phase 3 work per SIMULATION_REQUIREMENTS)
+                               tuning follows SIMULATION_REQUIREMENTS)
   * <name>_launch.py         — launch skeleton bringing up robot_state_publisher,
                                controller_manager and the diff_drive controller
 
@@ -222,7 +222,7 @@ def _launch(context, *args, **kwargs):
     )
 
     # Spawners are launched once the controller manager is up; sequencing via
-    # lifecycle events lands with the Phase 2 lifecycle supervisor.
+    # lifecycle events is the task of the lifecycle supervisor.
     jsb_spawner = Node(
         package="controller_manager",
         executable="spawner",

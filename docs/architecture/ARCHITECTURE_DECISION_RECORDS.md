@@ -6,6 +6,7 @@
 > summary and [IMPLEMENTATION_STATUS.md](../engineering/IMPLEMENTATION_STATUS.md) for delivery evidence.
 > Each ADR follows:
 > context/requirements → alternatives → evidence → trade-offs → recommendation → risks → unresolved.
+> Phase numbers in older records are from earlier plans; the [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md#old-numbers) translates them.
 > Numbering continues across the project; these are the architecture-phase ADRs.
 
 ---
@@ -577,7 +578,7 @@ tests of the twin (the page was loaded once by hand with no console errors).
 
 ## ADR-017 — Consolidated operator UI shell, Python 3.12 floor, and language boundary
 
-**Status:** Proposed · **Date:** 2026-12-21 · **Context:** [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md), [Quality roadmap](../engineering/QUALITY_ROADMAP.md), and [Language and runtime strategy](LANGUAGE_AND_RUNTIME_STRATEGY.md)
+**Status:** Proposed · **Date:** 2026-12-21 · **Post-pilot review:** 2026-12-26 (remains `Proposed`: Python 3.12 floor migration, single-UI merge, and benchmark-gated Rust triggers have not yet been executed or measured on target `arm64` hardware) · **Context:** [Repository quality audit](../engineering/REPO_QUALITY_AUDIT.md), [Quality roadmap](../archive/QUALITY_ROADMAP.md), and [Language and runtime strategy](LANGUAGE_AND_RUNTIME_STRATEGY.md)
 
 **Context.** The repository currently serves three overlapping web interfaces (`/`, `/wms`, `/twin`) across two polling APIs (`/api/v1/dashboard/state` and `/api/v1/v2/state`), commits an unverified Vite/React/Three.js bundle alongside `2,912` lines of unmonitored npm lockfile (`ADR-016`), declares a `requires-python = ">=3.10"` floor after Python 3.10 reached end-of-life (`2026-10-01` `[FACT LRS-S01]`), and splits Python/C++ work across `42,909` lines of Python and `1,997` lines of C++ without explicit runtime migration gates `[FACT]`.
 
@@ -602,3 +603,40 @@ tests of the twin (the page was loaded once by hand with no console errors).
 **Risks.** If consolidated `/` keeps Three.js 3D via Vite/TypeScript, failing to enforce CI rebuild checks and npm Dependabot would preserve supply-chain drift (`ADR-016` risk). Dropping Python `3.10` breaks local hosts still running Ubuntu `22.04` system Python outside containers.
 
 **Unresolved.** Whether the single consolidated `/` UI retains Three.js 3D behind a lazy toggle (kept under CI bundle checks + npm Dependabot) or reverts to dependency-free 2D SVG (`QUALITY_ROADMAP.md` Step 5.2); measured `30`-robot Python coordinator latency and physical CAN loop jitter (`issue #18`).
+
+---
+
+## ADR-018 — Exa for finding and watching sources
+
+**Status:** Proposed · **Date:** 2026-12-29 · **Not implemented:** no code in the repository calls Exa.
+
+**Context.** The documents cite more than 500 sources in the [source register](../references/SOURCES.md). `python tools/check_docs.py --external` tells whether an address answers, but not whether the page has changed or a newer version exists. An example: research note R07, written in November 2026, names VDA 5050 3.0.0 as the released version. Version 3.0.1 followed on 2 December 2026. Later phases need more outside information: data sheets for the drive bench (step 6.7), rules for machines (step 7.1) and security advisories (step 9.5).
+
+**Options.**
+1. **Search by hand**, as today. No cost and no dependency, but nobody notices a changed page.
+2. **A script that stores a hash of each page.** No outside service, but it reports every change of a date or a menu, does not find new sources, and needs its own code for PDF files.
+3. **Exa**, a web search API that also returns page text and watches pages.
+
+**Evidence.** From the Exa documentation, read on 2026-12-29:
+- Search takes a question in natural language and returns pages with their text [FACT, [Search](https://exa.ai/docs/search/quickstart)]. Its index includes papers, preprints and patents [FACT, [Research publications](https://exa.ai/docs/search/data/research)].
+- Contents returns the text of a given address, PDF files included [FACT, [Contents](https://exa.ai/docs/contents/quickstart)].
+- URL monitors check named pages on a schedule and send the difference to a webhook [FACT, [URL monitors](https://exa.ai/docs/monitors/url-monitors)].
+- Snapshot returns a stored version of a page from a chosen date. It is not part of the free plan, and the pay-as-you-go plan goes back 8 months [FACT, [Snapshot](https://exa.ai/docs/search/snapshot)].
+- The hosted MCP server offers search and page reading without a key, at a limited rate [FACT, [MCP](https://exa.ai/docs/get-started/exa-mcp)].
+- Contents costs $1 for 1,000 pages, and the default search $7 for 1,000 requests [FACT, [Pricing](https://exa.ai/docs/admin/pricing)]. Reading 576 sources once is about $0.58 [CALC: 576 / 1,000 x $1, one content type].
+
+A trial with three requests on 2026-12-29 through the MCP server, without a key: a question about the newest VDA 5050 version returned the release page of 3.0.1 first. A question about CiA 402 drives returned four product documents of drives with STO and one commissioning manual, all PDF files. Reading one of these data sheets returned its text, but the columns of its tables were partly mixed. Three requests show that it can work, not how reliable it is.
+
+**Trade-offs.** Exa is a commercial service outside the project, so prices and features can change, and results are not repeatable. In return, one service covers finding, reading and watching. Mixed table columns mean that a value from a data sheet must be checked in the original file.
+
+**Proposal `[REC]`.**
+1. Use option 3 for research and documents only. Nothing in `src/`, no robot, fleet, API or safety function, and no required CI check depends on it.
+2. Call the HTTP API with the Python standard library, so no package is added. Using `exa-py` would need a change of this record.
+3. Read the key from the environment variable `EXA_API_KEY`. It is never stored in the repository, and pull requests from forks never see it. Without a key, a tool stops with a clear message.
+4. Send only public addresses and general questions. No site data, customer data, personal data or unpublished vulnerabilities.
+5. A result is a hint. It becomes a source only after a person has read the page and recorded it as [CONTRIBUTING.md](../../CONTRIBUTING.md) requires. No tool changes a document or a source entry by itself.
+6. Contributors do not need an account.
+
+**Risks.** Wrong or missing results that look complete; a cost that grows with a schedule that is too frequent; dependence on one provider. Limits: a fixed list of pages, a cap on requests per run, and option 1 as the way back.
+
+**Unresolved.** How many changes the monitors miss or report without reason; where the webhook of a monitor would run, since the project has no public server; how often pages should be checked; which plan is needed for Snapshot.

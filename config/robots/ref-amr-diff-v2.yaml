@@ -1,6 +1,6 @@
 # Valtoryn reference AMR — variant 2 (dual-LiDAR sensor set)
 #
-# Phase 6 deliverable: a second robot variant built from configuration
+# A second robot variant built from configuration
 # only. Same chassis and compute modules as ref-amr-diff-v1; the sensor
 # set differs — two 2D LiDARs (front nav + rear dock/obstacle awareness)
 # with different poses, topics, and range parameters.

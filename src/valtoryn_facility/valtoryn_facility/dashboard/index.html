@@ -209,6 +209,12 @@
             <button type="button" class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
               KPIs &amp; Bottlenecks
             </button>
+            <button type="button" class="tab-btn" data-tab="health" role="tab" aria-selected="false">
+              Fleet Health
+            </button>
+            <button type="button" class="tab-btn" data-tab="charging" role="tab" aria-selected="false">
+              Battery &amp; Charging
+            </button>
             <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
               Operator Override
               <span class="tab-badge" id="operator-fault-badge" hidden>0</span>
@@ -360,9 +366,102 @@
               </div>
               <div id="chart-bottlenecks" class="chart-box"></div>
             </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Deadlocks, Reservations &amp; Traffic Recovery</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="resolve-deadlocks-btn">Resolve Deadlocks</button>
+              </div>
+              <div id="traffic-panel" class="fault-list"></div>
+            </div>
           </div>
 
-          <!-- TAB 3: Operator Override & Audit -->
+          <!-- TAB 3: Predictive Fleet Health & Maintenance -->
+          <div class="tab-pane" id="tab-health" role="tabpanel">
+            <div class="kpi-grid" id="health-kpi-grid"></div>
+            <div class="hint-text" id="health-disclaimer">Simulated telemetry models are labeled explicitly and are not certified hardware diagnostics.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Health Scores, Battery &amp; Availability</h3>
+                <span class="hint-text mono" id="health-summary-meta">—</span>
+              </div>
+              <div id="health-robot-list" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Health Score Trend</h3>
+                <span class="hint-text">Recent normalized samples (0–100)</span>
+              </div>
+              <div id="chart-health-trend" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Anomaly Alerts</h3>
+                <span class="hint-text">Evidence-backed detections</span>
+              </div>
+              <div id="health-anomalies" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Maintenance Recommendations</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="health-recommendations" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Scheduled &amp; Maintenance History</h3>
+                <span class="hint-text">Audit trail</span>
+              </div>
+              <div id="health-maintenance-history" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Intelligent Battery & Charging Scheduling -->
+          <div class="tab-pane" id="tab-charging" role="tabpanel">
+            <div class="kpi-grid" id="charging-kpi-grid"></div>
+            <div class="hint-text" id="charging-disclaimer">Deterministic simulated battery/energy model; not certified BMS predictions.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Battery Alerts</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="charging-schedule-btn">Run Scheduler</button>
+              </div>
+              <div id="charging-alerts" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Battery Levels &amp; Charge ETA</h3>
+                <span class="hint-text">SoC, state, energy totals</span>
+              </div>
+              <div id="charging-robots" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Charging Stations &amp; Queues</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="charging-stations" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Energy Analytics &amp; Charging History</h3>
+                <span class="hint-text" id="energy-telemetry-source">SIMULATED</span>
+              </div>
+              <div class="kpi-grid" id="energy-analytics-kpis"></div>
+              <div id="charging-history" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 5: Operator Override & Audit -->
           <div class="tab-pane" id="tab-operator" role="tabpanel">
             <div class="operator-summary" id="operator-summary"></div>
             <div class="feedback-banner" id="operator-feedback" hidden></div>
@@ -373,6 +472,22 @@
                 <span class="hint-text">Scope: operator / admin</span>
               </div>
               <div id="fault-inspector-list" class="fault-list"></div>
+            </div>
+
+            <div class="override-block">
+              <div class="section-bar">
+                <h3>Fleet Intelligence &amp; Congested Paths</h3>
+                <span class="hint-text" id="intelligence-strategy-badge">strategy: —</span>
+              </div>
+              <div id="intelligence-panel" class="fault-list"></div>
+            </div>
+
+            <div class="override-block">
+              <div class="section-bar">
+                <h3>Task Reassignment &amp; Recovery</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="reconcile-reassignments-btn">Reconcile Now</button>
+              </div>
+              <div id="reassignment-panel" class="fault-list"></div>
             </div>
 
             <div class="override-block logs-block">

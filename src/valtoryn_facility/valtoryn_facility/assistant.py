@@ -9,7 +9,6 @@ Transparency notice:
 """
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -49,9 +48,7 @@ class WarehouseAssistant:
 
     @property
     def mode(self) -> str:
-        # Honest mode reporting: no external LLM call is made unless configured.
-        if os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY"):
-            return "local_rule_parser"
+        """Always reports the local rule parser; no external LLM calls are made."""
         return "local_rule_parser"
 
     def _resolve_node(self, text: str, default_type: str = "pick") -> str | None:

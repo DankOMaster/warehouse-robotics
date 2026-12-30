@@ -1,0 +1,201 @@
+# Machine-readable interoperability matrix across configs, modules, plugins, and gateways.
+#
+# Status values: tested | simulated-only | partial | untested
+# Evidence labels follow E0-E4 (engineering) and L0-L4 (safety), or NONE.
+# Every artifact must point to a real repository file. Never mark a cell
+# tested without an artifact pointing to real evidence, and never claim E2-E4
+# or L1-L4 without physical/certified evidence.
+
+schema_version: "1.0.0"
+note: >
+  No physical E2-E4 evidence, physical multi-site deployment, live third-party
+  VDA 5050 fleet master test, or certified L1-L4 safety evidence exists in this
+  repository.
+
+matrix:
+  - subject: "config_a:ref-amr-diff-v1"
+    kind: "robot_config"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tools/gen_urdf.py"}
+      launch_and_nav2_params_generation: {status: "tested", evidence: "E0", artifact: "tools/gen_launch.py"}
+      gazebo_single_robot_sim: {status: "simulated-only", evidence: "E1", artifact: ".github/workflows/simulation.yml"}
+      gazebo_multi_robot_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_multi_robot_check.py"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_fleet_scale_check.py", note: "Abstract coordinator robots only; hardware kinematics not modelled"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "tools/mosquitto_smoke_check.py", note: "Smoke test uses logical amr_01, not ref-amr-diff-v1 config"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "simulated-only", evidence: "L0", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "config_b:ref-amr-diff-v2-dual-lidar"
+    kind: "robot_config"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tests/test_post_pilot_hardening.py"}
+      launch_and_nav2_params_generation: {status: "partial", evidence: "E0", artifact: "docs/architecture/HARDWARE_ABSTRACTION.md", note: "gen_launch.py does not yet add /scan_rear to Nav2 costmap"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_fleet_scale_check.py", note: "Abstract coordinator robots only; dual-LiDAR sensing not modelled"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "simulated-only", evidence: "L0", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "config_c:ref-amr-diff-v3-heavy-deck"
+    kind: "robot_config"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tests/test_v1_stabilization.py"}
+      launch_and_nav2_params_generation: {status: "partial", evidence: "E0", artifact: "tools/gen_launch.py", note: "gen_launch.py does not yet add /scan_rear to Nav2 costmap"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/simulate_kinematics.py", note: "Differential kinematics sim only (E1); no fleet/Gazebo run"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "deck_adapter marked unvalidated; payload BT stubs fail-closed"}
+
+  - subject: "module:com.valtoryn.payload.deck_adapter"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.deck_adapter/manifest.yaml", note: "Passive mechanical declaration only; no URDF link generated"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.deck_adapter/manifest.yaml"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/IMPLEMENTATION_STATUS.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "Unvalidated passive deck; no actuator or retention sensor"}
+
+  - subject: "module:com.valtoryn.payload.tote_carrier_ref"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_ecosystem_cert.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.tote_carrier_ref/manifest.yaml", note: "Example candidate submission; pending independent review"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.payload.tote_carrier_ref/manifest.yaml"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/ECOSYSTEM_CERTIFICATION_PROGRAM.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/ECOSYSTEM_CERTIFICATION_PROGRAM.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "Example passive carrier candidate; not self-certified"}
+
+  - subject: "module:com.valtoryn.chassis.differential"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tools/gen_urdf.py"}
+      launch_and_nav2_params_generation: {status: "tested", evidence: "E0", artifact: "tools/gen_launch.py"}
+      gazebo_single_robot_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_scenarios.py"}
+      gazebo_multi_robot_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_multi_robot_check.py"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_fleet_scale_check.py"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "module:com.valtoryn.compute.jetson_orin"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.compute.jetson_orin/manifest.yaml", note: "Logical compute declaration; no URDF link generated"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "modules/com.valtoryn.compute.jetson_orin/manifest.yaml"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/DECISION_GATES.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/DECISION_GATES.md"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "module:com.valtoryn.sensor.lidar_2d"
+    kind: "module_manifest"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_config.py"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tools/gen_urdf.py"}
+      launch_and_nav2_params_generation: {status: "partial", evidence: "E0", artifact: "docs/architecture/HARDWARE_ABSTRACTION.md", note: "Single front /scan wired; rear /scan_rear not yet in costmap"}
+      gazebo_single_robot_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_scenarios.py"}
+      gazebo_multi_robot_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_multi_robot_check.py"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "plugin:valtoryn_diff_drive/DiffDriveHardware"
+    kind: "ros_plugin"
+    cells:
+      config_schema_c1_c2: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_diff_drive/valtoryn_diff_drive.xml"}
+      urdf_generation_mock_gazebo_physical: {status: "tested", evidence: "E0", artifact: "tools/gen_urdf.py"}
+      launch_and_nav2_params_generation: {status: "tested", evidence: "E0", artifact: "tools/gen_launch.py"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/architecture/HARDWARE_ABSTRACTION.md", note: "Gazebo uses gz_ros2_control/GazeboSimSystem, not DiffDriveHardware"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/architecture/HARDWARE_ABSTRACTION.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md", note: "Virtual bus only via tools/run_drive_bench_check.py"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml"}
+
+  - subject: "plugin:valtoryn_task_bt/DockRobotStub+PayloadStubs"
+    kind: "ros_plugin"
+    cells:
+      config_schema_c1_c2: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_task_bt/include/valtoryn_task_bt/dock_robot_stub.hpp"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_task_bt/include/valtoryn_task_bt/payload_stubs.hpp"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_task_bt/include/valtoryn_task_bt/dock_robot_stub.hpp"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_task_bt/include/valtoryn_task_bt/dock_robot_stub.hpp", note: "Fail-closed stubs only; no working dock or payload execution"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "src/valtoryn_task_bt/include/valtoryn_task_bt/payload_stubs.hpp"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "SAF-BT-01 and SAF-BT-02 remain fail-closed (NONE)"}
+
+  - subject: "gateway:vda5050_mqtt"
+    kind: "gateway"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tests/test_vda5050.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      multi_site_config_partition: {status: "tested", evidence: "E0", artifact: "tools/gen_multi_site.py", note: "Per-site mqtt_namespace partitioning checked statically"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_mosquitto_broker: {status: "tested", evidence: "E1", artifact: "tools/mosquitto_smoke_check.py"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md", note: "BLOCKED-HW/LIVE: no live third-party master tested"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml"}

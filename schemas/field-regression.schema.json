@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "field-regression.schema.json",
+  "title": "Valtoryn field-evidence-to-CI regression catalog",
+  "description": "Maps incidents, near-misses, and open issues to reproducible regression checks or explicitly blocked hardware/live tests.",
+  "type": "object",
+  "required": ["schema_version", "regressions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "regressions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "regression_id",
+          "incident_or_issue",
+          "title",
+          "mode",
+          "evidence_artifact",
+          "command",
+          "expected_outcome",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "regression_id": {"type": "string", "pattern": "^REG-(SW|HW|LIVE)-[0-9]{2}$"},
+          "incident_or_issue": {"type": "string", "minLength": 2},
+          "title": {"type": "string", "minLength": 3},
+          "mode": {
+            "type": "string",
+            "enum": ["software_deterministic", "hardware_required", "live_external_required"]
+          },
+          "evidence_artifact": {"type": "string", "minLength": 3},
+          "command": {"type": "string", "minLength": 3},
+          "expected_outcome": {"type": "string", "minLength": 3},
+          "status": {
+            "type": "string",
+            "enum": ["active_ci", "blocked_hardware", "blocked_live"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -14,6 +14,7 @@ from .api_common import API_PREFIX, ApiError
 from .api_handler_base import DASHBOARD_ASSETS, FleetApiHandlerBase
 from .api_routes_v1 import V1RoutesMixin
 from .api_routes_v2 import V2RoutesMixin
+from .api_routes_v2_benchmark import V2BenchmarkRoutesMixin
 
 
 WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashboard.html"
@@ -21,7 +22,7 @@ WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashbo
 _PREFIX = re.escape(API_PREFIX)
 
 
-class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
+class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, FleetApiHandlerBase):
     """Handler for the fleet HTTP API."""
 
     ROUTES: tuple[tuple[str, str, str], ...] = (
@@ -40,6 +41,11 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
         # ---- 3D fleet view routes ----
         ("GET", rf"{_PREFIX}/v2/state$", "get_v2_state"),
         ("GET", rf"{_PREFIX}/v2/analytics$", "get_v2_analytics"),
+        ("GET", rf"{_PREFIX}/v2/benchmark/analytics$", "get_v2_benchmark_analytics"),
+        ("GET", rf"{_PREFIX}/v2/benchmark/reports$", "get_v2_benchmark_reports"),
+        ("POST", rf"{_PREFIX}/v2/benchmark/run$", "post_v2_benchmark_run"),
+        ("POST", rf"{_PREFIX}/v2/benchmark/compare$", "post_v2_benchmark_compare"),
+        ("GET", rf"{_PREFIX}/v2/benchmark/export$", "get_v2_benchmark_export"),
         ("POST", rf"{_PREFIX}/v2/sim/reset$", "post_v2_sim_reset"),
         ("POST", rf"{_PREFIX}/v2/auto-assign$", "post_v2_auto_assign"),
         ("POST", rf"{_PREFIX}/v2/robots/add$", "post_v2_robot_add"),
@@ -82,6 +88,45 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
         ("POST", rf"{_PREFIX}/v2/oms/orders$", "post_v2_oms_create"),
         ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/cancel$", "post_v2_oms_cancel"),
         ("POST", rf"{_PREFIX}/v2/oms/orders/(?P<coid>[^/]+)/retry$", "post_v2_oms_retry"),
+        ("GET", rf"{_PREFIX}/v2/platform/sync$", "get_v2_platform_sync"),
+        ("GET", rf"{_PREFIX}/v2/platform/sessions$", "get_v2_platform_sessions"),
+        ("POST", rf"{_PREFIX}/v2/platform/sessions/start$", "post_v2_platform_session_start"),
+        ("POST", rf"{_PREFIX}/v2/platform/sessions/(?P<sid>[^/]+)/stop$", "post_v2_platform_session_stop"),
+        ("GET", rf"{_PREFIX}/v2/platform/sessions/(?P<sid>[^/]+)/frames$", "get_v2_platform_session_frames"),
+        ("GET", rf"{_PREFIX}/v2/platform/sessions/(?P<sid>[^/]+)/export$", "get_v2_platform_session_export"),
+        ("POST", rf"{_PREFIX}/v2/platform/sessions/compare$", "post_v2_platform_sessions_compare"),
+        ("GET", rf"{_PREFIX}/v2/platform/warehouses$", "get_v2_platform_warehouses"),
+        ("POST", rf"{_PREFIX}/v2/platform/warehouses$", "post_v2_platform_warehouse_register"),
+        ("GET", rf"{_PREFIX}/v2/platform/warehouses/compare$", "get_v2_platform_warehouses_compare"),
+        ("GET", rf"{_PREFIX}/v2/platform/warehouses/(?P<wid>[^/]+)/state$", "get_v2_platform_warehouse_state"),
+        ("POST", rf"{_PREFIX}/v2/platform/layout/validate$", "post_v2_platform_layout_validate"),
+        ("GET", rf"{_PREFIX}/v2/platform/layout/export$", "get_v2_platform_layout_export"),
+        ("GET", rf"{_PREFIX}/v2/platform/deployment$", "get_v2_platform_deployment"),
+        ("GET", rf"{_PREFIX}/v2/intelligence/state$", "get_v2_intelligence_state"),
+        ("GET", rf"{_PREFIX}/v2/intelligence/congestion$", "get_v2_intelligence_congestion"),
+        ("GET", rf"{_PREFIX}/v2/intelligence/allocator$", "get_v2_intelligence_allocator"),
+        ("GET", rf"{_PREFIX}/v2/intelligence/explain/(?P<order_id>[^/]+)$", "get_v2_intelligence_explain"),
+        ("POST", rf"{_PREFIX}/v2/intelligence/allocate$", "post_v2_intelligence_allocate"),
+        ("POST", rf"{_PREFIX}/v2/intelligence/strategy$", "post_v2_intelligence_strategy"),
+        ("POST", rf"{_PREFIX}/v2/intelligence/route-recommend$", "post_v2_intelligence_route_recommend"),
+        ("POST", rf"{_PREFIX}/v2/intelligence/assistant$", "post_v2_intelligence_assistant"),
+        ("GET", rf"{_PREFIX}/v2/intelligence/scenarios$", "get_v2_intelligence_scenarios"),
+        ("POST", rf"{_PREFIX}/v2/intelligence/scenarios/run$", "post_v2_intelligence_scenario_run"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/metrics$", "get_v2_fulfillment_metrics"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/orders$", "get_v2_fulfillment_orders"),
+        ("POST", rf"{_PREFIX}/v2/fulfillment/orders$", "post_v2_fulfillment_order_create"),
+        ("POST", rf"{_PREFIX}/v2/fulfillment/orders/(?P<coid>[^/]+)/cancel$", "post_v2_fulfillment_order_cancel"),
+        ("POST", rf"{_PREFIX}/v2/fulfillment/orders/(?P<coid>[^/]+)/retry$", "post_v2_fulfillment_order_retry"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/reservations$", "get_v2_fulfillment_reservations"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/consistency$", "get_v2_fulfillment_consistency"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/slotting$", "get_v2_fulfillment_slotting"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/batches$", "get_v2_fulfillment_batches"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/packing$", "get_v2_fulfillment_packing"),
+        ("POST", rf"{_PREFIX}/v2/fulfillment/packing/(?P<station_id>[^/]+)/availability$", "post_v2_fulfillment_station_availability"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/events$", "get_v2_fulfillment_events"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/scenarios$", "get_v2_fulfillment_scenarios"),
+        ("POST", rf"{_PREFIX}/v2/fulfillment/scenarios/run$", "post_v2_fulfillment_scenario_run"),
+        ("GET", rf"{_PREFIX}/v2/fulfillment/zones$", "get_v2_fulfillment_zones"),
         ("GET", rf"{_PREFIX}/v2/builder/scenarios$", "get_v2_builder_list"),
         ("POST", rf"{_PREFIX}/v2/builder/scenarios$", "post_v2_builder_save"),
         ("POST", rf"{_PREFIX}/v2/builder/run$", "post_v2_builder_run"),
@@ -147,6 +192,46 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, FleetApiHandlerBase):
             rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/resume$",
             "post_resume_robot",
         ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/unavailable$",
+            "post_robot_unavailable",
+        ),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/recover$",
+            "post_robot_recover",
+        ),
+        ("GET", rf"{_PREFIX}/reassignment$", "get_reassignment"),
+        ("POST", rf"{_PREFIX}/reassignment/reconcile$", "post_reassignment_reconcile"),
+        ("GET", rf"{_PREFIX}/recovery/status$", "get_recovery_status"),
+        ("GET", rf"{_PREFIX}/recovery/history$", "get_recovery_history"),
+        ("POST", rf"{_PREFIX}/recovery/policy$", "post_recovery_policy"),
+        ("POST", rf"{_PREFIX}/recovery/trigger$", "post_recovery_trigger"),
+        ("GET", rf"{_PREFIX}/allocation/strategies$", "get_allocation_strategies"),
+        ("POST", rf"{_PREFIX}/allocation/batch$", "post_allocation_batch"),
+        ("POST", rf"{_PREFIX}/allocation/optimize$", "post_allocation_optimize"),
+        ("POST", rf"{_PREFIX}/allocation/benchmark$", "post_allocation_benchmark"),
+        ("GET", rf"{_PREFIX}/traffic$", "get_traffic"),
+        ("POST", rf"{_PREFIX}/traffic/resolve$", "post_traffic_resolve"),
+        ("POST", rf"{_PREFIX}/traffic/reservations$", "post_traffic_reservation"),
+        ("POST", rf"{_PREFIX}/traffic/reservations/release$", "post_traffic_reservation_release"),
+        ("GET", rf"{_PREFIX}/traffic/incidents$", "get_traffic_incidents"),
+        ("POST", rf"{_PREFIX}/traffic/incidents$", "post_traffic_incident"),
+        ("POST", rf"{_PREFIX}/traffic/policy$", "post_traffic_policy"),
+        ("GET", rf"{_PREFIX}/health/fleet$", "get_fleet_health"),
+        (
+            "POST",
+            rf"{_PREFIX}/robots/(?P<robot_id>[^/]+)/health$",
+            "post_robot_health",
+        ),
+        ("POST", rf"{_PREFIX}/health/maintenance$", "post_health_maintenance"),
+        ("GET", rf"{_PREFIX}/charging$", "get_charging"),
+        ("POST", rf"{_PREFIX}/charging/stations$", "post_charging_station"),
+        ("POST", rf"{_PREFIX}/charging/schedule$", "post_charging_schedule"),
+        ("GET", rf"{_PREFIX}/charging/profiles$", "get_charging_profiles"),
+        ("POST", rf"{_PREFIX}/charging/estimate$", "post_charging_estimate"),
+        ("POST", rf"{_PREFIX}/charging/policy$", "post_charging_policy"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 

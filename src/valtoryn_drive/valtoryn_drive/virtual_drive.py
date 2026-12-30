@@ -7,7 +7,7 @@ and EMCY on fault. The motion plant is a first-order velocity lag with
 optional encoder quantisation — the same semantics a real drive exposes,
 so the drive daemon and HIL rig cannot tell it apart from hardware.
 
-This is the "motor/drive integration" reference model for Phase 5: it is
+This is the "motor/drive integration" reference model: it is
 what the commissioning tools and the HIL loop run against before a real
 drive is connected.
 """

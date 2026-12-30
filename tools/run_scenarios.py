@@ -46,6 +46,16 @@ EXIT_SIM_CRASH = 3
 EXIT_SCENARIO_FAILED = 4
 
 
+# Only a shell can source the workspace. The script is constant; the setup file and the
+# command arrive as separate arguments, so nothing in them is read as shell code.
+_WITH_SETUP = '_ros_command=("$@"); set --; source "${_ros_command[0]}" && exec "${_ros_command[@]:1}"'
+
+
+def ros_command(setup: Path, *argv: object) -> list[str]:
+    """The argument list that runs ``argv`` in the sourced ROS workspace."""
+    return ["/bin/bash", "-c", _WITH_SETUP, "bash", str(setup), *map(str, argv)]
+
+
 def check_prerequisites() -> dict[str, bool]:
     return {
         "linux_os": sys.platform.startswith("linux"),
@@ -146,17 +156,17 @@ def reset_robot_pose(
     subprocess.run(gz_obs_stop, capture_output=True, text=True)
 
     # 3. Publish /initialpose to AMCL in ROS 2
-    init_cmd = (
-        f"source {setup_file} && "
-        f"ros2 topic pub --once /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "
-        f"'{{header: {{frame_id: \"map\"}}, pose: {{pose: {{position: {{x: {x}, y: {y}, z: 0.0}}, orientation: {{z: {qz:.7f}, w: {qw:.7f}}}}}}}' "
-        f"> /dev/null 2>&1"
-    )
-    _run_bounded(["bash", "-c", init_cmd], timeout=15.0)
+    amcl_reset = _run_bounded(ros_command(
+        setup_file, "ros2", "topic", "pub", "--once", "/initialpose",
+        "geometry_msgs/msg/PoseWithCovarianceStamped",
+        f'{{header: {{frame_id: "map"}}, pose: {{pose: {{position: {{x: {x}, y: {y}, z: 0.0}}, orientation: {{z: {qz:.7f}, w: {qw:.7f}}}}}}}}}',
+    ), timeout=15.0)
+    if amcl_reset.returncode != 0:
+        print(f"WARNING: AMCL pose reset failed: {amcl_reset.stderr.strip()[-300:]}")
 
     # Allow simulation physics, controllers, and AMCL particle cloud to settle
     time.sleep(2.5)
-    return True
+    return amcl_reset.returncode == 0
 
 
 def start_simulation(
@@ -168,21 +178,20 @@ def start_simulation(
 ) -> tuple[subprocess.Popen | None, bool]:
     """Start Gazebo Harmonic and Nav2 simulation stack and wait for action server."""
     print("Starting Gazebo Harmonic & Nav2 warehouse simulation stack...")
-    launch_cmd = (
-        f"source {setup_file} && "
-        f"ros2 launch valtoryn_bringup warehouse_sim.launch.py "
-        f"headless:=True urdf_path:={urdf_file}"
+    launch_cmd = ros_command(
+        setup_file, "ros2", "launch", "valtoryn_bringup", "warehouse_sim.launch.py",
+        "headless:=True", f"urdf_path:={urdf_file}",
     )
     if safety_gate:
         print("Safety gate ON: monitor, fail-closed velocity gate, simulated status source.")
-        launch_cmd += " safety_gate:=True"
+        launch_cmd.append("safety_gate:=True")
     kwargs = {}
     if hasattr(os, "setsid"):
         kwargs["start_new_session"] = True
 
     with open(sim_log, "a" if append_log else "w", encoding="utf-8") as sim_log_f:
         sim_proc = subprocess.Popen(
-            launch_cmd, shell=True, executable="/bin/bash",
+            launch_cmd,
             stdout=sim_log_f, stderr=subprocess.STDOUT, text=True,
             **kwargs,
         )
@@ -200,11 +209,11 @@ def start_simulation(
             return None, False
 
         act_check = _run_bounded(
-            ["bash", "-c", f"source {setup_file} && ros2 action list"],
+            ros_command(setup_file, "ros2", "action", "list"),
             timeout=15.0,
         )
         lc_check = _run_bounded(
-            ["bash", "-c", f"source {setup_file} && ros2 lifecycle get /bt_navigator 2>/dev/null"],
+            ros_command(setup_file, "ros2", "lifecycle", "get", "/bt_navigator"),
             timeout=15.0,
         )
         is_active = "active" in lc_check.stdout.lower()
@@ -270,7 +279,7 @@ def simulation_is_ready(setup_file: Path) -> bool:
     suite skip its own simulation launch.
     """
     lc_check = subprocess.run(
-        ["bash", "-c", f"source {setup_file} && timeout 10 ros2 lifecycle get /bt_navigator"],
+        ros_command(setup_file, "timeout", "10", "ros2", "lifecycle", "get", "/bt_navigator"),
         capture_output=True, text=True,
     )
     return "active" in lc_check.stdout.lower()
@@ -296,7 +305,7 @@ def run_scenarios(
 
     # Reuse an external simulation only when it is still alive and active
     check_act = _run_bounded(
-        ["bash", "-c", f"source {setup_file} && ros2 action list"],
+        ros_command(setup_file, "ros2", "action", "list"),
         timeout=15.0,
     )
     action_listed = "/navigate_to_pose" in check_act.stdout
@@ -342,12 +351,11 @@ def run_scenarios(
                 metrics_file.unlink()
 
             run_start = time.time()
-            test_files = "tests/test_ros_navigation.py"
+            test_files = ["tests/test_ros_navigation.py"]
             if safety_gate:
-                test_files += " tests/test_ros_safety_gate.py"
-            test_cmd = f"source {setup_file} && python3 -m unittest {test_files} -v"
+                test_files.append("tests/test_ros_safety_gate.py")
             test_proc = subprocess.run(
-                ["bash", "-c", test_cmd],
+                ros_command(setup_file, "python3", "-m", "unittest", *test_files, "-v"),
                 capture_output=True, text=True, timeout=timeout_sec,
             )
             run_dur = time.time() - run_start
@@ -500,7 +508,7 @@ def main() -> int:
     all_found = all(prereqs.values())
 
     print("==================================================")
-    print("  Valtoryn Phase 3 Scenario Verification Preflight ")
+    print("  Valtoryn Scenario Verification Preflight ")
     print("==================================================")
     for k, v in prereqs.items():
         print(f"  {k:15s}: {'[OK] FOUND' if v else '[MISSING]'}")
@@ -513,7 +521,7 @@ def main() -> int:
         print("     ros-jazzy-ros-gz ros-jazzy-gz-ros2-control ros-jazzy-navigation2 \\")
         print("     ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-behaviortree-cpp && \\")
         print("     python3 tools/run_scenarios.py'")
-        print("Status: Phase 3 simulation cannot be executed on this Windows host.")
+        print("Status: the simulation cannot be executed on this host.")
         return EXIT_ENV_UNAVAILABLE
 
     if args.preflight:

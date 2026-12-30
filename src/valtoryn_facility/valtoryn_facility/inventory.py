@@ -11,12 +11,17 @@ Provides:
 """
 from __future__ import annotations
 
+import math
 import sqlite3
 import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
+
+class DuplicateSkuError(ValueError):
+    """Raised when a SKU that is already in the inventory is registered again."""
 
 
 @dataclass
@@ -271,8 +276,8 @@ class InventoryManager:
         category: str = "General",
         location_node: str = "pick_1",
         shelf_code: str = "Shelf A1",
-        quantity: int = 20,
-        min_threshold: int = 8,
+        quantity: int | None = None,
+        min_threshold: int | None = None,
         max_capacity: int = 100,
         unit_weight_kg: float = 2.5,
         barcode: str | None = None,
@@ -281,21 +286,47 @@ class InventoryManager:
         sku_clean = sku.strip().upper()
         if not sku_clean:
             raise ValueError("SKU is required")
-        if quantity < 0 or max_capacity < 1:
-            raise ValueError("quantity must be >= 0 and max_capacity >= 1")
+        max_cap = int(max_capacity)
+        if max_cap < 1:
+            raise ValueError("max_capacity must be at least 1")
+        qty = min(20, max_cap) if quantity is None else int(quantity)
+        if qty < 0:
+            raise ValueError("quantity must be non-negative")
+        if qty > max_cap:
+            raise ValueError("quantity must not exceed max_capacity")
+        threshold = min(8, max_cap - 1) if min_threshold is None else int(min_threshold)
+        if threshold < 0:
+            raise ValueError("min_threshold must be non-negative")
+        if threshold >= max_cap:
+            raise ValueError("min_threshold must be less than max_capacity")
+        weight = float(unit_weight_kg)
+        if not math.isfinite(weight) or weight <= 0:
+            raise ValueError("unit_weight_kg must be greater than 0")
         ts = round(time.time() if timestamp is None else timestamp, 3)
         with self._lock:
-            bc = (barcode or f"BC-{sku_clean.replace('SKU-', '')}").strip().upper()
+            if sku_clean in self.items:
+                raise DuplicateSkuError(
+                    f"SKU {sku_clean!r} already exists; use replenish to change its quantity"
+                )
+            if barcode is not None:
+                bc = barcode.strip().upper()
+                if not bc:
+                    raise ValueError("barcode must be a non-empty string")
+            else:
+                bc = f"BC-{sku_clean.replace('SKU-', '')}"
+            for existing in self.items.values():
+                if existing.sku != sku_clean and existing.barcode.strip().upper() == bc:
+                    raise ValueError(f"barcode {bc!r} is already used by SKU {existing.sku}")
             item = InventoryItem(
                 sku=sku_clean,
                 name=name.strip() or sku_clean,
                 category=category.strip() or "General",
                 location_node=location_node.strip(),
                 shelf_code=shelf_code.strip() or location_node.strip(),
-                quantity=min(int(quantity), int(max_capacity)),
-                min_threshold=max(0, int(min_threshold)),
-                max_capacity=int(max_capacity),
-                unit_weight_kg=max(0.1, float(unit_weight_kg)),
+                quantity=qty,
+                min_threshold=threshold,
+                max_capacity=max_cap,
+                unit_weight_kg=weight,
                 barcode=bc,
                 updated_at=ts,
             )

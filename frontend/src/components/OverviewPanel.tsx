@@ -1,11 +1,32 @@
-import { BatteryCharging, Bot, CheckCircle2, Clock, PackageCheck, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BatteryCharging, Bot, Building2, CheckCircle2, Clock, PackageCheck, Zap } from 'lucide-react';
 import { api } from '../api';
 import { useTwinStore } from '../store';
 import { pct } from '../format';
+import type { CrossWarehouseReport } from '../types';
 
 export function OverviewPanel() {
   const state = useTwinStore((s) => s.state);
   const showToast = useTwinStore((s) => s.showToast);
+  const [multiSite, setMultiSite] = useState<CrossWarehouseReport | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await api.comparePlatformWarehouses();
+        if (active) setMultiSite(res);
+      } catch {
+        /* ignore transient */
+      }
+    };
+    load();
+    const id = window.setInterval(load, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
 
   if (!state) return <div className="p-4 text-xs text-slate-400">Loading simulation telemetry…</div>;
 
@@ -103,6 +124,43 @@ export function OverviewPanel() {
           </div>
         </div>
       </div>
+
+      {/* Multi-Warehouse Overview */}
+      {multiSite && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-3 text-xs">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <Building2 className="h-3.5 w-3.5" /> Multi-Warehouse ({multiSite.warehouse_count})
+            </span>
+            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-300">
+              {multiSite.evidence}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Total Robots</span>
+              <span className="text-cyan-200">{multiSite.totals.total_robots}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Tasks Done</span>
+              <span className="text-emerald-300">{multiSite.totals.total_tasks_completed}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Avg Util</span>
+              <span className="text-blue-200">{multiSite.totals.avg_fleet_utilization_pct.toFixed(1)}%</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Energy</span>
+              <span className="text-amber-300">{multiSite.totals.total_energy_wh.toFixed(1)} Wh</span>
+            </div>
+          </div>
+          {multiSite.recommendations.length > 0 && (
+            <div className="mt-2 border-t border-slate-800/80 pt-1.5 text-[10px] text-slate-400">
+              {multiSite.recommendations[0]}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Live Activity Feed */}
       <div className="rounded-lg border border-slate-800/90 bg-[#080d16] p-3">

@@ -4,7 +4,18 @@ Thank you for considering a contribution to Valtoryn Warehouse Robotics. Contrib
 
 ## Ways to contribute
 
-Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. New features are paused while the project reduces its quality debt, so for anything larger than a fix, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
+Bug reports, fixes, tests, reports of wrong documentation, measurements and hardware validation are all welcome. [ROADMAP.md](ROADMAP.md) lists where help is most useful right now, what the maintainers are handling themselves, and what is on hold. The project is in phase 1, which corrects what exists before anything new is added, so for anything larger than a fix that has no issue yet, start a [discussion](https://github.com/valtoryn/warehouse-robotics/discussions) or an issue before you write code. Questions go to [SUPPORT.md](SUPPORT.md).
+
+## Report a problem
+
+You do not need a fix to help. A report is useful when someone else can repeat it:
+
+1. Try it on the latest `main`, and search the [issues](https://github.com/valtoryn/warehouse-robotics/issues?q=is%3Aissue), open and closed.
+2. Describe one problem per issue. Give the exact command or request, what happened and what you expected. Name the file if you know it.
+3. Say what would show that it is fixed, for example an answer with status 400 in place of 500.
+4. If you found it by reading the code and did not run it, say so. If an AI tool found it, repeat the steps yourself before you report it.
+
+[#402](https://github.com/valtoryn/warehouse-robotics/issues/402) is an example. Say in the issue if you want to fix it yourself. Report a suspected security problem privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Your first contribution
 
@@ -13,9 +24,25 @@ Bug reports, fixes, tests, reports of wrong documentation, measurements and hard
 3. Install the tools (see [Local validation](#local-validation)) and make one focused change with its tests. Describe the change in the code and in the pull request; see [Documentation](#documentation) for who writes what.
 4. Run `bash .github/scripts/python-checks.sh` and `python tools/check_docs.py`. They are what CI runs, so a clean local run means CI should pass.
 5. Push your branch and open a pull request against `main`. The template asks for the problem, what you ran, the evidence level and the risks.
-6. Wait for CI and a review. For a first pull request a maintainer may need to approve the workflow run. Reviews are volunteer work and take time; a short, focused change is reviewed faster than a large one.
+6. Wait for CI and a review; see [Review times](#review-times). For a first pull request a maintainer may need to approve the workflow run. A short, focused change is reviewed faster than a large one.
 
 Commit messages are scoped and descriptive. You keep the copyright in your work; see the next section for the license terms.
+
+## Choose an issue
+
+- Take an open issue with the label [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue) or [help wanted](https://github.com/valtoryn/warehouse-robotics/labels/help%20wanted). The [roadmap](ROADMAP.md#pick-something-to-work-on) sorts them by what you know.
+- Look at the comments and at the linked pull requests, so that you do not repeat work that someone has started.
+- Write a comment before you start. You do not have to wait for an answer or for an assignment.
+- If you cannot continue, say so; that is no problem. If nothing happens for 7 days after your comment and there is no pull request, someone else may take the issue.
+- An issue with the label `needs decision` is not ready for code. Your opinion in a comment helps.
+
+## Review times
+
+We review every pull request, normally **within 12 hours**, and within 24 hours when we are busy. A review is an approval, a question or a list of changes. When a pull request is merged depends on the result of the review and on your answers.
+
+<sub>In rare cases the first review can take up to 7 days. If you have heard nothing by then, write a comment in the pull request.</sub>
+
+These times are a goal of volunteers, not a guarantee. **[CALC]** By 28 December 2026, 41 pull requests from outside contributors had an answer from a maintainer: 40 within 12 hours, and one, the first, after 8 days. Counted from the opening of the pull request to the first review, comment or merge by a maintainer, with data from the GitHub API.
 
 ## License for contributions
 
@@ -50,11 +77,18 @@ Before making a change:
 
 ## Current engineering focus
 
-The order of work is in [ROADMAP.md](ROADMAP.md): defects from the December 2026 audit first, then milestones for interoperability, fleet size, the operator interface and the drive bench. Work that a milestone or an open issue names can start now. Planners, UI panels, simulated subsystems, ROS packages and dependencies that no milestone mentions need a discussion first. Clean-up steps and their targets are in [docs/engineering/QUALITY_ROADMAP.md](docs/engineering/QUALITY_ROADMAP.md).
+The plan has ten phases, 0 to 9, in [ROADMAP.md](ROADMAP.md), and the project is in phase 1: make the existing software correct. An open issue with the label `help wanted` or `good first issue` can be taken now, also one of a later phase. A step without an issue, and planners, UI panels, simulated subsystems, ROS packages and dependencies that no step names, need a discussion first. The [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) says when each step is done.
 
 ## Local validation
 
-For documentation, configuration, facility, and Python changes, install the workspace packages once, then run the applicable checks:
+For documentation, configuration, facility, and Python changes you need Python 3.10 or newer. Make a virtual environment first, because current Linux distributions refuse `pip install` outside of one:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate   # Windows PowerShell: .venv\Scripts\Activate.ps1
+```
+
+Install the workspace packages once, then run the applicable checks:
 
 ```bash
 pip install -r requirements-ci.txt
@@ -68,7 +102,9 @@ The editable install puts `valtoryn_tooling` (the `tools/` directory) and the li
 bash .github/scripts/python-checks.sh
 ```
 
-That script is what the CI gate runs: `ruff`, the documentation, configuration, threshold, interface and facility checks, the fleet and API smoke tests, the generators and the unit-test suite. It runs every check and lists all failures at the end. To run one check on its own, for example the unit tests, use `python -m unittest discover -s tests -p "test_*.py"`.
+That script is what the CI gate runs: `ruff`, the documentation, configuration, threshold, interface and facility checks, the fleet and API smoke tests, the generators and the unit-test suite. It runs every check and lists all failures at the end. A full run took about 7 minutes on a Linux machine with 4 cores. While you work, run only what you need: one test file with `python -m unittest tests.test_roadmap`, all unit tests with `python -m unittest discover -s tests -p "test_*.py"`, or the lint with `ruff check .`.
+
+The script needs Bash. On Windows, use WSL; some tests do not pass on Windows itself yet ([#306](https://github.com/valtoryn/warehouse-robotics/issues/306)).
 
 For ROS 2 and simulation changes, also build the workspace with `colcon build` in a sourced ROS 2 Jazzy environment and run the relevant integration tool, such as `tools/run_spike.py`, `tools/run_scenarios.py`, or `tools/run_multi_robot_check.py`. State exactly which commands ran and where. Do not say a check passed if it was not executed.
 
@@ -114,6 +150,12 @@ Do not claim that a component is safe around people, that a safety function is i
 You may use AI coding tools. The rules are the same as for any change: you are responsible for everything you submit, it must be correct and tested, and the claims in it must be backed by evidence you can show.
 
 **Contributors who are not project maintainers must disclose AI assistance in the pull request description.** The pull-request template has a section for it: say whether you used a tool, which tool and model, and what it did (code, tests, documentation, review). Confirm that you reviewed every line, ran the checks yourself and can explain the change. Disclosure is about transparency, not a penalty; AI-assisted pull requests are welcome. A pull request whose AI use turns out to be undisclosed, or that the author cannot explain, may be closed. Put the disclosure in the description only; do not add AI tools as commit co-authors or trailers. Point the tool at [AGENTS.md](AGENTS.md); it summarizes these rules for agents (the project owner's permanent rules are in [CLAUDE.md](CLAUDE.md) and win if they differ). Do not add an AI tool as a commit co-author or contributor; the person who submits a change is its author.
+
+### Automatic reviews
+
+Review tools such as Sourcery and Greptile may comment on your pull request. Their comments are suggestions and can be wrong: fix what is right, and answer in one line when you disagree. A maintainer decides about the merge.
+
+The description of a pull request belongs to its author. Review tools must not change or remove what you wrote; if one does, restore your text and tell us in a comment. Text that a tool adds does not replace your own AI disclosure and confirmation.
 
 ## Documentation
 

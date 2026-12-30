@@ -366,7 +366,7 @@ class WiringTests(unittest.TestCase):
         runner = self.read("tools/run_scenarios.py")
         self.assertIn("def simulation_is_ready", runner)
         self.assertIn("action_listed and simulation_is_ready", runner)
-        self.assertIn("ros2 lifecycle get /bt_navigator", runner)
+        self.assertIn('"timeout", "10", "ros2", "lifecycle", "get", "/bt_navigator"', runner)
 
     def test_ci_runs_the_scenarios_with_the_gate(self):
         workflow = self.read(".github/workflows/simulation.yml")

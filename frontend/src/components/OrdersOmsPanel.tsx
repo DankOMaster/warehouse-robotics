@@ -12,6 +12,9 @@ export function OrdersOmsPanel() {
   const [customer, setCustomer] = useState('Acme Robotics');
   const [priority, setPriority] = useState('HIGH');
   const [dropoff, setDropoff] = useState('drop_1');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterPriority, setFilterPriority] = useState('');
+  const [filterSku, setFilterSku] = useState('');
   const [draftSkus, setDraftSkus] = useState<{ sku: string; quantity: number }[]>([
     { sku: 'SKU-102', quantity: 2 },
     { sku: 'SKU-104', quantity: 1 },
@@ -19,12 +22,16 @@ export function OrdersOmsPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await api.getOmsOrders();
+      const res = await api.getFulfillmentOrders({
+        status: filterStatus || undefined,
+        priority: filterPriority || undefined,
+        sku: filterSku.trim() || undefined,
+      });
       setOrders(res.orders);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [filterStatus, filterPriority, filterSku]);
 
   useEffect(() => {
     refresh();
@@ -35,13 +42,14 @@ export function OrdersOmsPanel() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.createOmsOrder({
+      await api.createFulfillmentOrder({
         customer_name: customer,
         priority,
         dropoff_node: dropoff,
         items: draftSkus.filter((i) => i.sku.trim()),
+        use_optimizer: true,
       });
-      showToast(`Created multi-item order for ${customer}`);
+      showToast(`Created & reserved order for ${customer}`);
       refresh();
     } catch (err) {
       showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
@@ -104,7 +112,32 @@ export function OrdersOmsPanel() {
         </button>
       </form>
 
-      <div className="scrollbar-thin max-h-[340px] space-y-2 overflow-y-auto pr-1">
+      <div className="grid grid-cols-3 gap-1">
+        <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 font-mono text-[10px]">
+          <option value="">All Status</option>
+          <option value="QUEUED">QUEUED</option>
+          <option value="PICKING">PICKING</option>
+          <option value="PACKING">PACKING</option>
+          <option value="FULFILLED">FULFILLED</option>
+          <option value="FAILED">FAILED</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+        <select value={filterPriority} onChange={(e) => setFilterPriority(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 font-mono text-[10px]">
+          <option value="">All Prio</option>
+          <option value="LOW">LOW</option>
+          <option value="NORMAL">NORMAL</option>
+          <option value="HIGH">HIGH</option>
+          <option value="URGENT">URGENT</option>
+        </select>
+        <input
+          value={filterSku}
+          onChange={(e) => setFilterSku(e.target.value)}
+          placeholder="SKU filter"
+          className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 font-mono text-[10px]"
+        />
+      </div>
+
+      <div className="scrollbar-thin max-h-[310px] space-y-2 overflow-y-auto pr-1">
         {orders.map((o) => (
           <div key={o.customer_order_id} className="rounded-lg border border-slate-800 bg-[#080d16] p-2.5">
             <div className="flex items-center justify-between">
@@ -114,6 +147,14 @@ export function OrdersOmsPanel() {
               </div>
               <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">{o.status}</span>
             </div>
+            {(o.packing_station || o.zone) && (
+              <div className="mt-1 font-mono text-[9px] text-slate-500">
+                {o.zone ? `${o.zone}` : ''}{o.packing_station ? ` · pack: ${o.packing_station}` : ''}{o.fulfillment_time_s != null ? ` · ${o.fulfillment_time_s}s` : ''}
+              </div>
+            )}
+            {o.failure_reason && (
+              <div className="mt-1 rounded bg-rose-950/40 px-1.5 py-0.5 text-[9px] text-rose-300">{o.failure_reason}</div>
+            )}
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800">
               <div className="h-full bg-cyan-400 transition-all" style={{ width: `${o.progress_pct}%` }} />
             </div>
@@ -129,7 +170,7 @@ export function OrdersOmsPanel() {
               {o.status !== 'FULFILLED' && o.status !== 'CANCELLED' && (
                 <button
                   type="button"
-                  onClick={() => api.cancelOmsOrder(o.customer_order_id).then(refresh)}
+                  onClick={() => api.cancelFulfillmentOrder(o.customer_order_id).then(refresh)}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-rose-500/15 py-1 text-[10px] text-rose-300"
                 >
                   <XCircle className="h-3 w-3" /> Cancel
@@ -138,7 +179,7 @@ export function OrdersOmsPanel() {
               {(o.status === 'FAILED' || o.status === 'PARTIAL' || o.status === 'CANCELLED') && (
                 <button
                   type="button"
-                  onClick={() => api.retryOmsOrder(o.customer_order_id).then(() => { showToast(`Retried ${o.customer_order_id}`); refresh(); })}
+                  onClick={() => api.retryFulfillmentOrder(o.customer_order_id).then(() => { showToast(`Retried ${o.customer_order_id}`); refresh(); }).catch((err) => showToast(`Error: ${err instanceof Error ? err.message : String(err)}`))}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-amber-500/20 py-1 text-[10px] text-amber-200"
                 >
                   <RotateCcw className="h-3 w-3" /> Recover

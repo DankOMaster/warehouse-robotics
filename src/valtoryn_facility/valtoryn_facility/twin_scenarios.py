@@ -63,10 +63,12 @@ class ScenarioMixin(_Host):
                 self.estop_reason = ""
                 self.robot_estops.clear()
                 self._paused_before_estop.clear()
+                self._paused_before_maintenance.clear()
                 self._synced_blocks = {"edges": {}, "nodes": {}}
                 self.obstacles.clear()
                 self._trails.clear()
                 self._prev_dist.clear()
+                self._total_dist.clear()
                 self._energy_wh.clear()
                 self._idle_energy_wh.clear()
                 self._charged_wh.clear()
@@ -107,6 +109,9 @@ class ScenarioMixin(_Host):
                 self.coordination.reset()
                 self.maintenance.reset()
                 self.oms.reset()
+                self.platform.reset()
+                self.intelligence.reset()
+                self.fulfillment.reset()
                 self.custom_shelves = []
                 self._log("system", f"Simulation reset with {robot_count} AMRs")
                 return {"robot_count": robot_count, "sim_time": 0.0}
@@ -151,10 +156,14 @@ class ScenarioMixin(_Host):
         return {"scenario": spec.to_dict(), "state": self.v2_state()}
 
     def run_custom_scenario(self, payload: dict[str, Any]) -> dict[str, Any]:
-        spec = self.builder.validate(payload)
-        self.reset_simulation(robot_count=len(spec["robots"]))
+        spec = self.builder.validate(
+            payload,
+            valid_nodes=self.facility.nodes,
+            valid_edges=self.facility.edges,
+        )
         with self.service._lock:
             with self._lock:
+                self.reset_simulation(robot_count=len(spec["robots"]))
                 self.active_scenario = spec["name"]
                 self.algorithm = spec["algorithm"]  # type: ignore[assignment]
                 self.warehouse_dims = {"width_m": spec["width_m"], "depth_m": spec["depth_m"]}
@@ -165,7 +174,7 @@ class ScenarioMixin(_Host):
                 coord.robots.clear()
                 spawn_nodes = sorted(self.facility.nodes)
                 for idx, r in enumerate(spec["robots"]):
-                    nid = r["at_node"] if r["at_node"] in self.facility.nodes else spawn_nodes[idx % len(spawn_nodes)]
+                    nid = r["at_node"] or spawn_nodes[idx % len(spawn_nodes)]
                     coord.robots[r["robot_id"]] = RobotState(
                         robot_id=r["robot_id"],
                         at_node=nid,
@@ -177,14 +186,12 @@ class ScenarioMixin(_Host):
                 for obs in spec["obstacles"]:
                     if obs.get("edge_ids") or obs.get("node_ids"):
                         self.add_obstacle(obs)
-        for task in spec["tasks"]:
-            p = task["pickup_node"] if task["pickup_node"] in self.facility.nodes else next(iter(self.facility.nodes))
-            d = task["dropoff_node"] if task["dropoff_node"] in self.facility.nodes else next(iter(reversed(list(self.facility.nodes))))
-            self.create_v2_task(
-                pickup_node=p,
-                dropoff_node=d,
-                priority=task["priority"],
-                sku=task["sku"] or None,
-            )
+                for task in spec["tasks"]:
+                    self.create_v2_task(
+                        pickup_node=task["pickup_node"],
+                        dropoff_node=task["dropoff_node"],
+                        priority=task["priority"],
+                        sku=task["sku"] or None,
+                    )
         self._log("scenario", f"Launched custom scenario '{spec['name']}'")
         return {"scenario": spec, "state": self.v2_state()}

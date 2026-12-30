@@ -36,7 +36,7 @@ class StateMixin(_Host):
             avg_delivery_s = round(sum(durations) / len(durations), 2) if durations else 0.0
             throughput_per_hr = round((len(completed) / t) * 3600.0, 1) if len(completed) else 0.0
 
-            total_dist = round(sum(self._prev_dist.values()), 2)
+            total_dist = round(sum(self._total_dist.values()), 2)
             avg_dist = round(total_dist / max(1, len(coord.robots)), 2)
             total_energy_wh = round(sum(self._energy_wh.values()), 2)
             idle_energy_wh = round(sum(self._idle_energy_wh.values()), 2)
@@ -106,7 +106,7 @@ class StateMixin(_Host):
                 mp = maint_by_id[rid]
                 uptime = round(max(0.0, min(100.0, ((t - mp["downtime_s"]) / t) * 100.0)), 1)
                 done_count = sum(1 for o in completed if o.robot_id == rid)
-                dist_m = round(self._prev_dist.get(rid, 0.0), 2)
+                dist_m = round(self._total_dist.get(rid, 0.0), 2)
                 robot_comparison.append(
                     {
                         "robot_id": rid,
@@ -249,7 +249,7 @@ class StateMixin(_Host):
                         "current_order_id": order.order_id if order else None,
                         "charging": ct is not None,
                         "charging_docked": bool(ct and ct.docked),
-                        "distance_traveled_m": round(self._prev_dist.get(rid, 0.0), 2),
+                        "distance_traveled_m": round(self._total_dist.get(rid, 0.0), 2),
                         "energy_consumed_wh": round(self._energy_wh.get(rid, 0.0), 2),
                         "eta_seconds": eta,
                         "route_nodes": route_nodes,
@@ -310,6 +310,12 @@ class StateMixin(_Host):
                 "coordination": self.coordination.snapshot(),
                 "maintenance_summary": self.maintenance.snapshot(sorted(coord.robots))["summary"],
                 "oms_summary": self.oms.summary(),
+                "platform_sync": self.platform.sync.health(),
+                "intelligence": self.intelligence.snapshot(include_routes=False),
+                "fulfillment_metrics": self.fulfillment.metrics(),
+                "packing_stations": self.fulfillment.packing.snapshot(self.now()),
+                "inventory_heatmap": self.fulfillment.reservations.heatmap_by_node(),
+                "zone_occupancy": self.fulfillment.zone_occupancy(),
                 "snapshots_count": len(self.snapshots.list_snapshots()),
                 "replay_frames_count": len(self.snapshots.get_frames(limit=360)),
                 "assistant_mode": self.assistant.mode,

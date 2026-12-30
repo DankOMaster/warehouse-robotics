@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The modules that mypy is told to ignore only get fewer (roadmap Phase 4).
+"""The modules that mypy is told to ignore only get fewer.
 
 ``pyproject.toml`` lists modules under ``[[tool.mypy.overrides]]`` with
 ``ignore_errors = true``. Each is a module whose type errors nobody has fixed yet. This is

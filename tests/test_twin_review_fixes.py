@@ -396,6 +396,77 @@ class BadInputTests(unittest.TestCase):
                 self.assertEqual(status, 201, payload)
                 self.assertIn("order_id", payload["order"])
 
+    def assert_refuses_non_booleans(self, path, field, state, body=None):
+        """Every value that is not a JSON boolean is a 400 and leaves ``state()`` as it was."""
+        before = state()
+        for bad in (None, 0, 1, "false"):
+            with self.subTest(path=path, field=field, value=bad):
+                status, payload = call(self.server, "POST", path, {**(body or {}), field: bad})
+                self.assertEqual(state(), before)
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn(field, payload["error"]["detail"])
+
+    def estop_state(self, rid):
+        return rid in self.twin.robot_estops, rid in self.service.coordinator.paused
+
+    def test_only_an_explicit_false_releases_a_stopped_robot(self):
+        rid = sorted(self.service.coordinator.robots)[0]
+        path = f"/v2/robots/{rid}/estop"
+        self.twin.set_robot_estop(rid, True)
+        self.assertEqual(self.estop_state(rid), (True, True))
+        self.assert_refuses_non_booleans(path, "active", lambda: self.estop_state(rid))
+        self.assertEqual(self.estop_state(rid), (True, True))
+        status, payload = call(self.server, "POST", path, {"active": False})
+        self.assertEqual((status, payload["estop"]), (200, False))
+        self.assertEqual(self.estop_state(rid), (False, False))
+
+    def test_a_robot_is_stopped_by_true_or_a_missing_field_only(self):
+        rid = sorted(self.service.coordinator.robots)[0]
+        path = f"/v2/robots/{rid}/estop"
+        self.assert_refuses_non_booleans(path, "active", lambda: self.estop_state(rid))
+        for body in ({}, {"active": True}):
+            with self.subTest(body=body):
+                self.twin.set_robot_estop(rid, False)
+                status, payload = call(self.server, "POST", path, body)
+                self.assertEqual((status, payload["estop"]), (200, True))
+                self.assertEqual(self.estop_state(rid), (True, True))
+
+    def test_auto_assign_changes_only_on_a_boolean(self):
+        for body, expected in (({"enabled": False}, False), ({}, True), ({"enabled": True}, True)):
+            with self.subTest(body=body):
+                self.twin.auto_assign = not expected
+                status, payload = call(self.server, "POST", "/v2/auto-assign", body)
+                self.assertEqual((status, payload), (200, {"auto_assign": expected}))
+                self.assert_refuses_non_booleans("/v2/auto-assign", "enabled", lambda: self.twin.auto_assign)
+
+    def test_a_task_with_a_non_boolean_auto_dispatch_is_not_created(self):
+        route = {"pickup_node": "pick_1", "dropoff_node": "drop_1"}
+        self.assert_refuses_non_booleans(
+            "/v2/tasks", "auto_dispatch", lambda: len(self.service.coordinator.orders), route
+        )
+
+    def test_a_task_without_auto_dispatch_follows_the_auto_assign_setting(self):
+        for setting, field, assigned in (
+            (False, {}, False),
+            (True, {"auto_dispatch": False}, False),
+            (True, {}, True),
+        ):
+            with self.subTest(auto_assign=setting, field=field):
+                self.twin.clear_pending_tasks()
+                self.twin.auto_assign = setting
+                body = {"pickup_node": "pick_1", "dropoff_node": "drop_1", **field}
+                status, payload = call(self.server, "POST", "/v2/tasks", body)
+                self.assertEqual(status, 201, payload)
+                self.assertEqual(bool(payload["order"]["robot_id"]), assigned)
+
+    def test_an_explicit_auto_dispatch_overrides_the_auto_assign_setting(self):
+        self.twin.auto_assign = False
+        body = {"pickup_node": "pick_1", "dropoff_node": "drop_1", "auto_dispatch": True}
+        status, payload = call(self.server, "POST", "/v2/tasks", body)
+        self.assertEqual(status, 201, payload)
+        self.assertTrue(payload["order"]["robot_id"])
+
 
 class WheelContentTests(unittest.TestCase):
     INDEX = (

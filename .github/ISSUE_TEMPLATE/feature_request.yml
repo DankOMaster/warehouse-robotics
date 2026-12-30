@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        New planners, UI panels, simulated subsystems, ROS packages and dependencies are on hold while the project reduces its quality debt (see ROADMAP.md). Proposals are still welcome: a clear problem statement now makes a good decision later. For a quick question, use Discussions instead.
+        New planners, UI panels, simulated subsystems, ROS packages and dependencies are on hold in phase 1, which corrects the existing software first (see ROADMAP.md). Proposals are still welcome: a clear problem statement now makes a good decision later. For a quick question, use Discussions instead.
   - type: textarea
     id: problem
     attributes:
@@ -39,7 +39,7 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I read ROADMAP.md and this is not already planned or on hold for a stated reason.
+        - label: I read ROADMAP.md and this is not already a step of a phase or on hold for a stated reason.
           required: true
         - label: I searched the existing issues and discussions.
           required: true

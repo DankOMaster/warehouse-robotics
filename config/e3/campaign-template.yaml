@@ -29,6 +29,15 @@ ground_truth:
   uncertainty_m: 0.01               # replace with the measured uncertainty
   clock_sync: "<how pose streams were synchronised (PTP/NTP/trigger)>"
 
+# Fault-injection checks run during the campaign (VALIDATION_STRATEGY section
+# 2.6). List every check; a report with status pass needs at least one entry
+# with result pass, so replace the template row before a real run.
+fault_injection:
+  - id: "FI-01"
+    fault: "<fault injected, e.g. CAN cable disconnect during motion>"
+    expected_reaction: "<reaction checked against docs/engineering/FAULT_REACTION_MATRIX.md>"
+    result: "not_run"
+
 conditions:
   - id: "concrete-0kg-0p3-straight"
     floor: "concrete"

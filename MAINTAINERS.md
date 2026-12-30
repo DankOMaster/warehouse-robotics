@@ -25,14 +25,33 @@ Maintainer status describes project responsibilities. It does not, by itself,
 assign or transfer copyright, grant trademark rights, or make a maintainer the
 author of every individual file.
 
+### Reviewing a pull request
+
+1. Give every pull request from outside a first review within 12 hours, or within 24 hours on a busy day. The [review times](CONTRIBUTING.md#review-times) allow 7 days for rare cases.
+2. Read the change before you approve its workflow run.
+3. Test it merged with the current `main`, and check that a new test fails without the change.
+4. Say exactly what is missing, and use "Request changes" when something must change before the merge.
+5. Check that the author disclosed AI use and confirmed the review of the change.
+
 ### After merging a pull request
 
 1. Add a line to [CHANGELOG.md](CHANGELOG.md) if a user can notice the change. Name an outside author and link the pull request.
 2. Update [IMPLEMENTATION_STATUS.md](docs/engineering/IMPLEMENTATION_STATUS.md) and the related document if behaviour or evidence changed.
 3. If the change closes an audit finding, add it to the resolution log of the audit.
-4. Remove closed issues from [ROADMAP.md](ROADMAP.md).
+4. Remove closed issues from [ROADMAP.md](ROADMAP.md) and the [development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md). Give a new issue the milestone of its phase.
 
 Several merges can share one documentation change.
+
+### Operational review and status-doc ownership
+
+| Artifact / cadence | Owner | Required review / trigger |
+|---|---|---|
+| `CHANGELOG.md`, `ROADMAP.md`, `IMPLEMENTATION_STATUS.md` | Project maintainers (Ram Bhogesara, Pandit Bhavik) | Every behavior/evidence change, regression, or claim narrowing |
+| Validated-configurations & interoperability matrix | Project maintainers | Passing promoted calibration/simulation record or downgrade after incident |
+| `config/safety/l0-l4-mapping.yaml`, `hazard-log.yaml`, `SAFETY_DISCLAIMER.md` | Project maintainers (technical accuracy); qualified independent assessor (for `L4` only) | Any safety-adjacent code change, hardware addition, or external assessment |
+| `config/field_ops/regression-catalog.yaml` & CI checks | Project maintainers | Every `SEV-1`/`SEV-2` incident, near-miss, or resolved audit issue |
+| Calibration artifacts (`check_field_ops.py --check-calibration`) | Project maintainers | Per field campaign / post-maintenance; never auto-promoted from `E0`/`E1` |
+| Incident records & 5-yr / 10-yr audit retention | Site operator (capture) + maintainers (triage/archive) + safety owner (`SEV-1` clearance) | Every `SEV-1`/`SEV-2`/`SEV-3` event |
 
 ## Copyright and authorship
 

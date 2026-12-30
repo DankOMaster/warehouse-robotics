@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROS 2 bridge between the Valtoryn fleet coordinator and Nav2 (Phase 4).
+"""ROS 2 bridge between the Valtoryn fleet coordinator and Nav2.
 
 This node is the first real consumer/producer pair for the facility layer:
 
@@ -82,7 +82,7 @@ def _capabilities() -> dict[str, Capability]:
             name,
             "navigation" if name.startswith("navigation") else "traffic",
             verified=True,
-            verification_ref="ci:generated/scenario_report.json (Phase 3 simulation)",
+            verification_ref="ci:generated/scenario_report.json (single-robot simulation)",
         )
         for name in MOVE_CAPABILITIES
     }

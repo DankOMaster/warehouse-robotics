@@ -14,9 +14,11 @@
     "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
     "pilot_id": {"type": "string", "minLength": 3},
     "site": {"type": "string", "minLength": 2},
+    "robot": {"type": "string", "minLength": 2},
+    "variant": {"type": "string", "minLength": 2},
     "phase5_closure": {
       "type": "string", "minLength": 3,
-      "description": "SP-1: reference to the Phase 5 closure record (bench evidence, #18-#20)."
+      "description": "SP-1: reference to the closure record of the drive bench (bench evidence, #18-#20)."
     },
     "e3_report": {
       "type": "string", "minLength": 3,
@@ -63,6 +65,38 @@
           "missions": {"type": "integer", "minimum": 1},
           "repeats": {"type": "integer", "minimum": 1}
         }
+      }
+    },
+    "site_survey_checklist": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional machine-readable completion record for SITE_PILOT section 2 SP-5 survey items.",
+      "properties": {
+        "floor_condition": {"type": "boolean"},
+        "aisle_widths_measured": {"type": "boolean"},
+        "obstacles_mapped": {"type": "boolean"},
+        "charging_zones_verified": {"type": "boolean"},
+        "network_coverage_logged": {"type": "boolean"}
+      }
+    },
+    "instrumentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional instrumentation verification record for SITE_PILOT section 3.",
+      "properties": {
+        "ground_truth_pose": {"type": "string", "minLength": 2},
+        "clock_sync": {"type": "string", "minLength": 2},
+        "log_format": {"type": "string", "enum": ["jsonl", "mcap", "rosbag2"]}
+      }
+    },
+    "sim_baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional matched simulation baseline reference for the same site layout (F17/F20).",
+      "properties": {
+        "layout_id": {"type": "string", "minLength": 2},
+        "log_ref": {"type": "string", "minLength": 3},
+        "traffic_profile": {"type": "string"}
       }
     }
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Allan variance analysis for IMU commissioning (Phase 5).
+"""Allan variance analysis for IMU commissioning.
 
 Computes the overlapping Allan deviation of uniformly-sampled IMU rate
 data (gyro and accelerometer channels) and extracts the standard noise

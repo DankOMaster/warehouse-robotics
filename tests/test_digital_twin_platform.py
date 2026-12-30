@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""Tests for digital-twin sync, persistent replay, multi-warehouse isolation,
+layout validation, scenario reproducibility, deployment validation, and HTTP APIs.
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from valtoryn_facility.api import make_server
+from valtoryn_facility.coordinator import FleetCoordinator
+from valtoryn_facility.deployment_config import evaluate_deployment
+from valtoryn_facility.dispatch import RobotState
+from valtoryn_facility.facility_model import load_facility
+from valtoryn_facility.layout_editor import export_layout, import_layout, validate_layout
+from valtoryn_facility.order_service import OrderService
+from valtoryn_facility.replay_sessions import SessionReplayStore
+from valtoryn_facility.scenario_builder import ScenarioBuilderStore
+from valtoryn_facility.sim import LiveSimController
+from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
+from valtoryn_facility.twin_sync import SyncConfig, TwinSyncEngine
+from valtoryn_facility.warehouse_registry import WarehouseRegistry
+
+ROOT = Path(__file__).resolve().parents[1]
+AI2_MAP = ROOT / "facilities" / "warehouse_ai2.yaml"
+REF_MAP = ROOT / "facilities" / "warehouse_ref.yaml"
+
+
+def _make_service(facility_path: Path = AI2_MAP, robot_count: int = 4) -> OrderService:
+    facility = load_facility(facility_path)
+    spawns = sorted(facility.nodes.values(), key=lambda n: (0 if n.node_type == "charging" else 1, n.id))
+    robots = {
+        f"amr_{i + 1:02d}": RobotState(
+            robot_id=f"amr_{i + 1:02d}",
+            at_node=spawns[i % len(spawns)].id,
+            capabilities=dict(DEFAULT_ROBOT_CAPS),
+            available=True,
+            battery=0.9,
+        )
+        for i in range(robot_count)
+    }
+    coord = FleetCoordinator(facility, robots, avoid_occupied_nodes=False)
+    sim = LiveSimController(coord, dt=0.25, speed=1.0, resolve_deadlocks=True)
+    svc = OrderService(facility, coord, clock=sim.clock, sim_controller=sim)
+    sim.attach_service(svc)
+    return svc
+
+
+def _sample_state(sim_time: float, *, battery: float = 0.85, units: int = 100, dup_robot: bool = False) -> dict:
+    robots = [
+        {
+            "robot_id": "amr_01",
+            "at_node": "pick_1",
+            "pose": {"x": 1.0, "y": 2.0, "theta": 0.0},
+            "battery": battery,
+            "battery_pct": round(battery * 100, 1),
+            "status": "IDLE",
+        }
+    ]
+    if dup_robot:
+        robots.append(dict(robots[0]))
+    return {
+        "sim": {"sim_time": sim_time},
+        "robots": robots,
+        "orders": [{"order_id": "ord-1", "state": "PENDING", "robot_id": None}],
+        "inventory_summary": {"total_units": units},
+        "analytics": {
+            "tasks_completed": int(sim_time // 5),
+            "throughput_per_hour": 12.0,
+            "avg_delivery_time_s": 10.0,
+            "fleet_utilization_pct": 50.0,
+            "total_distance_m": sim_time * 0.5,
+            "total_energy_wh": sim_time * 0.1,
+        },
+    }
+
+
+class TestTwinSyncEngine(unittest.TestCase):
+    def test_ingest_checksum_staleness_and_reconnect(self) -> None:
+        eng = TwinSyncEngine("wh_a", SyncConfig(update_hz=4.0, stale_after_s=2.0, disconnect_after_s=6.0))
+        self.assertEqual(eng.health(now_wall=100.0)["sync_state"], "WAITING")
+
+        h1 = eng.ingest_state(_sample_state(1.0), wall_time=100.0)
+        self.assertEqual(h1["sync_state"], "SYNCED")
+        self.assertEqual(h1["data_origin"], "simulated")
+        self.assertFalse(h1["is_live_physical"])
+        self.assertTrue(h1["consistency_ok"])
+        c1 = h1["state_checksum"]
+
+        h2 = eng.ingest_state(_sample_state(2.0), wall_time=101.0)
+        self.assertEqual(h2["state_checksum"], c1)
+        h3 = eng.ingest_state(_sample_state(3.0, battery=0.5), wall_time=101.5)
+        self.assertNotEqual(h3["state_checksum"], c1)
+
+        # Staleness and disconnect transitions
+        self.assertEqual(eng.health(now_wall=104.0)["sync_state"], "STALE")
+        self.assertTrue(eng.health(now_wall=104.0)["stale"])
+        self.assertEqual(eng.health(now_wall=108.0)["sync_state"], "DISCONNECTED")
+
+        # Reconnect tracking
+        eng.mark_disconnected("link drop", wall_time=109.0)
+        self.assertEqual(eng.health(now_wall=109.1)["sync_state"], "DISCONNECTED")
+        hr = eng.ingest_state(_sample_state(4.0), wall_time=110.0)
+        self.assertEqual(hr["sync_state"], "SYNCED")
+        self.assertEqual(hr["reconnect_count"], 1)
+
+    def test_regression_drop_and_consistency_violations(self) -> None:
+        eng = TwinSyncEngine("wh_a")
+        eng.ingest_state(_sample_state(10.0), wall_time=100.0)
+        hr = eng.ingest_state(_sample_state(5.0), origin="simulated", wall_time=101.0)
+        self.assertEqual(hr["dropped_updates"], 1)
+        self.assertEqual(hr["last_sim_time"], 10.0)
+        self.assertFalse(hr["consistency_ok"])
+
+        # Replayed frames are allowed to step backwards in time
+        hrep = eng.ingest_state(_sample_state(2.0), origin="replayed", wall_time=102.0)
+        self.assertEqual(hrep["sync_state"], "REPLAY")
+        self.assertEqual(hrep["last_sim_time"], 2.0)
+
+        hbad = eng.ingest_state(_sample_state(3.0, battery=1.5, units=-5, dup_robot=True), wall_time=103.0)
+        self.assertFalse(hbad["consistency_ok"])
+        joined = " ".join(hbad["consistency_issues"])
+        self.assertIn("duplicate robot_id", joined)
+        self.assertIn("battery out of", joined)
+        self.assertIn("negative total inventory", joined)
+
+        with self.assertRaises(ValueError):
+            eng.ingest_state(_sample_state(4.0), origin="unknown")
+
+        # Missing robot_id, duplicate order_id, manual reconnect, and reset
+        st_edge = _sample_state(5.0)
+        st_edge["robots"].append({"at_node": "pick_1"})
+        st_edge["orders"].append({"order_id": "ord-1", "state": "PENDING"})
+        h_edge = eng.ingest_state(st_edge, wall_time=104.0)
+        self.assertFalse(h_edge["consistency_ok"])
+        edge_issues = " ".join(h_edge["consistency_issues"])
+        self.assertIn("missing robot_id", edge_issues)
+        self.assertIn("duplicate order_id", edge_issues)
+
+        eng.mark_disconnected("manual test", wall_time=105.0)
+        h_rec = eng.reconnect(wall_time=106.0)
+        self.assertEqual(h_rec["sync_state"], "SYNCED")
+        self.assertEqual(h_rec["reconnect_count"], 1)
+
+        eng.reset()
+        self.assertEqual(eng.health(now_wall=107.0)["sync_state"], "WAITING")
+
+
+class TestSessionReplayStore(unittest.TestCase):
+    def test_record_replay_isolation_compare_export_and_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "replays.sqlite3"
+            store = SessionReplayStore(db, max_sessions_per_warehouse=3)
+            try:
+                s1 = store.start_session("wh_a", "Run A", seed=42, config={"alg": "astar"})
+                s2 = store.start_session("wh_a", "Run B", seed=99, config={"alg": "congestion_astar"})
+                for t in (1.0, 6.0, 11.0):
+                    store.record_frame(s1["session_id"], "wh_a", _sample_state(t))
+                for t in (1.0, 6.0, 11.0, 16.0):
+                    store.record_frame(s2["session_id"], "wh_a", _sample_state(t))
+                store.record_event(s1["session_id"], "wh_a", sim_time=6.0, event_type="task_done", summary="ok")
+                store.stop_session(s1["session_id"], "wh_a")
+                store.stop_session(s2["session_id"], "wh_a")
+
+                page = store.get_frames(s1["session_id"], "wh_a", limit=2, offset=1)
+                self.assertEqual(page["total"], 3)
+                self.assertEqual(page["count"], 2)
+                self.assertEqual(page["data_origin"], "replayed")
+                self.assertFalse(page["is_live"])
+                for frame in page["frames"]:
+                    self.assertEqual(frame["data_origin"], "replayed")
+                    self.assertFalse(frame["is_live"])
+
+                # Cross-warehouse isolation
+                with self.assertRaises(KeyError):
+                    store.get_frames(s1["session_id"], "wh_b")
+                self.assertEqual(store.list_sessions("wh_b"), [])
+
+                cmp_res = store.compare_sessions(s1["session_id"], s2["session_id"], "wh_a")
+                self.assertEqual(cmp_res["data_origin"], "replayed")
+                self.assertEqual(cmp_res["delta"]["tasks_completed"], 1)
+
+                exp = store.export_session(s1["session_id"], "wh_a")
+                self.assertFalse(exp["is_live"])
+                self.assertEqual(len(exp["frames"]), 3)
+                self.assertEqual(len(exp["events"]), 1)
+
+                # Retention pruning (max 3 per warehouse)
+                store.start_session("wh_a", "Run C")
+                store.start_session("wh_a", "Run D")
+                self.assertEqual(len(store.list_sessions("wh_a")), 3)
+
+                # Online SQLite backup and reload
+                bak = Path(tmp) / "backup.sqlite3"
+                store.backup_to(bak)
+                self.assertTrue(bak.is_file())
+                reloaded = SessionReplayStore(bak)
+                try:
+                    self.assertEqual(len(reloaded.list_sessions("wh_a")), 3)
+                finally:
+                    reloaded.close()
+
+                # Edge paths: blank warehouse_id, active session lookup, unknown IDs, time window filter
+                with self.assertRaises(ValueError):
+                    store.start_session("   ")
+                s_act = store.start_session("wh_filter", "Filter Run")
+                self.assertEqual(store.active_session_id("wh_filter"), s_act["session_id"])
+                for t in (2.0, 5.0, 9.0):
+                    store.record_frame(s_act["session_id"], "wh_filter", _sample_state(t))
+                window = store.get_frames(s_act["session_id"], "wh_filter", from_t=4.0, to_t=8.0)
+                self.assertEqual(window["count"], 1)
+                self.assertEqual(window["frames"][0]["sim_time"], 5.0)
+                with self.assertRaises(KeyError):
+                    store.stop_session("ses-missing", "wh_filter")
+                with self.assertRaises(KeyError):
+                    store.record_frame("ses-missing", "wh_filter", _sample_state(1.0))
+            finally:
+                store.close()
+
+
+class TestWarehouseRegistry(unittest.TestCase):
+    def test_multi_warehouse_isolation_and_comparison(self) -> None:
+        primary = _make_service(AI2_MAP, robot_count=4)
+        reg = WarehouseRegistry("site_primary", primary)
+        sec = reg.register_warehouse(
+            warehouse_id="site_ref",
+            name="Reference Site",
+            facility_path=REF_MAP,
+            robot_count=3,
+        )
+        self.assertEqual(sec["warehouse_id"], "site_ref")
+        self.assertEqual(sec["robot_count"], 3)
+
+        with self.assertRaises(ValueError):
+            reg.register_warehouse(warehouse_id="site_ref", facility_path=REF_MAP)
+        with self.assertRaises(ValueError):
+            reg.register_warehouse(warehouse_id="bad id!!", facility_path=REF_MAP)
+        with self.assertRaises(ValueError):
+            reg.register_warehouse(warehouse_id="site_missing", facility_path="facilities/nope.yaml")
+        with self.assertRaises(KeyError):
+            reg.get_service("site_unknown")
+        with self.assertRaises(KeyError):
+            reg.warehouse_summary("site_unknown")
+
+        # Mutate inventory on primary; secondary must remain untouched
+        before_sec_units = reg.warehouse_summary("site_ref")["inventory_units"]
+        primary.twin.inventory.replenish("SKU-101", 25)
+        after_sec_units = reg.warehouse_summary("site_ref")["inventory_units"]
+        self.assertEqual(before_sec_units, after_sec_units)
+
+        # Robot IDs are disjoint
+        p_ids = {r["robot_id"] for r in reg.warehouse_state("site_primary")["state"]["robots"]}
+        s_ids = {r["robot_id"] for r in reg.warehouse_state("site_ref")["state"]["robots"]}
+        self.assertEqual(p_ids & s_ids, set())
+
+        report = reg.cross_warehouse_report()
+        self.assertEqual(report["evidence"], "simulated")
+        self.assertEqual(report["warehouse_count"], 2)
+        self.assertEqual(report["totals"]["total_robots"], 7)
+        self.assertGreaterEqual(len(report["recommendations"]), 1)
+
+
+class TestLayoutEditor(unittest.TestCase):
+    def test_valid_layout_and_roundtrip(self) -> None:
+        facility = load_facility(AI2_MAP)
+        data = facility.to_dict()
+        res = validate_layout(data)
+        self.assertTrue(res["valid"], res["errors"])
+        self.assertEqual(res["summary"]["nodes"], len(facility.nodes))
+
+        j_text, j_mime = export_layout(facility, "json")
+        self.assertIn("json", j_mime)
+        j_imp = import_layout(j_text, "json")
+        self.assertTrue(j_imp["validation"]["valid"])
+        self.assertIsNotNone(j_imp["layout"])
+
+        y_text, y_mime = export_layout(facility, "yaml")
+        self.assertIn("yaml", y_mime)
+        y_imp = import_layout(y_text, "yaml")
+        self.assertTrue(y_imp["validation"]["valid"])
+
+    def test_invalid_layouts_rejected(self) -> None:
+        bad = {
+            "name": "",
+            "default_speed": -1,
+            "nodes": [
+                {"id": "n1", "node_type": "station", "pose": {"x": 0.0, "y": 0.0}},
+                {"id": "n1", "node_type": "station", "pose": {"x": float("nan"), "y": 0.0}},
+                {"id": "island", "node_type": "waypoint", "pose": {"x": 5.0, "y": 5.0}},
+            ],
+            "edges": [
+                {"id": "e1", "start_node": "n1", "end_node": "n1", "max_velocity": -2},
+                {"id": "e2", "start_node": "n1", "end_node": "missing"},
+            ],
+            "zones": [{"id": "z1", "zone_type": "invalid", "polygon": [[0, 0], [1, 1]]}],
+            "assets": [{"id": "a1", "asset_type": "pick_station", "parent_node": "nope"}],
+        }
+        res = validate_layout(bad)
+        self.assertFalse(res["valid"])
+        joined = "\n".join(res["errors"])
+        for needle in ("name", "default_speed", "duplicate node", "finite", "self-loop", "missing", "disconnected", "zone_type", "polygon", "parent_node"):
+            self.assertIn(needle, joined)
+
+        # Non-object layout, wrong collection types, malformed entries, and non-standard types
+        self.assertFalse(validate_layout("not-a-dict")["valid"])  # type: ignore[arg-type]
+        malformed = {
+            "name": "Malformed",
+            "nodes": "oops",
+            "edges": "oops",
+            "zones": "oops",
+            "assets": "oops",
+        }
+        self.assertFalse(validate_layout(malformed)["valid"])
+        entry_res = validate_layout(
+            {
+                "name": "Bad Entries",
+                "nodes": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "a", "node_type": "custom_pad", "pose": {"x": 0.0, "y": 0.0}},
+                    {"id": "b", "node_type": "waypoint", "pose": {"x": 1.0, "y": 0.0}},
+                ],
+                "edges": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "e1", "start_node": "a", "end_node": "b"},
+                    {"id": "e1", "start_node": "a", "end_node": "b"},
+                ],
+                "zones": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "z1", "zone_type": "keep_out", "polygon": [["x", 0], [1, 0], [0, 1]]},
+                    {"id": "z1", "zone_type": "keep_out", "polygon": [[0, 0], [1, 0], [0, 1]]},
+                ],
+                "assets": [
+                    "bad",
+                    {"id": ""},
+                    {"id": "a1", "asset_type": "custom_asset", "parent_node": "a"},
+                    {"id": "a1", "asset_type": "pick_station", "parent_node": "a"},
+                ],
+            }
+        )
+        self.assertFalse(entry_res["valid"])
+        self.assertEqual(len(entry_res["warnings"]), 2)
+
+
+class TestScenarioAndDeployment(unittest.TestCase):
+    def test_seeded_workload_reproducibility(self) -> None:
+        nodes = [f"pick_{i}" for i in range(1, 5)] + [f"drop_{i}" for i in range(1, 5)]
+        w1 = ScenarioBuilderStore.generate_seeded_workload(1234, nodes, 10, traffic_density="high")
+        w2 = ScenarioBuilderStore.generate_seeded_workload(1234, nodes, 10, traffic_density="high")
+        w3 = ScenarioBuilderStore.generate_seeded_workload(5678, nodes, 10, traffic_density="high")
+        self.assertEqual(w1, w2)
+        self.assertNotEqual(w1, w3)
+        self.assertEqual(len(w1), 10)
+
+        clean = ScenarioBuilderStore.validate(
+            {"name": "Seeded", "random_seed": 7, "traffic_density": "low", "order_count": 4},
+            valid_nodes=nodes,
+        )
+        self.assertEqual(clean["random_seed"], 7)
+        self.assertEqual(len(clean["tasks"]), 4)
+        with self.assertRaises(ValueError):
+            ScenarioBuilderStore.validate({"name": "Bad", "traffic_density": "extreme"})
+
+    def test_deployment_profiles(self) -> None:
+        dev = evaluate_deployment({"VALTORYN_PROFILE": "dev"})
+        self.assertTrue(dev["valid"])
+        self.assertEqual(dev["deployment_state"], "configured_not_verified_live")
+
+        prod_bad = evaluate_deployment({"VALTORYN_PROFILE": "prod", "VALTORYN_HOST": "0.0.0.0"})
+        self.assertFalse(prod_bad["valid"])
+
+        prod_ok = evaluate_deployment(
+            {
+                "VALTORYN_PROFILE": "prod",
+                "VALTORYN_API_TOKEN": "tok-placeholder-for-unit-test",
+                "VALTORYN_TLS_CERT": "/etc/ssl/cert.pem",
+                "VALTORYN_TLS_KEY": "/etc/ssl/key.pem",
+            }
+        )
+        self.assertTrue(prod_ok["valid"])
+
+        bad_vals = evaluate_deployment({"VALTORYN_PROFILE": "staging", "VALTORYN_PORT": "99999", "VALTORYN_SYNC_HZ": "100"})
+        self.assertFalse(bad_vals["valid"])
+        self.assertEqual(len(bad_vals["issues"]), 3)
+
+        bad_parse = evaluate_deployment(
+            {
+                "VALTORYN_PROFILE": "dev",
+                "VALTORYN_PORT": "abc",
+                "VALTORYN_SYNC_HZ": "fast",
+                "VALTORYN_STALE_AFTER_S": "never",
+            }
+        )
+        self.assertFalse(bad_parse["valid"])
+        self.assertEqual(len(bad_parse["issues"]), 3)
+        self.assertFalse(evaluate_deployment({"VALTORYN_PROFILE": "dev", "VALTORYN_STALE_AFTER_S": "0"})["valid"])
+
+
+class TestPlatformHttpApi(unittest.TestCase):
+    def setUp(self) -> None:
+        self.svc = _make_service(AI2_MAP, robot_count=3)
+        self.server: ThreadingHTTPServer = make_server(self.svc, host="127.0.0.1", port=0)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def _req(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        req = Request(f"http://127.0.0.1:{self.port}/api/v1{path}", data=data, headers=headers, method=method)
+        try:
+            with urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_end_to_end_platform_routes(self) -> None:
+        code, sync = self._req("GET", "/v2/platform/sync")
+        self.assertEqual(code, 200)
+        self.assertEqual(sync["warehouse_id"], "site_primary")
+
+        code, s1 = self._req("POST", "/v2/platform/sessions/start", {"name": "API Run 1", "seed": 42})
+        self.assertEqual(code, 201)
+        sid1 = s1["session"]["session_id"]
+        self.svc.twin.platform.on_tick(0.25)
+        self.svc.twin.platform.on_tick(0.25)
+        code, stopped = self._req("POST", f"/v2/platform/sessions/{sid1}/stop", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(stopped["session"]["status"], "COMPLETED")
+
+        code, s2 = self._req("POST", "/v2/platform/sessions/start", {"name": "API Run 2", "seed": 7})
+        self.assertEqual(code, 201)
+        sid2 = s2["session"]["session_id"]
+        self.svc.twin.platform.on_tick(0.25)
+        self._req("POST", f"/v2/platform/sessions/{sid2}/stop", {})
+
+        code, frames = self._req("GET", f"/v2/platform/sessions/{sid1}/frames?limit=10&offset=0")
+        self.assertEqual(code, 200)
+        self.assertEqual(frames["data_origin"], "replayed")
+        self.assertFalse(frames["is_live"])
+        self.assertGreaterEqual(frames["total"], 1)
+
+        code, exp = self._req("GET", f"/v2/platform/sessions/{sid1}/export")
+        self.assertEqual(code, 200)
+        self.assertFalse(exp["is_live"])
+
+        code, cmp_res = self._req("POST", "/v2/platform/sessions/compare", {"session_a": sid1, "session_b": sid2})
+        self.assertEqual(code, 200)
+        self.assertIn("delta", cmp_res)
+
+        code, wh = self._req(
+            "POST",
+            "/v2/platform/warehouses",
+            {"warehouse_id": "site_west", "name": "West Annex", "facility_path": "facilities/warehouse_ref.yaml", "robot_count": 2},
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(wh["warehouse"]["robot_count"], 2)
+
+        code, wh_list = self._req("GET", "/v2/platform/warehouses")
+        self.assertEqual(code, 200)
+        self.assertEqual(wh_list["count"], 2)
+
+        code, wh_cmp = self._req("GET", "/v2/platform/warehouses/compare")
+        self.assertEqual(code, 200)
+        self.assertEqual(wh_cmp["warehouse_count"], 2)
+
+        code, wh_st = self._req("GET", "/v2/platform/warehouses/site_west/state")
+        self.assertEqual(code, 200)
+        self.assertEqual(wh_st["warehouse_id"], "site_west")
+
+        code, val_ok = self._req("POST", "/v2/platform/layout/validate", {"layout": self.svc.facility.to_dict()})
+        self.assertEqual(code, 200)
+        self.assertTrue(val_ok["valid"])
+
+        with urlopen(f"http://127.0.0.1:{self.port}/api/v1/v2/platform/layout/export?format=json", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            exported = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(exported["name"], self.svc.facility.name)
+
+        code, dep = self._req("GET", "/v2/platform/deployment")
+        self.assertEqual(code, 200)
+        self.assertEqual(dep["deployment_state"], "configured_not_verified_live")
+
+        # Sessions listing + 400/404 error handlers
+        code, ses_list = self._req("GET", "/v2/platform/sessions")
+        self.assertEqual(code, 200)
+        self.assertGreaterEqual(ses_list["count"], 2)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/start", {"warehouse_id": "nope"})[0], 400)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/ses-missing/stop", {})[0], 404)
+        self.assertEqual(self._req("GET", "/v2/platform/sessions/ses-missing/frames")[0], 404)
+        self.assertEqual(self._req("GET", "/v2/platform/sessions/ses-missing/export")[0], 404)
+        self.assertEqual(self._req("POST", "/v2/platform/sessions/compare", {"session_a": "x", "session_b": "y"})[0], 404)
+        self.assertEqual(self._req("POST", "/v2/platform/warehouses", {"warehouse_id": "bad id!", "facility_path": "facilities/warehouse_ref.yaml"})[0], 400)
+        self.assertEqual(self._req("GET", "/v2/platform/warehouses/nope/state")[0], 404)
+
+        # Platform hub reset & stale active session guard
+        hub = self.svc.twin.platform
+        hub._active_session_id = "ses-deleted"
+        hub._tick_counter = 0
+        hub.on_tick(0.25)
+        self.assertIsNone(hub._active_session_id)
+        hub.reset()
+        self.assertEqual(hub.sync.health()["sync_state"], "WAITING")
+        from valtoryn_facility.twin_platform import _env_float
+        self.assertEqual(_env_float("VALTORYN_NONEXISTENT_TEST_VAR", 3.5), 3.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

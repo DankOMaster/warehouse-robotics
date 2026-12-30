@@ -1,0 +1,23 @@
+# Incident response and post-incident review record — TEMPLATE.
+# Not a real field incident. Replace every placeholder before filing a record.
+
+schema_version: "1.0.0"
+incident_id: "INC-TEMPLATE-000"
+category: "functional"
+severity: "SEV-2"
+site_id: "site_template"
+robot_variant: "diff-v1"
+commit_sha: "0000000"
+detected_at_utc: "2026-01-01T00:00:00Z"
+status: "template"
+summary: "Template placeholder — describe observed facts only, never guesses."
+timeline:
+  - timestamp_utc: "2026-01-01T00:00:00Z"
+    event: "Template detection event placeholder"
+evidence_artifacts: []
+fault_matrix_rows: [7]
+calibration_artifact_ref: ""
+regression_id: ""
+claims_narrowed: []
+safety_boundary_note: "No certified safety function exists; L0 groundwork only."
+pir_completed: false

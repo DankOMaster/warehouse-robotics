@@ -48,8 +48,8 @@ def _build_stack(num_robots: int = 6):
     return facility, service, sim, service.twin
 
 
-class TestAdvancedPhases(unittest.TestCase):
-    def test_phase6_snapshots_and_replay_frames(self) -> None:
+class TestTwinFeatures(unittest.TestCase):
+    def test_snapshots_and_replay_frames(self) -> None:
         _, _, sim, twin = _build_stack(4)
         twin.generate_tasks(3)
         for _ in range(12):
@@ -67,7 +67,7 @@ class TestAdvancedPhases(unittest.TestCase):
         self.assertEqual(restored["state"]["overview"]["total_robots"], 4)
         self.assertTrue(twin.snapshots.delete_snapshot(meta["snapshot_id"]))
 
-    def test_phase7_coordination_and_dynamic_reassignment(self) -> None:
+    def test_coordination_and_dynamic_reassignment(self) -> None:
         _, service, sim, twin = _build_stack(4)
         twin.generate_tasks(4)
         for _ in range(8):
@@ -84,7 +84,7 @@ class TestAdvancedPhases(unittest.TestCase):
         re_res = twin.reassign_stalled_tasks()
         self.assertGreaterEqual(re_res["count"], 1)
 
-    def test_phase8_predictive_maintenance_lifecycle(self) -> None:
+    def test_predictive_maintenance_lifecycle(self) -> None:
         _, _, sim, twin = _build_stack(2)
         twin.generate_tasks(2)
         for _ in range(10):
@@ -105,7 +105,7 @@ class TestAdvancedPhases(unittest.TestCase):
         self.assertFalse(done["in_maintenance"])
         self.assertEqual(done["active_faults"], [])
 
-    def test_phase9_optimization_engine(self) -> None:
+    def test_optimization_engine(self) -> None:
         _, _, _, twin = _build_stack(4)
         twin.generate_tasks(6)
         rep = twin.optimization_report()
@@ -116,7 +116,7 @@ class TestAdvancedPhases(unittest.TestCase):
         res = twin.apply_priority_optimization()
         self.assertEqual(res["algorithm"], "congestion_astar")
 
-    def test_phase10_oms_create_cancel_recover_and_sync(self) -> None:
+    def test_oms_create_cancel_recover_and_sync(self) -> None:
         _, service, sim, twin = _build_stack(4)
         co = twin.create_customer_order(
             {
@@ -141,7 +141,7 @@ class TestAdvancedPhases(unittest.TestCase):
         twin.oms.sync_with_tasks({o.order_id: o.state.value for o in service.coordinator.orders}, sim.clock())
         self.assertEqual(twin.oms.orders[coid].status, "FULFILLED")
 
-    def test_phase11_analytics_and_csv_export(self) -> None:
+    def test_analytics_and_csv_export(self) -> None:
         _, _, sim, twin = _build_stack(3)
         twin.generate_tasks(2)
         for _ in range(6):
@@ -154,7 +154,7 @@ class TestAdvancedPhases(unittest.TestCase):
         self.assertIn("section,metric_or_robot", csv_text)
         self.assertIn("amr_01", csv_text)
 
-    def test_phase12_custom_scenario_builder(self) -> None:
+    def test_custom_scenario_builder(self) -> None:
         _, _, _, twin = _build_stack(3)
         cfg = {
             "name": "Night Shift Alpha",
@@ -206,7 +206,7 @@ class TestAdvancedHttpEndpoints(unittest.TestCase):
         with urllib.request.urlopen(req) as r:
             return r.status, json.loads(r.read().decode("utf-8"))
 
-    def test_all_phase6_to_12_routes(self) -> None:
+    def test_all_twin_feature_routes(self) -> None:
         code, ctype, csv_data = self._get("/api/v1/v2/analytics/export")
         self.assertEqual(code, 200)
         self.assertIn("text/csv", ctype)

@@ -26,6 +26,10 @@ NO_ROUTE = "NO_ROUTE"
 ROBOT_LOW_BATTERY = "LOW_BATTERY"
 ROBOT_UNAVAILABLE = "UNAVAILABLE"
 ROBOT_OFFLINE = "OFFLINE"
+ROBOT_PAUSED = "PAUSED"
+ROBOT_HEALTH_RESTRICTED = "HEALTH_RESTRICTED"
+ROBOT_INSUFFICIENT_ENERGY = "INSUFFICIENT_ENERGY"
+ROBOT_OVERWEIGHT = "EXCEEDS_PAYLOAD_CAPACITY"
 ROBOT_MISSING_CAPABILITY = "MISSING_CAPABILITY"
 ROBOT_UNVERIFIED_CAPABILITY = "UNVERIFIED_CAPABILITY"
 
@@ -49,6 +53,7 @@ class RobotState:
     at_node: str = ""
     available: bool = True
     battery: float = 1.0
+    payload_capacity_kg: float = 50.0
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,8 @@ class OrderRequest:
     # When set, only this robot may take the order (e.g. a VDA 5050 order
     # addressed to one vehicle). Empty means any eligible robot.
     robot_id: str = ""
+    payload_kg: float = 0.0
+    deadline_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +119,10 @@ def select_robot(
     recovering: Iterable[str] = (),
     offline: Iterable[str] = (),
     occupied_nodes: dict[str, str] | None = None,
+    paused: Iterable[str] = (),
+    health_restricted: Iterable[str] = (),
+    energy_restricted: Iterable[str] = (),
+    score_penalties: dict[str, float] | None = None,
 ) -> Assignment | Rejection:
     """Pick the closest eligible robot, or explain why dispatch must deny.
 
@@ -145,6 +156,9 @@ def select_robot(
         )
 
     offline_robots = set(offline)
+    paused_robots = set(paused)
+    health_blocked = set(health_restricted)
+    energy_blocked = set(energy_restricted)
     reasons: list[str] = []
     retryable = False
     best: tuple[float, str, Assignment] | None = None
@@ -182,6 +196,19 @@ def select_robot(
             reasons.append(f"{robot_id}: {ROBOT_OFFLINE}")
             retryable = True
             continue
+        if robot_id in paused_robots:
+            # Paused robots hold their place and must not start new orders (#278).
+            reasons.append(f"{robot_id}: {ROBOT_PAUSED}")
+            retryable = True
+            continue
+        if robot_id in health_blocked:
+            reasons.append(f"{robot_id}: {ROBOT_HEALTH_RESTRICTED}")
+            retryable = True
+            continue
+        if robot_id in energy_blocked:
+            reasons.append(f"{robot_id}: {ROBOT_INSUFFICIENT_ENERGY}")
+            retryable = True
+            continue
         if not robot.available:
             reasons.append(f"{robot_id}: {ROBOT_UNAVAILABLE}")
             if robot_id in recovering:
@@ -193,6 +220,11 @@ def select_robot(
             )
             if low_battery_retryable:
                 retryable = True
+            continue
+        if order.payload_kg > 0.0 and robot.payload_capacity_kg < order.payload_kg:
+            reasons.append(
+                f"{robot_id}: {ROBOT_OVERWEIGHT} ({order.payload_kg:.1f}kg > {robot.payload_capacity_kg:.1f}kg)"
+            )
             continue
         if robot.at_node not in facility.nodes:
             reasons.append(f"{robot_id}: {NO_ROUTE} (unknown position {robot.at_node!r})")
@@ -250,7 +282,8 @@ def select_robot(
             route_to_pickup=to_pickup,
             route_to_dropoff=to_dropoff,
         )
-        score = to_pickup.duration
+        penalty = 0.0 if not score_penalties else max(0.0, float(score_penalties.get(robot_id, 0.0)))
+        score = to_pickup.duration + penalty
         if best is None or (score, robot_id) < (best[0], best[1]):
             best = (score, robot_id, assignment)
 

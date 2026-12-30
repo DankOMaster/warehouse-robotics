@@ -38,4 +38,4 @@
 - Physical drive model, firmware, bus settings, SocketCAN and CiA 402 conformance: issue #18.
 - IMU and MCU link selection/integration: issues #19 and #20.
 - Final sensor, compute carrier, BMS, charger and motor supplier choices: hardware selection and site/supplier measurements.
-- VDA 5050 live-master interoperability and RMF upstream import: Phase 4 external validation.
+- VDA 5050 live-master interoperability and RMF upstream import: phase 2 of the [roadmap](DEVELOPMENT_ROADMAP.md).

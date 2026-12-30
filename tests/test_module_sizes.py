@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""No Python file in ``src/`` or ``tools/`` may grow past 600 lines (roadmap Phase 4).
+"""No Python file in ``src/`` or ``tools/`` may grow past 600 lines.
 
-Phase 4 splits the oversized modules. This is a ratchet: the files that are still too
+This is a ratchet: the files that are still too
 large are listed with their current size and may only get smaller; any other file must
 stay at or under the limit. When a listed file drops under the limit, remove it from the
 list (the test says so), so the list only ever shrinks.

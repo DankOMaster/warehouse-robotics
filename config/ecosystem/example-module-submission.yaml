@@ -1,0 +1,30 @@
+# Example module submission built against the ecosystem certification program.
+#
+# Passes automated schema, SDK-compatibility, and safety-boundary conformance
+# checks (E0). Deliberately remains granted_level='none' and
+# review_status='pending_independent_review' — NOT self-certified — because no
+# independent reviewer or E1+/E2+/E3+ campaign record is attached.
+
+schema_version: "1.0.0"
+submission_id: "ECO-EXAMPLE-001"
+module_type: "com.valtoryn.payload.tote_carrier_ref"
+module_version: "1.0.0"
+manifest_path: "modules/com.valtoryn.payload.tote_carrier_ref/manifest.yaml"
+author: "valtoryn-example-author"
+independent_reviewer: ""
+review_status: "pending_independent_review"
+requested_level: "simulation_validated"
+granted_level: "none"
+evidence_level: "E0"
+evidence_artifacts: []
+safety_attestation:
+  weakens_fail_closed: false
+  weakens_safety_gates: false
+  weakens_fault_reactions: false
+  safety_claim: "none"
+  assessor_report_ref: ""
+interface_compatibility:
+  manifest_schema_version: "1.0.0"
+  ros_distro: "jazzy"
+  breaking_changes: false
+revocation_reason: ""

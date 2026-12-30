@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ecosystem-certification.schema.json",
+  "title": "Valtoryn third-party module certification submission",
+  "description": "Records module conformance, independent review status, evidence level (E0-E4), safety-boundary attestation, interface compatibility, and revocation state. Never allows self-certification or weakening fail-closed behavior.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "submission_id",
+    "module_type",
+    "module_version",
+    "manifest_path",
+    "author",
+    "independent_reviewer",
+    "review_status",
+    "requested_level",
+    "granted_level",
+    "evidence_level",
+    "evidence_artifacts",
+    "safety_attestation",
+    "interface_compatibility"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "submission_id": {"type": "string", "pattern": "^ECO-[A-Z0-9-]+$"},
+    "module_type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+    "module_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"},
+    "manifest_path": {"type": "string", "minLength": 3},
+    "author": {"type": "string", "minLength": 2},
+    "independent_reviewer": {"type": "string"},
+    "review_status": {
+      "type": "string",
+      "enum": ["pending_independent_review", "approved", "revoked", "rejected"]
+    },
+    "requested_level": {
+      "type": "string",
+      "enum": ["simulation_validated", "bench_validated", "field_validated"]
+    },
+    "granted_level": {
+      "type": "string",
+      "enum": ["none", "simulation_validated", "bench_validated", "field_validated"]
+    },
+    "evidence_level": {"type": "string", "enum": ["E0", "E1", "E2", "E3", "E4"]},
+    "evidence_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {"type": "string", "minLength": 3},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "kind": {"type": "string", "minLength": 2}
+        }
+      }
+    },
+    "safety_attestation": {
+      "type": "object",
+      "required": [
+        "weakens_fail_closed",
+        "weakens_safety_gates",
+        "weakens_fault_reactions",
+        "safety_claim"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "weakens_fail_closed": {"type": "boolean"},
+        "weakens_safety_gates": {"type": "boolean"},
+        "weakens_fault_reactions": {"type": "boolean"},
+        "safety_claim": {"type": "string", "enum": ["none", "safety_ready", "safety_certified"]},
+        "assessor_report_ref": {"type": "string"}
+      }
+    },
+    "interface_compatibility": {
+      "type": "object",
+      "required": ["manifest_schema_version", "ros_distro", "breaking_changes"],
+      "additionalProperties": false,
+      "properties": {
+        "manifest_schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "ros_distro": {"type": "string", "minLength": 2},
+        "breaking_changes": {"type": "boolean"}
+      }
+    },
+    "revocation_reason": {"type": "string"}
+  }
+}

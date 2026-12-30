@@ -103,12 +103,18 @@ class OperationsMixin(_Host):
             coord: FleetCoordinator = self.service.coordinator
             if robot_id not in coord.robots:
                 raise KeyError(f"unknown robot {robot_id!r}")
+            prof = self.maintenance.start_maintenance(robot_id, self.now())
+            # Remember a non-estop pause (such as an operator pause) so completing maintenance
+            # restores it instead of resuming the robot.
+            if robot_id in coord.paused and (
+                robot_id not in self.robot_estops or robot_id in self._paused_before_estop
+            ):
+                self._paused_before_maintenance.add(robot_id)
             # A robot may enter the bay mid-shift, even holding an order: like an operator pause it
             # stops in place with its reservations. Completion below only makes it available again
             # if it holds no order, so it can never be handed a second one.
             coord.paused.add(robot_id)
             coord.robots[robot_id].available = False
-            prof = self.maintenance.start_maintenance(robot_id, self.now())
             self._log("maintenance", f"{robot_id} entered maintenance bay", robot_id)
             return prof
 
@@ -117,9 +123,14 @@ class OperationsMixin(_Host):
             coord: FleetCoordinator = self.service.coordinator
             if robot_id not in coord.robots:
                 raise KeyError(f"unknown robot {robot_id!r}")
-            # An e-stop that arrived during maintenance still holds the robot.
-            if not self.global_estop and robot_id not in self.robot_estops:
-                coord.paused.discard(robot_id)
+            prof = self.maintenance.complete_maintenance(robot_id, self.now())
+            was_paused = robot_id in self._paused_before_maintenance
+            self._paused_before_maintenance.discard(robot_id)
+            # Keep a pause that existed before maintenance, or an e-stop that arrived during it.
+            if not was_paused:
+                self._paused_before_estop.discard(robot_id)
+                if not self.global_estop and robot_id not in self.robot_estops:
+                    coord.paused.discard(robot_id)
             idle = (
                 coord.active_order(robot_id) is None
                 and robot_id not in coord.charge_tasks
@@ -127,7 +138,6 @@ class OperationsMixin(_Host):
             )
             if idle:
                 coord.robots[robot_id].available = True
-            prof = self.maintenance.complete_maintenance(robot_id, self.now())
             self._log("maintenance", f"{robot_id} returned to service after maintenance", robot_id)
             return prof
 

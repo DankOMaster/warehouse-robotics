@@ -228,7 +228,7 @@ rows:
     value: null
     status: "UNRESOLVED"
     evidence: null
-    source: "no dyno data; blocked on the Phase 5 drive bench (issue #18)"
+    source: "no dyno data; blocked on the drive bench (issue #18)"
     measured_from: null
 
   # --- F9: payload effects --------------------------------------------------

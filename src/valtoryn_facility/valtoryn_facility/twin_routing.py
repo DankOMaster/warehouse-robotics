@@ -63,14 +63,28 @@ class RoutingMixin(_Host):
                 node_congestion=self.node_congestion_map(),
             )
 
+    @staticmethod
+    def _obstacle_ids(payload: dict[str, Any], name: str) -> list[str]:
+        if name not in payload:
+            return []
+        value = payload[name]
+        if isinstance(value, str):
+            return [value]
+        # A restored snapshot passes tuples.
+        if isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+            return list(value)
+        raise ValueError(f"'{name}' must be a string or a list of strings")
+
     def add_obstacle(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
-            edge_ids = payload.get("edge_ids") or []
-            if isinstance(edge_ids, str):
-                edge_ids = [edge_ids]
-            node_ids = payload.get("node_ids") or []
-            if isinstance(node_ids, str):
-                node_ids = [node_ids]
+            edge_ids = self._obstacle_ids(payload, "edge_ids")
+            node_ids = self._obstacle_ids(payload, "node_ids")
+            for eid in edge_ids:
+                if eid not in self.facility.edges:
+                    raise ValueError(f"'edge_ids' unknown edge {eid!r}")
+            for nid in node_ids:
+                if nid not in self.facility.nodes:
+                    raise ValueError(f"'node_ids' unknown node {nid!r}")
             if not edge_ids and not node_ids:
                 # Default to a prominent central lane that exists in this facility
                 for cand in ("e_bmid_bme", "e_bmw_bmid", "e_cmid_cme", "e_aislewc_cmid"):

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Source files keep the wording the quality roadmap removed (Phase 3).
+"""Source files keep the wording that was removed from them.
 
-Numbered "Phase N" labels from an old feature plan, and a made-up default customer,
-described work that no longer exists and sent readers to documents that do not say
-the same thing. This guard keeps them out of the code. It checks the project's own
-source trees; built output under ``build/`` is ignored.
+Numbered "Phase N" labels point to a plan, and a plan changes more often than code: the
+numbers in this repository had three different meanings. They belong in the roadmap and in
+issues, not in code, configuration or tests. A made-up default customer and a silent
+default SKU are kept out as well. Built output under ``build/`` is ignored.
 """
 from __future__ import annotations
 
@@ -13,12 +13,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TREES = ("src", "tools")
+TREES = ("src", "tools", "tests", "frontend/src", "config", "schemas", "facilities", "modules")
+SUFFIXES = {".py", ".msg", ".srv", ".action", ".xml", ".hpp", ".cpp", ".ts", ".tsx", ".js", ".html", ".css", ".yaml",
+            ".yml", ".json"}
 SKIP_PARTS = {"build", "__pycache__", "digital_twin", "node_modules", ".venv"}
-# Phases 6 to 13 were the old numbering of the digital-twin features. The engineering
-# roadmap's own phases (up to 5) and the scenario steps in a script are different things.
+# This file names the wording it looks for, and the deadlock scenario numbers its own steps.
+SKIP_FILES = {"tests/test_source_hygiene.py", "tools/deadlock_stress_scenario.py"}
 BANNED = (
-    (re.compile(r"\bPhase (?:[6-9]|1[0-3])\b"), "old numbered feature phase"),
+    (re.compile(r"\bPhases? \d"), "phase number of a plan"),
     (re.compile(r"Enterprise Client"), "invented default customer"),
     (re.compile(r"""or\s+["']SKU-\d+["']"""), "silent default SKU"),
 )
@@ -26,8 +28,10 @@ BANNED = (
 
 def sources():
     for tree in TREES:
-        for path in sorted((ROOT / tree).rglob("*.py")):
-            if not SKIP_PARTS.intersection(path.relative_to(ROOT).parts):
+        for path in sorted((ROOT / tree).rglob("*")):
+            relative = path.relative_to(ROOT)
+            if (path.suffix in SUFFIXES and path.is_file() and relative.as_posix() not in SKIP_FILES
+                    and not SKIP_PARTS.intersection(relative.parts)):
                 yield path
 
 
@@ -36,6 +40,15 @@ class SourceHygieneTests(unittest.TestCase):
         names = {p.name for p in sources()}
         self.assertIn("twin_engine.py", names)
         self.assertIn("gen_urdf.py", names)
+        self.assertIn("api.ts", names)
+        self.assertIn("ChassisInfo.msg", names)
+        self.assertIn("f-dimensions.yaml", names)
+
+    def test_the_phase_pattern_finds_one_phase_and_a_range(self):
+        pattern = BANNED[0][0]
+        self.assertTrue(pattern.search("(Phase 5)"))
+        self.assertTrue(pattern.search("Phases 6-12 endpoints"))
+        self.assertFalse(pattern.search("the phase offset of an encoder"))
 
     def test_no_removed_wording_in_source(self):
         found = []

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "calibration-artifact.schema.json",
+  "title": "Valtoryn versioned calibration artifact",
+  "description": "Tracks provenance, measured parameters, baseline diff summary, regression checks, and promotion state for continuous calibration.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "artifact_id",
+    "calibration_version",
+    "tool",
+    "evidence_level",
+    "source_log_ref",
+    "source_log_sha256",
+    "robot_variant",
+    "commit_sha",
+    "created_at_utc",
+    "parameters",
+    "regression_checks",
+    "promotion_status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "artifact_id": {"type": "string", "minLength": 3},
+    "calibration_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "tool": {"type": "string", "enum": ["umbmark", "allan_variance", "eval_run"]},
+    "evidence_level": {"type": "string", "enum": ["E0", "E1", "E2", "E3"]},
+    "source_log_ref": {"type": "string", "minLength": 3},
+    "source_log_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "robot_variant": {"type": "string", "minLength": 2},
+    "commit_sha": {"type": "string", "minLength": 7},
+    "created_at_utc": {"type": "string", "minLength": 10},
+    "baseline_ref": {"type": "string"},
+    "parameters": {
+      "type": "object",
+      "minItems": 1,
+      "additionalProperties": {"type": "number"}
+    },
+    "diff_summary": {"type": "string"},
+    "regression_checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "passed"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 2},
+          "passed": {"type": "boolean"},
+          "detail": {"type": "string"}
+        }
+      }
+    },
+    "promotion_status": {
+      "type": "string",
+      "enum": ["proposed", "promoted", "blocked_regression", "blocked_evidence"]
+    }
+  }
+}

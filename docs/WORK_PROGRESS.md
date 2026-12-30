@@ -4,12 +4,79 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-29: plan for research tools
+
+- The [roadmap](../ROADMAP.md#research-tools) now says how the project plans to use Exa to find sources and to notice when they change. The decision is proposed in [ADR-018](architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources). Three requests were tried by hand; nothing in the repository uses it yet.
+
+## 2026-12-30: contributor changes and reviews
+
+- xxyy2024 limited the time that the C++ drive client waits for a connection ([#551](https://github.com/valtoryn/warehouse-robotics/pull/551)), which fixes audit finding `ROS-08`. In a separate test the old client was still waiting after 25 seconds; the new one stopped after 99 ms with a limit of 100 ms. No drive was used.
+- Anand0295 corrected the metric totals and the circuit breaker ([#530](https://github.com/valtoryn/warehouse-robotics/pull/530)).
+
+## 2026-12-29: contributor changes and reviews
+
+- h55n made the total distance count every trip ([#485](https://github.com/valtoryn/warehouse-robotics/pull/485)). Before, it held only the last trip of each robot. A separate simulation with 4 robots and 4 seeds showed the same total as the driven distance, within 0.01 m.
+- The changes of panditbhavik15 from [#488](https://github.com/valtoryn/warehouse-robotics/pull/488) to [#495](https://github.com/valtoryn/warehouse-robotics/pull/495) were reviewed after their merge. The reviews list defects that were reproduced on `main` and are still open, and modules that the running system does not use yet.
+- [#496](https://github.com/valtoryn/warehouse-robotics/pull/496) and [#498](https://github.com/valtoryn/warehouse-robotics/pull/498) were reviewed too. They had removed three benchmarks from CI and three links from the implementation status; [#500](https://github.com/valtoryn/warehouse-robotics/pull/500) puts them back.
+- The defects from these reviews are now 27 issues, [#501](https://github.com/valtoryn/warehouse-robotics/issues/501) to [#527](https://github.com/valtoryn/warehouse-robotics/issues/527), in steps 1.2, 1.4, 1.5 and 1.10 of the roadmap.
+- Anand0295 fixed eleven of these issues on the same day, in [#529](https://github.com/valtoryn/warehouse-robotics/pull/529) and [#531](https://github.com/valtoryn/warehouse-robotics/pull/531) to [#540](https://github.com/valtoryn/warehouse-robotics/pull/540). Eight of them were changed after the first review. All of them passed the full test suite together. The running fleet uses two of the changes: the robot choice ([#538](https://github.com/valtoryn/warehouse-robotics/pull/538)) and the shorter charging station status ([#540](https://github.com/valtoryn/warehouse-robotics/pull/540)). The other modules are still not connected to it.
+- Because the safety check of the self-optimization now needs every value, `benchmark_self_optimization.py` refuses all its candidates: it does not measure congestion ([#518](https://github.com/valtoryn/warehouse-robotics/issues/518)).
+- panditbhavik15 added a hardware layer with simulated devices ([#541](https://github.com/valtoryn/warehouse-robotics/pull/541)). The review found defects that are still open. It is not connected to the fleet or to the drive code, and nothing was tested on hardware. The change had removed the check of the deployment files from CI; it is back.
+- abhinav343 made the odometry calibration report only the factors that the runs determine ([#545](https://github.com/valtoryn/warehouse-robotics/pull/545)). In a separate simulation with 5 mm of noise, the real errors matched the estimated ones, and 150 random paths that determine both factors gave the same results as before. A second change prints a note when a reported factor depends on a missing one ([#549](https://github.com/valtoryn/warehouse-robotics/pull/549)); on 400 simulated zigzag paths the predicted effect matched the real one.
+
+## 2026-12-27: new roadmap
+
+- The [roadmap](../ROADMAP.md) was written new. It has ten phases, 0 to 9, with ten steps each, from the finished foundation to a pilot in a warehouse. The project is in phase 1. The [development roadmap](engineering/DEVELOPMENT_ROADMAP.md) says when each step is done and translates the old numbers.
+- The quality roadmap is archived. Its open steps are part of the new phases, so there is one plan and one numbering.
+- Every open issue belongs to one step and has the milestone of its phase.
+- Phase numbers of old plans were removed from code, configuration and tests, and a test keeps them out ([#415](https://github.com/valtoryn/warehouse-robotics/issues/415)). The field `phase5_closure` of the site pilot file keeps its name, so existing files stay valid.
+- Paused robots no longer get new orders ([#278](https://github.com/valtoryn/warehouse-robotics/issues/278)). This came with [#393](https://github.com/valtoryn/warehouse-robotics/pull/393) and was checked again today.
+
+## 2026-12-28: contributor guide and new issues
+
+- [CONTRIBUTING.md](../CONTRIBUTING.md) now says how fast pull requests are reviewed and how to choose an issue. The setup starts with a virtual environment. The steps were followed from a fresh clone: 19 seconds for the installation, and every check passed in 6 minutes and 39 seconds (Linux, 4 cores, Python 3.13).
+- There is a form for setup problems and a template for tasks. In the pull request template, the confirmation of the author is its own checkbox, because several pull requests waited only for it.
+- Thirteen issues were opened, [#471](https://github.com/valtoryn/warehouse-robotics/issues/471) to [#483](https://github.com/valtoryn/warehouse-robotics/issues/483). Each defect in them was reproduced on `main` first.
+
+## 2026-12-28: fleet coordination and contributor changes
+
+- panditbhavik15 added task reassignment ([#460](https://github.com/valtoryn/warehouse-robotics/pull/460)), deadlock recovery ([#461](https://github.com/valtoryn/warehouse-robotics/pull/461)), robot health ([#462](https://github.com/valtoryn/warehouse-robotics/pull/462)) and charging stations with a queue ([#463](https://github.com/valtoryn/warehouse-robotics/pull/463)). The measurements are in the linked documents of the [changelog](../CHANGELOG.md); all of them come from software simulation.
+- The review of #462 and #463 found defects that were fixed before the merge. The two that mattered most: a health report without the failing signal returned a critical robot to dispatch, and a robot on its way to a charger could lose the lane it was driving in.
+- Still open: maintenance started through `/api/v1/health/maintenance` and maintenance in the 3D fleet view are two separate records.
+- panditbhavik15 added digital twin analytics and a simulation benchmark ([#466](https://github.com/valtoryn/warehouse-robotics/pull/466)). In the first version the compared strategies were not applied and every order used the same two places; both were fixed before the merge.
+- abhinav343 made the odometry calibration refuse runs that it cannot use ([#467](https://github.com/valtoryn/warehouse-robotics/pull/467)). The review showed that some paths, also the usual square, do not determine both factors. That is open as [#468](https://github.com/valtoryn/warehouse-robotics/issues/468).
+- xxyy2024 made the inventory refuse an SKU that already exists; before, the stored item was overwritten ([#456](https://github.com/valtoryn/warehouse-robotics/pull/456)).
+- h55n made the self-check of the API server work with TLS and the start message show the options in use ([#452](https://github.com/valtoryn/warehouse-robotics/pull/452)). This closes audit finding `PY-13`.
+- xxyy2024 fixed connection resets on macOS when many requests arrive at once ([#360](https://github.com/valtoryn/warehouse-robotics/pull/360)), and improved the test for it. The macOS item of [#306](https://github.com/valtoryn/warehouse-robotics/issues/306) is done; the Windows items are open.
+
+## 2026-12-27: contributor changes
+
+- h55n fixed the shared temporary file of the rate-limit data ([#435](https://github.com/valtoryn/warehouse-robotics/pull/435)). This closes audit finding `PY-15`.
+- Djekia made the facility map check refuse NaN and infinite numbers and stop after schema errors ([#450](https://github.com/valtoryn/warehouse-robotics/pull/450)).
+- Djekia made the obstacle route refuse wrong and unknown ids, and added a test that restores a snapshot with an obstacle ([#433](https://github.com/valtoryn/warehouse-robotics/pull/433)).
+- aikyaam made the simulation launch name a missing robot file and removed an unused argument ([#357](https://github.com/valtoryn/warehouse-robotics/pull/357)). This closes audit finding `ROS-11`.
+- dantebo3010 added the first direct tests for the link, citation and structure rules of `tools/check_docs.py` ([#233](https://github.com/valtoryn/warehouse-robotics/pull/233)).
+
+## 2026-12-26: new contributor issues
+
+- The API, the order and inventory code, the command-line tools and the web panels were tested with wrong and unusual input. The problems that had no issue yet are now #394 to #415; each defect in them was reproduced on `main` first.
+- Two of them concern the pilot gate: it passes when it cannot read the fault table ([#394](https://github.com/valtoryn/warehouse-robotics/issues/394)), and it refuses every report that the campaign tool writes ([#395](https://github.com/valtoryn/warehouse-robotics/issues/395)).
+- Open issues now have an `area:` label for the part of the project. [CONTRIBUTING.md](../CONTRIBUTING.md#report-a-problem) describes what a useful report contains.
+- DankOMaster fixed the first three of them: the priority of customer orders ([#419](https://github.com/valtoryn/warehouse-robotics/pull/419)), the limits of inventory items ([#421](https://github.com/valtoryn/warehouse-robotics/pull/421)) and the start and end of maintenance ([#422](https://github.com/valtoryn/warehouse-robotics/pull/422)).
+
+## 2026-12-26: E3 validation enablement and E4 readiness gate ([#392](https://github.com/valtoryn/warehouse-robotics/pull/392))
+
+- E3 physical-validation enablement for issue #21: the [E3 campaign plan](engineering/E3_CAMPAIGN_PLAN.md), the machine-checkable report schema `schemas/e3-report.schema.json`, the validator `tools/e3_report.py`, and the report template `config/e3/report-template.json`. `tools/e3_campaign.py` now records `schema_version`, `acceptance_criteria` and `fault_injection`, and campaign manifests accept an optional `fault_injection` list.
+- E4 readiness gate for issue #22: `tools/site_pilot_readiness.py` validates the E3 report with the validator (new `SP-2b` check) and still requires a `pass` status and an in-domain floor, payload and speed. `tools/site_pilot_eval.py` gained `--e3-report` and blocks a claim when site missions carry floor/payload/speed without a valid passing E3 report or fall outside its envelope.
+- Drive/CAN bench bring-up for issue #18: added the supervised [bring-up runbook](engineering/DRIVE_BENCH_BRINGUP_RUNBOOK.md) with the safety perimeter, E-stop/STO/protective-scanner prerequisites, EDS mapping requirements, supervised-only flag and rollback procedure; linked it from [CAN_BENCH_VALIDATION.md](engineering/CAN_BENCH_VALIDATION.md). Virtual-bus evidence is E1 only.
+- Evidence boundary unchanged: the new checks and tests are software-only and unit-tested offline; no physical drive, E3 campaign or E4 site pilot has been executed, and the F-dimension registry still has 0 `MEASURED` rows.
+
 ## 2026-12-25: first fixes from the audit
 
 What changed for users is in the [changelog](../CHANGELOG.md). This entry covers the rest.
 
 - Milestone 1: the high-severity findings about commands, orders and checks are fixed ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276), [#277](https://github.com/valtoryn/warehouse-robotics/pull/277), [#279](https://github.com/valtoryn/warehouse-robotics/pull/279), [#280](https://github.com/valtoryn/warehouse-robotics/pull/280)). The motion gate was run in Gazebo with two robots; a denial was tested on one of them. Open in this milestone: [#278](https://github.com/valtoryn/warehouse-robotics/issues/278), [#281](https://github.com/valtoryn/warehouse-robotics/issues/281), [#282](https://github.com/valtoryn/warehouse-robotics/issues/282) and the tasks added on this day.
-- Outside contributions: Muzzy5150 fixed the task executor's loop rate ([#283](https://github.com/valtoryn/warehouse-robotics/pull/283)); osamaPY fixed integer, SKU and token checks ([#285](https://github.com/valtoryn/warehouse-robotics/pull/285), [#288](https://github.com/valtoryn/warehouse-robotics/pull/288), [#355](https://github.com/valtoryn/warehouse-robotics/pull/355)); DankOMaster fixed the replenish and battery checks and added API tests ([#286](https://github.com/valtoryn/warehouse-robotics/pull/286), [#289](https://github.com/valtoryn/warehouse-robotics/pull/289), [#290](https://github.com/valtoryn/warehouse-robotics/pull/290)). Later that day osamaPY added VDA 5050 orders with a single node ([#358](https://github.com/valtoryn/warehouse-robotics/pull/358)), and Vuap12 fixed heading anchors with underscores in `check_docs.py` ([#253](https://github.com/valtoryn/warehouse-robotics/pull/253)), and tsomoore added input checks to the maintenance routes, inventory items and the scenario builder ([#364](https://github.com/valtoryn/warehouse-robotics/pull/364), [#367](https://github.com/valtoryn/warehouse-robotics/pull/367), [#366](https://github.com/valtoryn/warehouse-robotics/pull/366)).
+- Outside contributions: Muzzy5150 fixed the task executor's loop rate ([#283](https://github.com/valtoryn/warehouse-robotics/pull/283)); osamaPY fixed integer, SKU and token checks ([#285](https://github.com/valtoryn/warehouse-robotics/pull/285), [#288](https://github.com/valtoryn/warehouse-robotics/pull/288), [#355](https://github.com/valtoryn/warehouse-robotics/pull/355)); DankOMaster fixed the replenish and battery checks and added API tests ([#286](https://github.com/valtoryn/warehouse-robotics/pull/286), [#289](https://github.com/valtoryn/warehouse-robotics/pull/289), [#290](https://github.com/valtoryn/warehouse-robotics/pull/290)). Later that day osamaPY added VDA 5050 orders with a single node ([#358](https://github.com/valtoryn/warehouse-robotics/pull/358)), and Vuap12 fixed heading anchors with underscores in `check_docs.py` ([#253](https://github.com/valtoryn/warehouse-robotics/pull/253)), and tsomoore added input checks to the maintenance routes, inventory items and the scenario builder ([#364](https://github.com/valtoryn/warehouse-robotics/pull/364), [#367](https://github.com/valtoryn/warehouse-robotics/pull/367), [#366](https://github.com/valtoryn/warehouse-robotics/pull/366)). On 26 December, DankOMaster's check of robot ids, nodes and edges in the scenario builder was merged ([#374](https://github.com/valtoryn/warehouse-robotics/pull/374)), and z4forzubair made the stop, auto-assign and auto-dispatch fields accept only `true` and `false` ([#378](https://github.com/valtoryn/warehouse-robotics/pull/378)). Nurik0016 made `check_params.py` print readable errors for files it cannot read or parse ([#381](https://github.com/valtoryn/warehouse-robotics/pull/381)) and removed an API-key check without effect from the assistant ([#385](https://github.com/valtoryn/warehouse-robotics/pull/385)), which completes step 3.1 of the quality roadmap. Nurik0016 also added checks for the parameter list ([#387](https://github.com/valtoryn/warehouse-robotics/pull/387)) and for obstacles ([#388](https://github.com/valtoryn/warehouse-robotics/pull/388)), and luxiaoyu070 fixed the benchmark summary for runs without simulated time ([#376](https://github.com/valtoryn/warehouse-robotics/pull/376)).
 - The remaining audit findings were checked against `main` and filed as #291 to #346 under seven parent issues, #347 to #353 ([#354](https://github.com/valtoryn/warehouse-robotics/pull/354)).
 - The maintainers now write the project documents. Contributors document their change in the code and in the pull request ([CONTRIBUTING.md](../CONTRIBUTING.md#documentation)).
 
@@ -21,7 +88,7 @@ What changed for users is in the [changelog](../CHANGELOG.md). This entry covers
 
 ## 2026-12-22: quality roadmap, phases 0 and 1
 
-Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims that outrun the evidence before building anything new.
+Work follows [QUALITY_ROADMAP.md](archive/QUALITY_ROADMAP.md): reduce claims that outrun the evidence before building anything new.
 
 - Phase 0: a short "current engineering focus" note in `CONTRIBUTING.md`; clean baseline (CI green on `main`).
 - Phase 1, five pull requests:
@@ -68,4 +135,4 @@ Work follows [QUALITY_ROADMAP.md](engineering/QUALITY_ROADMAP.md): reduce claims
 
 ## Next
 
-The open tasks of milestone 1, then milestones 2 to 5 in the [roadmap](../ROADMAP.md), which can run side by side. Physical hardware validation is not demonstrated; see issues #18 to #23.
+The steps of phase 1 in the [roadmap](../ROADMAP.md). Issues of phases 2 to 6 can be taken at the same time. Physical hardware validation is not demonstrated; see issues #18 to #23.

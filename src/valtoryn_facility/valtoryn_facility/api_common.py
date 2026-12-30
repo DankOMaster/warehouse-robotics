@@ -70,6 +70,12 @@ def _float_value(value: Any, name: str) -> float:
         raise _bad_request(f"'{name}' must be a finite number")
     return number
 
+def _bool_value(value: Any, name: str) -> bool:
+    """Accept only a JSON ``true`` or ``false``, without conversion, or raise a 400."""
+    if not isinstance(value, bool):
+        raise _bad_request(f"'{name}' must be a boolean")
+    return value
+
 def _optional_text(value: Any, name: str) -> str | None:
     if value is None or value == "":
         return None

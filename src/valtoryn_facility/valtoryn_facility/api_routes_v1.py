@@ -249,6 +249,187 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.resume_robot(self._param(match, "robot_id"), body)
 
+    def get_reassignment(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.reassignment_state()
+
+    def post_reassignment_reconcile(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.reconcile_reassignments(body)
+
+    def get_recovery_status(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_status
+
+        return get_recovery_status(self.service)
+
+    def get_recovery_history(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_history
+
+        raw_limit = query.get("limit", ["50"])[0]
+        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500:
+            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 500")
+        return get_recovery_history(self.service, limit=int(raw_limit))
+
+    def post_recovery_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import update_recovery_policy
+
+        return update_recovery_policy(self.service, body)
+
+    def post_recovery_trigger(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import trigger_manual_recovery
+
+        return trigger_manual_recovery(self.service, body)
+
+    def get_allocation_strategies(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import list_allocation_strategies
+
+        return list_allocation_strategies(self.service)
+
+    def post_allocation_batch(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import create_order_batches
+
+        return create_order_batches(self.service, body)
+
+    def post_allocation_optimize(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import optimize_allocation
+
+        return optimize_allocation(self.service, body)
+
+    def post_allocation_benchmark(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import run_allocation_benchmark
+
+        return run_allocation_benchmark(self.service, body)
+
+    def post_robot_unavailable(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.mark_robot_unavailable(self._param(match, "robot_id"), body)
+
+    def post_robot_recover(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.recover_robot(self._param(match, "robot_id"), body)
+
+    def get_traffic(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.traffic_state()
+
+    def post_traffic_resolve(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.resolve_traffic_deadlocks(body)
+
+    def post_traffic_reservation(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> tuple[int, dict[str, Any]]:
+        from .traffic_service import request_reservation
+
+        return request_reservation(self.service, body)
+
+    def post_traffic_reservation_release(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import release_reservation
+
+        return release_reservation(self.service, body)
+
+    def get_traffic_incidents(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import get_traffic_incidents
+
+        return get_traffic_incidents(self.service)
+
+    def post_traffic_incident(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import post_traffic_incident
+
+        return post_traffic_incident(self.service, body)
+
+    def post_traffic_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import update_traffic_policy
+
+        return update_traffic_policy(self.service, body)
+
+    def get_fleet_health(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.fleet_health_state()
+
+    def post_robot_health(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.record_robot_health(self._param(match, "robot_id"), body)
+
+    def post_health_maintenance(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return self.service.health_maintenance_action(body)
+
+    def get_charging(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import get_charging_state
+
+        return get_charging_state(self.service)
+
+    def post_charging_station(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import charging_station_action
+
+        return charging_station_action(self.service, body)
+
+    def post_charging_schedule(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import run_charging_schedule
+
+        return run_charging_schedule(self.service, body)
+
+    def get_charging_profiles(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import list_battery_profiles
+
+        return list_battery_profiles(self.service)
+
+    def post_charging_estimate(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import estimate_energy_request
+
+        return estimate_energy_request(self.service, body)
+
+    def post_charging_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import update_charging_policy
+
+        return update_charging_policy(self.service, body)
+
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:

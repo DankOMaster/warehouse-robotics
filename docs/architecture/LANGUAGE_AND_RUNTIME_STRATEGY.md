@@ -71,7 +71,7 @@ Every language or runtime choice is evaluated against seven operational constrai
   1. **EOL floor:** `pyproject.toml` declares `requires-python = ">=3.10"` (`ruff.toml` `target-version = "py310"`). Per `devguide.python.org/versions/` [LRS-S01], **Python `3.10` (`PEP 619`) reached end-of-life on `2026-10-01`**. Meanwhile `Dockerfile` pins `python:3.15-slim`, `ci.yml` tests `3.12`, and Ubuntu 24.04 / ROS 2 Jazzy ships `3.12` (supported to `2028-10`).
   2. **Sprawl and type debt:** `src/valtoryn_facility` (`12,828` lines) and `tools/` (`11,166` lines) duplicate helpers, mix web UIs/servers/CLI scripts, and suppress `mypy` across `27` modules `[FACT]`.
 - **3–5 year outlook (`2026–2031`) `[EST]`:** Python `3.12` (`2028-10`) through `3.15` (`2031-10`) [LRS-S01] plus Rust-backed tooling (`ruff v0.17.8` MIT, `uv v0.14.0` Apache-2.0 [LRS-S33]) and optional free-threading (`3.13+`/`3.14+`) keep Python dominant for robotics glue, CI verification, test harnesses, and analysis, while single-threaded CPU-bound graph/MAPF loops remain slower than compiled code.
-- **Fit in this repository `[REC]`:** Limit Python explicitly to **tooling, configuration/URDF/launch generation, unit/integration tests, ROS lifecycle/supervision glue, and offline analysis**. Define a clear boundary: no hard real-time motor loops (`> 50 Hz` deterministic actuation stays C++ or future Rust), no monolithic >600-line multi-concern modules, and clear all `27` `mypy` ignores in `QUALITY_ROADMAP.md` Phase 4 `[REC]`.
+- **Fit in this repository `[REC]`:** Limit Python explicitly to **tooling, configuration/URDF/launch generation, unit/integration tests, ROS lifecycle/supervision glue, and offline analysis**. Define a clear boundary: no hard real-time motor loops (`> 50 Hz` deterministic actuation stays C++ or future Rust), no monolithic >600-line multi-concern modules, and clear all `27` `mypy` ignores (roadmap step 1.8) `[REC]`.
 
 ### 3.4 Go
 
@@ -86,7 +86,7 @@ Every language or runtime choice is evaluated against seven operational constrai
 
 - **Present state (`2026-12-21`):** `frontend/` holds `4,442` source lines (React 18 + TypeScript + Three.js + Zustand + Tailwind) compiled via Vite into a `794 kB` JS bundle (`digital_twin/`), alongside `4,161` lines of Vanilla JS/CSS/HTML (`/`) and `1,035` lines in `tools/wms_dashboard.html` (`/wms`). WebAssembly ([LRS-S28]) is unused today.
 - **3–5 year outlook (`2026–2031`) `[EST]`:** TypeScript + WebGL/WebGPU remains standard for rich browser visualization (`Three.js`), while Rust-to-Wasm (`wasm-bindgen` Apache-2.0 [LRS-S28]) allows sharing deterministic geometry/path-preview logic without duplicating TypeScript and Python implementations.
-- **Fit in this repository `[REC]`:** Maintain **one** browser UI stack (consolidating `/`, `/wms`, `/twin`). Adopt TypeScript only if the single UI retains 3D Three.js rendering and strict CI bundle verification (`QUALITY_ROADMAP.md` Step 6.3); otherwise plain modular ES2022 JS + SVG removes the `2,912`-line npm lockfile entirely. Defer WebAssembly (`[REC]`) unless client-side path preview or collision checking duplicates complex Rust/Python planner code.
+- **Fit in this repository `[REC]`:** Maintain **one** browser UI stack (consolidating `/`, `/wms`, `/twin`). Adopt TypeScript only if the single UI retains 3D Three.js rendering and strict CI bundle verification (roadmap step 1.9); otherwise plain modular ES2022 JS + SVG removes the `2,912`-line npm lockfile entirely. Defer WebAssembly (`[REC]`) unless client-side path preview or collision checking duplicates complex Rust/Python planner code.
 
 ### 3.6 Other languages, IPC, and storage layers
 
@@ -126,37 +126,37 @@ Comparison for delivering the consolidated operator console (`3D/2D map`, dispat
 
 ## 5. Component-by-component recommendations and measure-first plans
 
-No language migration is approved without first collecting profile/benchmark measurements on the cleaned Python baseline (`QUALITY_ROADMAP.md` Phase 7).
+No language migration is approved without first collecting profile/benchmark measurements on the cleaned Python baseline (step 1.10 of the [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md)).
 
 | Component | Recommendation `[REC]` | Trigger metric for revisiting (`[EST]`) | Measure-first plan (command / method) |
 |---|---|---|---|
-| `valtoryn_diff_drive` (C++ `ros2_control` plugin) | **Keep C++** (`C++17` or align `C++20` with `ADR-011`) | N/A (permanent C++ boundary for `ros2_control` [LRS-S05]) | Measure cycle jitter (`controller_manager` loop period p99 vs `10 ms` at `100 Hz`) on target compute once Phase 5 hardware/HIL runs. |
+| `valtoryn_diff_drive` (C++ `ros2_control` plugin) | **Keep C++** (`C++17` or align `C++20` with `ADR-011`) | N/A (permanent C++ boundary for `ros2_control` [LRS-S05]) | Measure cycle jitter (`controller_manager` loop period p99 vs `10 ms` at `100 Hz`) on target compute once the bench of phase 6 runs. |
 | `valtoryn_task_bt` (C++ BT executor) | **Keep C++** | N/A (`BehaviorTree.CPP` + `nav2_msgs` native) | Verify mission cycle latency in `simulation.yml` logs. |
-| `valtoryn_facility` — planner & coordinator (`coordinator.py`, `pathfinding.py`) | **Keep Python** through Phase 4–7; **consider Rust (`PyO3`/`maturin`)** if scaling triggers fire | Coordinator `assign_pending` + `resolve_deadlocks` step `p99 > 20 ms` at `30` AMRs, or target fleet expands to `>= 50` AMRs with CBS/SIPP MAPF | Run `python tools/benchmark_fleet.py --report generated/bench.json` (extended to `30` AMRs on `warehouse_ai2.yaml`) + `cProfile` on `on_tick`/`resolve_deadlocks`; record host CPU, Python version, and commit SHA before prototyping Rust crate. |
-| `valtoryn_facility` — HTTP API (`api.py`) | **Keep stdlib HTTP** for dev/sim through Phase 4; **consider ASGI/FastAPI** (or Rust `axum` only if gateway moves) | Concurrent `/api/v1` + `/api/v1/v2` `p99 > 50 ms` at `50 req/s`, or need for WebSockets/OpenAPI | Profile `benchmark_fleet.py` HTTP concurrent workload + payload byte rate of `/api/v1/v2/state` at `350 ms` polling across `24` robots. |
+| `valtoryn_facility` — planner & coordinator (`coordinator.py`, `pathfinding.py`) | **Keep Python** through phase 3; **consider Rust (`PyO3`/`maturin`)** if scaling triggers fire | Coordinator `assign_pending` + `resolve_deadlocks` step `p99 > 20 ms` at `30` AMRs, or target fleet expands to `>= 50` AMRs with CBS/SIPP MAPF | Run `python tools/benchmark_fleet.py --report generated/bench.json` (extended to `30` AMRs on `warehouse_ai2.yaml`) + `cProfile` on `on_tick`/`resolve_deadlocks`; record host CPU, Python version, and commit SHA before prototyping Rust crate. |
+| `valtoryn_facility` — HTTP API (`api.py`) | **Keep stdlib HTTP** for development and simulation; **consider ASGI/FastAPI** (or Rust `axum` only if gateway moves) | Concurrent `/api/v1` + `/api/v1/v2` `p99 > 50 ms` at `50 req/s`, or need for WebSockets/OpenAPI | Profile `benchmark_fleet.py` HTTP concurrent workload + payload byte rate of `/api/v1/v2/state` at `350 ms` polling across `24` robots. |
 | `valtoryn_facility` — VDA MQTT (`vda_mqtt.py`, `mqtt_broker.py`) | **Keep `vda_mqtt.py`** (`paho-mqtt`); **consider retiring custom `mqtt_broker.py`** in favor of Mosquitto (`EPL-2.0 OR BSD-3-Clause` [LRS-S32]) for integration, or **move to Rust (`rumqttc`)** only at scale | Multi-robot (`>= 20` physical/sim connections) MQTT loop CPU `> 15%` of single core or packet drop under QoS 1 bursts | Benchmark `mosquitto_smoke_check.py` extended to `20` virtual vehicles publishing `state` at `10 Hz` against Mosquitto; record CPU/latency. |
 | `valtoryn_facility` — Telemetry (`telemetry_store.py`) | **Keep SQLite (WAL)** | Sustained write lock contention (`SQLITE_BUSY`) or multi-host horizontal writers | Benchmark `ShiftRecorder.record_snapshot()` write latency (`p99`) over `10,000` ticks on disk-backed WAL SQLite ([LRS-S24]). |
 | `valtoryn_drive` — CiA 402 daemon (`daemon.py`) | **Keep Python** during E1 virtual testing and E2 bench bring-up; **consider Rust (`socketcan-rs`) or C++** for production robot path | Control-loop period jitter `> 2 ms` (`20%` of `10 ms` tick at `100 Hz`) or missed heartbeat/PDO deadlines on real `can0` (`[UNRESOLVED]` until issue `#18`) | Profile real SocketCAN round-trip and loop jitter in `tools/run_drive_bench_check.py --bus socketcan:can0` on Jetson Orin (`arm64`) once hardware bench exists. |
 | `valtoryn_safety` & `valtoryn_lifecycle` | **Keep Python** for ROS lifecycle/diagnostic supervision (`valtoryn_safety` is non-protective groundwork only) | Certified domain `S` hardware arrives (`issue #20`); protective logic stays on certified safety PLC/controller (`ADR-010`) | Measure lifecycle transition latency and `/safety_gate_status` staleness margin in `run_safety_gate_check.py`. |
-| `tools/` & `tests/` | **Keep Python** | Test suite runtime `> 120 s` in CI (`pytest-xdist` / `uv` revisit) | Record `python-checks.sh` wall-clock stage timings at Phase 7. |
+| `tools/` & `tests/` | **Keep Python** | Test suite runtime `> 120 s` in CI (`pytest-xdist` / `uv` revisit) | Record `python-checks.sh` wall-clock stage timings in step 1.10. |
 | Web UI (`/`, `/wms`, `/twin`) | **Consolidate to one UI at `/`** (`ADR-017` evaluates Vanilla SVG+optional 3D vs unified Vite/TS SPA) | Bundle `> 1 MB` gzipped, `p95` frame time `> 16.7 ms` at `24` robots, or `ScrollWidth > InnerWidth` | Profile unified UI via Chrome DevTools Performance trace at `6` and `24` robots (`1440x900` & `390x844`). |
 
 ---
 
 ## 6. "Little migrations" (ordered, small, reversible changes)
 
-Each change below is scoped as a small standalone PR after Phase 0–4 groundwork, with no large-bang rewrite:
+Each change below is scoped as a small standalone PR after phase 1, with no large-bang rewrite:
 
 1. **Raise Python floor from `>=3.10` (EOL) to `>=3.12`** (`pyproject.toml`, `ruff.toml`, `setup.py` files, `Dockerfile` aligned from `3.15-slim` to `3.12-slim` matching `ci.yml`).
    - *Entry:* All packages currently pass CI on Python `3.12` (`ci.yml` `[FACT]`) while `3.10` reached EOL `2026-10-01` [LRS-S01].
    - *Exit:* `pyproject.toml`, `ruff.toml`, `setup.py`, and `Dockerfile` declare `3.12`; `tests/test_project_metadata.py` updated and passing; `python-checks.sh` + `docker-build` green.
    - *Rollback:* Single-commit `git revert`.
 2. **Test and packaging ergonomics (`tools/` -> `valtoryn_tooling` consistency & `pytest` runner evaluation).**
-   - *Entry:* `tools/check_params.py` fixed and `tools/` helpers unified (`QUALITY_ROADMAP.md` Phase 3).
+   - *Entry:* `tools/check_params.py` fixed and `tools/` helpers unified (done in December 2026).
    - *Exit:* Evaluate `pytest` (`MIT` [LRS-S33]) alongside `unittest` (all existing `unittest.TestCase` classes run unmodified under `pytest`); verify `python -m pytest` or `unittest` passes `100%` of existing suites with `>= 75%` coverage.
    - *Rollback:* Revert `requirements-ci.txt` and `python-checks.sh` change; `unittest` files remain untouched.
-3. **Consolidate the three UIs (`/`, `/wms`, `/twin`) onto `/` (`QUALITY_ROADMAP.md` Phase 5 & `ADR-017`).**
-   - *Entry:* Phase 1–4 truthfulness and backend splits complete; `/api/v1` contract frozen by unit tests.
+3. **Consolidate the three UIs (`/`, `/wms`, `/twin`) onto `/` (roadmap phase 4 & `ADR-017`).**
+   - *Entry:* phase 1 complete; `/api/v1` contract frozen by unit tests.
    - *Exit:* `tools/wms_dashboard.html` deleted; `/` serves unified interface; `tests/test_project_metadata.py`, `tests/test_fleet_dashboard_api.py`, and browser viewport checks pass.
    - *Rollback:* Restore `/wms` HTML route via `git revert`.
 4. **Replace `json_minimal.hpp` (`261` lines) with `nlohmann/json` (`MIT`) or keep explicitly scoped with fuzz/edge tests.**
@@ -164,7 +164,7 @@ Each change below is scoped as a small standalone PR after Phase 0–4 groundwor
    - *Exit:* `test_drive_daemon_client.cpp` and `test_diff_drive_hardware.cpp` pass `100%` under `colcon test` and `cppcheck`.
    - *Rollback:* Restore `json_minimal.hpp` header via `git revert`.
 5. **Decide `LocalMqttBroker` (`mqtt_broker.py`) scope: test-double only vs retire in favor of Mosquitto.**
-   - *Entry:* `ADR` recorded for `mqtt_broker.py` (`QUALITY_ROADMAP.md` Step 3.4); `vda-mosquitto` job already runs Mosquitto `2` (`EPL-2.0 OR BSD-3-Clause` [LRS-S32]) in `ci.yml`.
+   - *Entry:* `ADR` recorded for `mqtt_broker.py` (issue #226); `vda-mosquitto` job already runs Mosquitto `2` (`EPL-2.0 OR BSD-3-Clause` [LRS-S32]) in `ci.yml`.
    - *Exit:* Either narrow `mqtt_broker.py` strictly to an explicitly documented test fixture or migrate `run_vda_bridge.py` `--local-broker` docs to Mosquitto container; `test_vda_mqtt.py` and `test_vda_mqtt_live.py` pass.
    - *Rollback:* `git revert`.
 6. **ROS 2 distribution pin review (`Jazzy` -> `Lyrical`) scheduled ahead of 2029 EOL.**

@@ -1,0 +1,22 @@
+# Continuous calibration artifact — TEMPLATE (E0/E1 placeholder only).
+# Do NOT promote synthetic or placeholder artifacts into physical robot configs.
+
+schema_version: "1.0.0"
+artifact_id: "CAL-TEMPLATE-000"
+calibration_version: "0.0.0"
+tool: "umbmark"
+evidence_level: "E1"
+source_log_ref: "generated/synthetic_umbmark_template.json"
+source_log_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+robot_variant: "diff-v1"
+commit_sha: "0000000"
+created_at_utc: "2026-01-01T00:00:00Z"
+parameters:
+  Kx: 1.0
+  A: 1.0
+diff_summary: "Unpromoted template baseline; no physical E2/E3 measurement recorded."
+regression_checks:
+  - name: "simulate_kinematics"
+    passed: true
+    detail: "Placeholder template entry; replace with real command result."
+promotion_status: "blocked_evidence"

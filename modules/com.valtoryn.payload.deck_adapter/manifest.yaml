@@ -1,0 +1,45 @@
+# Module manifest — com.valtoryn.payload.deck_adapter
+# Passive mechanical payload-deck adapter declaration (no actuator, no clamp,
+# no retention sensor). Verification capabilities are declared-only (verified
+# list is empty) until physical hardware and hazard analysis exist.
+# Behavior-tree payload pick/drop stubs remain intentionally fail-closed.
+
+manifest_schema_version: "1.0.0"
+module_type: "com.valtoryn.payload.deck_adapter"
+module_version: "1.0.0"
+
+provides:
+  - kind: "mechanical"
+    name: "passive_payload_deck_interface"
+
+requires:
+  - kind: "mechanical"
+    name: "payload_deck"
+
+frames:
+  declared: []
+  mounts:
+    - mount_type: "deck_mount"
+      occupied_mounts: ["payload_deck_top"]
+
+hardware_identity:
+  vendor: "valtoryn"
+  product: "passive-deck-adapter-v1"
+  firmware_range: ">=0.0.0 <1.0.0"
+
+platform:
+  ros_distro: "jazzy"
+  rmw: "rmw_fastrtps_cpp"
+  dependencies: []
+
+verification:
+  verified_by: "none"
+  verification_method: "none"
+  capabilities:
+    declared:
+      - "passive_payload_mounting_interface"
+    verified: []
+
+safety:
+  evidence_ids: []
+  claim: "none"

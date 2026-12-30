@@ -5,7 +5,12 @@ hardware. **Evidence tier:** the harness itself is verified at **E1** (software
 simulation on the virtual bus). The record it produces becomes **E2** only when
 it is run against a real drive.
 
-This document is the executable form of the Phase 5 bench checklist in
+**Virtual-bus evidence is E1 only.** It is never physical validation or safety
+evidence. The supervised physical procedure — safety perimeter, E-stop / STO /
+protective-scanner prerequisites, supervised-only flags and rollback — is in
+[DRIVE_BENCH_BRINGUP_RUNBOOK.md](DRIVE_BENCH_BRINGUP_RUNBOOK.md).
+
+This document is the executable form of the bench checklist (roadmap step 6.8) in
 [issue #18](https://github.com/valtoryn/warehouse-robotics/issues/18): what to
 connect, what to run, what each check proves, and how a per-drive conformance
 record turns into parameter-registry entries. Context and the decision itself
@@ -46,6 +51,10 @@ raised `NotImplementedError` at startup.
 2. A SocketCAN-capable CAN adapter, or the robot's CAN bus.
 3. Bench power, and the drive configured for the intended node id and bitrate.
 4. Correct bus termination (120 Ω at both ends) and a common ground.
+5. A hardwired E-stop and drive STO/safety input in an independent safety
+   circuit, verified before motion; these do not exist in the repository today
+   (issue #20). Do not run the bench without them; see the
+   [bring-up runbook](DRIVE_BENCH_BRINGUP_RUNBOOK.md#3-safety-chain-requirements-hard-prerequisites).
 
 Bring the interface up and confirm traffic before touching the daemon:
 

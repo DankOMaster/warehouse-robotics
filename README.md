@@ -28,7 +28,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 - **Configuration and modularity:** versioned robot configurations, module manifests, JSON schemas, and generators for URDF, launch files and parameters.
 - **ROS 2 platform:** interface packages, a differential-drive `ros2_control` component, lifecycle-supervision logic, behavior-tree task execution and bring-up packages.
 - **Autonomy simulation:** a warehouse world in Gazebo Harmonic, Nav2 navigation, localization and SLAM configuration, obstacle scenarios, and two- and three-robot fleet checks.
-- **Fleet software:** a versioned facility graph, route planning, capability-based dispatch, lane and node reservations, charging, order lifecycle, and a deterministic software fleet simulator.
+- **Fleet software:** a versioned facility graph, route planning, capability-based dispatch, lane and node reservations, failure-aware dynamic task reassignment, wait-for deadlock detection with time-aware traffic reservations and congestion-aware recovery, predictive fleet health scoring and maintenance recommendations, intelligent battery monitoring and charging station scheduling, order lifecycle, and a deterministic software fleet simulator.
 - **Order API and web pages:** a standard-library HTTP API with idempotency, bearer-token scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting and audit logging; a control room, a WMS dispatcher and a 3D fleet view. See [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md).
 - **External fleet integration:** VDA 5050 v3 exporters and an MQTT gateway with inbound orders and instant actions, tested against an embedded broker and a Mosquitto container. No live fleet master has been tested.
 - **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon and a C++ ROS hardware client, exercised only against the virtual bus.
@@ -38,6 +38,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 Python 3.10 or newer. This runs the fleet software and the web pages against the software simulator; it needs no ROS.
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pip install --no-deps -e ./src/valtoryn_facility -e ./src/valtoryn_drive \
   -e ./src/valtoryn_lifecycle -e ./src/valtoryn_safety -e .
@@ -103,12 +104,17 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | Document | Purpose |
 |---|---|
 | [Implementation status](docs/engineering/IMPLEMENTATION_STATUS.md) | Authoritative current implementation and evidence summary |
-| [Roadmap](ROADMAP.md) | Six milestones, and tasks sorted by what you know |
-| [Quality roadmap](docs/engineering/QUALITY_ROADMAP.md) | Clean-up steps that bring claims, documents and modules in line with the evidence |
-| [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Milestones with exit criteria, and the long-term phases |
+| [Roadmap](ROADMAP.md) | The ten phases of the project, where it is now, and tasks sorted by what you know |
+| [Development roadmap](docs/engineering/DEVELOPMENT_ROADMAP.md) | Every step of the ten phases, and when it is done |
+| [Research tools](ROADMAP.md#research-tools) | How we plan to use [Exa](https://exa.ai) to find standards, papers and data sheets, and to notice changes in them |
 | [Product requirements](docs/architecture/PRODUCT_REQUIREMENTS.md) | Requirements with their current status |
 | [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Platform layers and subsystem boundaries |
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |
+| [Task reassignment](docs/engineering/TASK_REASSIGNMENT.md) | Failure-aware dynamic task reassignment, lifecycle states, recovery, and benchmark |
+| [Traffic coordination](docs/engineering/TRAFFIC_COORDINATION.md) | Wait-for deadlock detection, time-aware reservations, starvation prevention, and benchmark |
+| [Predictive fleet health](docs/engineering/PREDICTIVE_HEALTH.md) | Health telemetry normalization, scoring, anomaly detection, maintenance workflow, and benchmark |
+| [Charging scheduling](docs/engineering/CHARGING_SCHEDULING.md) | Battery monitoring, energy estimation, station/queue scheduling, and simulation |
+| [Digital Twin analytics & benchmarking](docs/engineering/DIGITAL_TWIN_ANALYTICS.md) | Digital twin telemetry collector, KPIs, bottleneck detection, and CSV/JSON benchmarking |
 | [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md) | The three web pages and the `/api/v1/v2` endpoints |
 | [Language and runtime strategy](docs/architecture/LANGUAGE_AND_RUNTIME_STRATEGY.md) | Languages, runtimes and migrations under consideration (proposed, ADR-017) |
 | [Hardware abstraction](docs/architecture/HARDWARE_ABSTRACTION.md) | ROS 2 hardware boundary and backend status |
@@ -123,6 +129,10 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 ## Contributing
 
 Contributions are welcome: bug fixes, tests, measurements and hardware validation. You do not need a robot: most open work needs only Python and a laptop. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](ROADMAP.md), which says where help is most useful. AI-assisted pull requests are welcome but must disclose the assistance; point your tool at [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/valtoryn/warehouse-robotics/discussions) and are covered in [SUPPORT.md](SUPPORT.md).
+
+**New here?** Take a [good first issue](https://github.com/valtoryn/warehouse-robotics/labels/good%20first%20issue). We normally review a pull request within 12 hours, and within 24 hours when we are busy ([details](CONTRIBUTING.md#review-times)).
+
+<sub>In rare cases a first review can take up to 7 days.</sub>
 
 ## Ownership and license
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CiA 402 CAN bench validation for the Valtoryn drive daemon (issue #18).
 
-Executes the Phase 5 bench checklist against a real CiA 402 drive (or ODrive
+Executes the bench checklist against a real CiA 402 drive (or ODrive
 in CiA 402 mode) over SocketCAN, and writes a per-drive conformance record.
 The same checks run against simulated drives with ``--simulate`` so the
 harness and the physical code path are exercised before hardware arrives.

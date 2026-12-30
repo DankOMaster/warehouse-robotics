@@ -1,4 +1,4 @@
-# Parameter registry — ref-amr-diff-v1 (Phase 5 commissioning seed)
+# Parameter registry — ref-amr-diff-v1 (commissioning seed)
 #
 # Every entry carries a provenance tag per CLAUDE.md evidence discipline:
 #   FACT       manufacturer/primary-source value (needs source_ref)
@@ -8,7 +8,7 @@
 #   MEASURED   collected on physical hardware (E2+ evidence)
 #   UNRESOLVED not established
 #
-# Phase 5 status: geometry and limits are EST pending supplier selection and
+# Status: geometry and limits are EST pending supplier selection and
 # bench measurement; odom/imu entries are placeholders awaiting the
 # commissioning runs (tools/umbmark.py, tools/allan_variance.py).
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Phase 6 tests: second variant, C3 identity gate, VDA factsheet, E3 metrics, E4 site pilot.
+"""Tests for the second variant, C3 identity gate, VDA factsheet, E3 metrics, E4 site pilot.
 
-Run: python -m unittest tests.test_phase6 -v
+Run: python -m unittest tests.test_variant_and_pilot_evidence -v
 """
 from __future__ import annotations
 

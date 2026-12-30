@@ -17,7 +17,7 @@ schema_version: "1.0.0"
 pilot_id: "TEMPLATE-not-an-approved-pilot"
 site: "<site name and reference>"
 
-phase5_closure: "<Phase 5 closure record reference>"
+phase5_closure: "<bench closure record reference>"
 e3_report: "generated/e3_campaign_report.json"
 site_agreement: "<signed site document reference>"
 safety_case: "<ISO 3691-4 safety-case workstream output reference>"

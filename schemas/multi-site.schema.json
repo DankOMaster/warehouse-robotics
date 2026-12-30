@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "multi-site.schema.json",
+  "title": "Valtoryn multi-site deployment configuration",
+  "description": "Declares N isolated warehouse sites from one platform configuration, extending each site's facility graph with network, WMS, charging, coordinator, and robot-fleet partitions. Static configuration model only; not physical deployment evidence.",
+  "type": "object",
+  "required": ["schema_version", "environment", "sites"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "environment": {"type": "string", "enum": ["simulation_only", "staging", "site_trial"]},
+    "notes": {"type": "string"},
+    "sites": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "site_id",
+          "data_owner",
+          "facility_ref",
+          "charging_bays",
+          "network",
+          "wms_endpoint",
+          "coordinator",
+          "robots"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "site_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,47}$"},
+          "data_owner": {"type": "string", "minLength": 2},
+          "facility_ref": {"type": "string", "minLength": 3},
+          "facility_map_version": {"type": "integer", "minimum": 1},
+          "charging_bays": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
+          "network": {
+            "type": "object",
+            "required": ["mqtt_broker", "mqtt_namespace", "api_bind", "tls_enabled"],
+            "additionalProperties": false,
+            "properties": {
+              "mqtt_broker": {"type": "string", "minLength": 3},
+              "mqtt_namespace": {"type": "string", "pattern": "^vda5050/v3/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$"},
+              "api_bind": {"type": "string", "minLength": 3},
+              "tls_enabled": {"type": "boolean"}
+            }
+          },
+          "wms_endpoint": {"type": "string", "minLength": 3},
+          "coordinator": {
+            "type": "object",
+            "required": ["port", "min_battery", "charge_threshold", "charge_resume"],
+            "additionalProperties": false,
+            "properties": {
+              "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
+              "min_battery": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+              "charge_threshold": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+              "charge_resume": {"type": "number", "minimum": 0.0, "maximum": 1.0}
+            }
+          },
+          "robots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["robot_id", "config_ref", "start_node", "capabilities"],
+              "additionalProperties": false,
+              "properties": {
+                "robot_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"},
+                "config_ref": {"type": "string", "minLength": 3},
+                "start_node": {"type": "string", "minLength": 1},
+                "capabilities": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {"type": "string", "minLength": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

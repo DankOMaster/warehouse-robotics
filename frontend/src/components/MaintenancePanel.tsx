@@ -23,6 +23,39 @@ export function MaintenancePanel() {
     return () => window.clearInterval(id);
   }, [refresh]);
 
+  const handleFault = async (robotId: string) => {
+    try {
+      await api.simulateFault(robotId, faultKind);
+      showToast(`Injected ${faultKind} on ${robotId}`);
+      refresh();
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      refresh();
+    }
+  };
+
+  const handleStart = async (robotId: string) => {
+    try {
+      await api.startMaintenance(robotId);
+      showToast(`${robotId} in maintenance`);
+      refresh();
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      refresh();
+    }
+  };
+
+  const handleComplete = async (robotId: string) => {
+    try {
+      await api.completeMaintenance(robotId);
+      showToast(`${robotId} restored`);
+      refresh();
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      refresh();
+    }
+  };
+
   if (!data) return <div className="p-3 text-xs text-slate-400">Loading health telemetry…</div>;
 
   const badge = (st: string) =>
@@ -94,7 +127,7 @@ export function MaintenancePanel() {
             <div className="mt-2 flex gap-1.5">
               <button
                 type="button"
-                onClick={() => api.simulateFault(p.robot_id, faultKind).then(() => { showToast(`Injected ${faultKind} on ${p.robot_id}`); refresh(); })}
+                onClick={() => handleFault(p.robot_id)}
                 className="flex-1 rounded border border-rose-500/35 bg-rose-500/15 py-1 text-[10px] text-rose-200 hover:bg-rose-500/25"
               >
                 Fault
@@ -102,7 +135,7 @@ export function MaintenancePanel() {
               {p.in_maintenance ? (
                 <button
                   type="button"
-                  onClick={() => api.completeMaintenance(p.robot_id).then(() => { showToast(`${p.robot_id} restored`); refresh(); })}
+                  onClick={() => handleComplete(p.robot_id)}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-emerald-500/25 py-1 text-[10px] text-emerald-200"
                 >
                   <CheckCircle2 className="h-3 w-3" /> Complete
@@ -110,7 +143,7 @@ export function MaintenancePanel() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => api.startMaintenance(p.robot_id).then(() => { showToast(`${p.robot_id} in maintenance`); refresh(); })}
+                  onClick={() => handleStart(p.robot_id)}
                   className="flex flex-1 items-center justify-center gap-1 rounded bg-blue-500/20 py-1 text-[10px] text-blue-200"
                 >
                   <Wrench className="h-3 w-3" /> Service

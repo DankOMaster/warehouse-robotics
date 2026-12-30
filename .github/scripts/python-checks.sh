@@ -76,6 +76,20 @@ check "E3 campaign manifest template" \
   python tools/e3_campaign.py config/e3/campaign-template.yaml --validate-only
 check "E4 readiness record template" \
   python tools/site_pilot_readiness.py config/e4/site-pilot-template.yaml --validate-only
+check "Fleet SLO definitions schema" \
+  python tools/check_slo.py config/slos/fleet-slos.yaml --validate-only
+check "Safety L0-L4 mapping, hazard log, and fail-closed stubs" \
+  python tools/check_safety_track.py --validate-only
+check "Field-ops templates, regression catalog, and schemas" \
+  python tools/check_field_ops.py --validate-only
+check "Release hygiene and v1.0 evidence gate definitions" \
+  python tools/check_release_readiness.py --validate-only
+check "Ecosystem certification conformance and fail-closed stubs" \
+  python tools/check_ecosystem_cert.py --validate-only
+check "Multi-site configuration schema and isolation" \
+  python tools/gen_multi_site.py config/sites/multi-site-demo.yaml --validate-only
+check "Fleet-scale, contention, charging, and degraded checks (E1 sim)" \
+  python tools/run_fleet_scale_check.py --fleet-sizes 6,12 --out "$out/fleet_scale_report.json"
 check "Single-lane stall acceptance scenario (unit, simulated)" \
   python tools/single_lane_stall.py --out "$out/single_lane_stall_report.json"
 check "ROS interface and BT XML static checks" python tools/check_interfaces.py
@@ -84,12 +98,57 @@ check "Fleet coordination simulation" python tools/run_fleet_sim.py
 check "Order API smoke test" python tools/serve_fleet_api.py --self-check --port 0 --quiet
 check "Coordinator throughput benchmark (smoke)" \
   python tools/benchmark_fleet.py --quick --report "$out/benchmark_report.json"
+check "Task reassignment benchmark (smoke, E1 sim)" \
+  python tools/benchmark_reassignment.py --quick --report "$out/reassignment_benchmark.json"
+check "Traffic recovery benchmark (smoke, E1 sim)" \
+  python tools/benchmark_traffic.py --quick --report "$out/traffic_benchmark.json"
+check "Predictive fleet health benchmark (smoke, E1 sim)" \
+  python tools/benchmark_health.py --samples 60 --orders 8 --output "$out/health_benchmark.json"
+check "Battery and charging scenario (E1 sim)" \
+  python tools/benchmark_charging.py --output "$out/charging_benchmark.json"
+check "Phase 6 energy management benchmark (smoke, E1 sim)" \
+  python tools/benchmark_energy.py --quick \
+    --out-json "$out/energy_benchmark.json" \
+    --out-csv "$out/energy_benchmark.csv" \
+    --out-md "$out/energy_benchmark.md"
+check "Order orchestration benchmark (smoke, E1 sim)" \
+  python tools/benchmark_orchestration.py --quick \
+    --out-json "$out/orchestration_benchmark.json" \
+    --out-csv "$out/orchestration_benchmark.csv" \
+    --out-md "$out/orchestration_benchmark.md"
+check "Inventory replenishment benchmark (smoke, E1 sim)" \
+  python tools/benchmark_inventory.py --quick \
+    --out-json "$out/inventory_benchmark.json" \
+    --out-csv "$out/inventory_benchmark.csv" \
+    --out-md "$out/inventory_benchmark.md"
+check "Autonomous self-optimization benchmark (smoke, E1 sim)" \
+  python tools/benchmark_self_optimization.py --quick \
+    --out-json "$out/self_opt_benchmark.json" \
+    --out-csv "$out/self_opt_benchmark.csv" \
+    --out-md "$out/self_opt_benchmark.md"
+check "Multi-agent coordination benchmark (smoke, E1 sim)" \
+  python tools/benchmark_multi_agent.py --quick \
+    --out-json "$out/multi_agent_benchmark.json" \
+    --out-csv "$out/multi_agent_benchmark.csv" \
+    --out-md "$out/multi_agent_benchmark.md"
+check "Fleet intelligence benchmark (smoke, E1 sim)" \
+  python tools/benchmark_intelligence.py --quick \
+    --report "$out/intelligence_benchmark.json" \
+    --csv "$out/intelligence_benchmark.csv" \
+    --markdown "$out/intelligence_benchmark.md" \
+    --chart "$out/intelligence_benchmark.svg"
+check "Cloud-native deployment manifest validation" \
+  python tools/validate_deploy.py
+check "Simulated HAL hardware-in-the-loop check" \
+  python tools/run_hal_hil_check.py
 check "URDF generation smoke test" \
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml --backend mock --out "$out/ref-amr.urdf"
 check "Launch/params generation smoke test" \
   python tools/gen_launch.py config/robots/ref-amr-diff-v1.yaml --out-dir "$out/gen"
 check "Differential kinematics simulation test" \
   python tools/simulate_kinematics.py config/robots/ref-amr-diff-v1.yaml
+check "Differential kinematics simulation test (Config C heavy deck)" \
+  python tools/simulate_kinematics.py config/robots/ref-amr-diff-v3-heavy-deck.yaml
 check "Validation pipeline end-to-end (synthetic E1 logs)" validation_pipeline
 check "Offline unit tests + coverage gate" unit_tests_with_coverage
 check "Package wheel build verification" \

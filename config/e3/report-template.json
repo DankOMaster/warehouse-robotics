@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "tool": "e3_campaign",
+  "campaign_id": "TEMPLATE-replace-before-use",
+  "robot": "valtoryn-ref-amr",
+  "variant": "diff-v1",
+  "ground_truth": {
+    "method": "motion_capture",
+    "reference": "<replace with the calibrated ground-truth reference>",
+    "uncertainty_m": 0.01,
+    "clock_sync": "<replace with the clock-sync method>"
+  },
+  "evidence": "E3",
+  "evidence_note": "TEMPLATE only. Replace every placeholder with a real campaign report from tools/e3_campaign.py; the validator refuses this file.",
+  "conditions": [
+    {
+      "id": "template-condition",
+      "floor": "concrete",
+      "payload_kg": 0.0,
+      "speed_mps": 0.3,
+      "manoeuvre": "straight_10m",
+      "runs": 5,
+      "metrics": {
+        "position_rmse_m": {"n": 5, "mean": 0.0, "stdev": 0.0, "upper95": 0.0, "lower95": 0.0}
+      },
+      "thresholds": [
+        {
+          "id": "T-F4-01",
+          "field": "position_rmse_m",
+          "status": "PROPOSED",
+          "value": 0.05,
+          "comparator": "<=",
+          "verdict": "unmeasured"
+        }
+      ]
+    }
+  ],
+  "domain": {
+    "floors": ["concrete"],
+    "payloads_kg": [0.0],
+    "speeds_mps": [0.3],
+    "manoeuvres": ["straight_10m"]
+  },
+  "acceptance_criteria": {
+    "rows_applied": 0,
+    "rows_unmeasured": 1,
+    "rows_breached": 0,
+    "all_measured": false,
+    "all_pass": false
+  },
+  "fault_injection": [
+    {
+      "id": "FI-TEMPLATE",
+      "fault": "<replace with the injected fault, e.g. CAN cable disconnect>",
+      "expected_reaction": "<replace with the reaction checked against FAULT_REACTION_MATRIX>",
+      "result": "not_run"
+    }
+  ],
+  "blockers": ["TEMPLATE: not an executed campaign"],
+  "status": "incomplete"
+}

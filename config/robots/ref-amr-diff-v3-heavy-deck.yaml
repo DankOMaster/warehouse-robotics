@@ -1,0 +1,112 @@
+# Valtoryn heavy-deck AMR variant — Config C (wider differential-drive + dual LiDAR + passive deck adapter)
+#
+# Config-only variant exercising distinct chassis geometry, masses, speed limits,
+# dual 2D LiDARs, and the passive payload deck adapter module manifest without
+# modifying gen_urdf.py, gen_launch.py, or check_config.py.
+#
+# Simulation profile only. Not Gazebo-run, not physically validated, and not
+# safety-certified. Behavior-tree payload pick/drop remains fail-closed (NONE).
+
+schema_version: "1.0.0"
+
+robot:
+  id: "valtoryn-ref-amr-heavy"
+  variant: "diff-v3-heavy-deck"
+
+modules:
+  - type: "com.valtoryn.chassis.differential"
+    version: "^1.0.0"
+    instance: "base"
+    parent_frame: "base_link"
+    pose:
+      xyz: [0.0, 0.0, 0.0]
+      rpy: [0.0, 0.0, 0.0]
+    parameters:
+      wheel_radius: 0.10         # m [EST]
+      wheel_separation: 0.80     # m [EST]
+      wheel_width: 0.07          # m [EST]
+      wheelbase: 0.80            # m [EST] passive caster span
+      caster_radius: 0.075       # m [EST]
+      chassis_mass: 95.0         # kg [EST]
+      wheel_mass: 4.0            # kg [EST]
+      max_linear_velocity: 0.8   # m/s [EST]
+      max_angular_velocity: 1.0  # rad/s [EST]
+    safety_evidence: []
+    mount:
+      mount_type: "chassis_base"
+      occupied_mounts: ["deck_primary", "deck_secondary"]
+
+  - type: "com.valtoryn.compute.jetson_orin"
+    version: "^1.0.0"
+    instance: "compute_primary"
+    parent_frame: "base_link"
+    parameters:
+      ros_distro_target: "jazzy"
+    mount:
+      mount_type: "compute_tray"
+      occupied_mounts: ["compute_bay_1"]
+
+  - type: "com.valtoryn.sensor.lidar_2d"
+    version: "^1.0.0"
+    instance: "nav_lidar"
+    parent_frame: "base_link"
+    pose:
+      xyz: [0.42, 0.0, 0.45]
+      rpy: [0.0, 0.0, 0.0]
+    parameters:
+      topic: "/scan"
+      frame_id: "laser_link"
+      update_rate: 15.0
+      min_range: 0.10
+      max_range: 25.0
+      samples: 720
+      min_angle: -3.14159265
+      max_angle: 3.14159265
+    safety_evidence: []
+    mount:
+      mount_type: "sensor_deck"
+      occupied_mounts: ["lidar_mount_front"]
+
+  - type: "com.valtoryn.sensor.lidar_2d"
+    version: "^1.0.0"
+    instance: "rear_lidar"
+    parent_frame: "base_link"
+    pose:
+      xyz: [-0.42, 0.0, 0.45]
+      rpy: [0.0, 0.0, 3.14159265]
+    parameters:
+      topic: "/scan_rear"
+      frame_id: "rear_laser_link"
+      update_rate: 10.0
+      min_range: 0.12
+      max_range: 12.0
+      samples: 360
+      min_angle: -3.14159265
+      max_angle: 3.14159265
+    safety_evidence: []
+    mount:
+      mount_type: "sensor_deck"
+      occupied_mounts: ["lidar_mount_rear"]
+
+  - type: "com.valtoryn.payload.deck_adapter"
+    version: "^1.0.0"
+    instance: "deck_adapter"
+    parent_frame: "base_link"
+    pose:
+      xyz: [0.0, 0.0, 0.35]
+      rpy: [0.0, 0.0, 0.0]
+    parameters:
+      deck_length_m: 0.80        # m [EST]
+      deck_width_m: 0.70         # m [EST]
+      rated_payload_kg: 100.0    # kg [EST] unverified target only
+    safety_evidence: []
+    unvalidated: true
+    mount:
+      mount_type: "deck_mount"
+      occupied_mounts: ["payload_deck_top"]
+
+target:
+  profile: "simulation"
+  backend: "mock"
+  ros_distro: "jazzy"
+  rmw: "rmw_fastrtps_cpp"

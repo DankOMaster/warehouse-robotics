@@ -1,7 +1,7 @@
-# Result of a commissioning calibration routine (HA-2, Phase 5).
+# Result of a commissioning calibration routine (HA-2).
 # Produced by tools/umbmark.py and tools/allan_variance.py; consumed by the
 # parameter registry and by sim/reality parity checks.
-# Status: proposed interface — Phase 5.
+# Status: proposed interface, not used on hardware yet.
 
 builtin_interfaces/Time stamp
 string method               # e.g. "UMBmark", "AllanVariance", "factory"
