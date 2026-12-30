@@ -76,6 +76,19 @@ ament_export_dependencies(
 )
 
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+
+  # Compile the real entry point into the test; GTest's library supplies the test process's main.
+  ament_add_gtest(test_executor_cleanup
+    test/test_executor_cleanup.cpp
+    src/task_executor_node.cpp
+  )
+  target_compile_definitions(test_executor_cleanup PRIVATE main=task_executor_program_main)
+  target_link_libraries(test_executor_cleanup valtoryn_task_bt_nodes)
+  ament_target_dependencies(test_executor_cleanup
+    rclcpp rclcpp_action behaviortree_cpp nav2_msgs geometry_msgs
+  )
+
   ament_add_test(task_executor_loop_rate
     COMMAND $<TARGET_FILE:Python3::Interpreter>
       "${CMAKE_CURRENT_SOURCE_DIR}/test/test_task_executor_loop_rate.py"

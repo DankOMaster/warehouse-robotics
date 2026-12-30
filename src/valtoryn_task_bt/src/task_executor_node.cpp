@@ -10,6 +10,7 @@
 #include "valtoryn_task_bt/dock_robot_stub.hpp"
 #include "valtoryn_task_bt/nav2_client_node.hpp"
 #include "valtoryn_task_bt/payload_stubs.hpp"
+#include "valtoryn_task_bt/ros_shutdown.hpp"
 
 namespace
 {
@@ -113,6 +114,7 @@ int main(int argc, char ** argv)
   } catch (const std::exception & ex) {
     RCLCPP_FATAL(rclcpp::get_logger("valtoryn_task_executor"), "Task executor failed: %s", ex.what());
   }
-  rclcpp::shutdown();
+  // Use a shared cleanup function so mock tests can verify the explicit shutdown call.
+  valtoryn_task_bt::shutdown_ros();
   return exit_code;
 }
