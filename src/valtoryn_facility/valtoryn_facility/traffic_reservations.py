@@ -8,6 +8,7 @@ by an active route.
 """
 from __future__ import annotations
 
+import threading
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ RES_ACTIVE = "ACTIVE"
 RES_RELEASED = "RELEASED"
 RES_EXPIRED = "EXPIRED"
 RES_CANCELLED = "CANCELLED"
+RES_QUEUED = "QUEUED"
 
 
 @dataclass
@@ -37,6 +39,8 @@ class TimeWindowReservation:
     state: str = RES_ACTIVE
     created_at: float = 0.0
     reason: str = ""
+    generation: int = 1
+    idempotency_key: str = ""
 
     def overlaps(self, start_t: float, end_t: float) -> bool:
         """True when ``[self.start_t, self.end_t)`` overlaps ``[start_t, end_t)``."""
@@ -64,6 +68,8 @@ class TimeWindowReservation:
             state=str(data.get("state", RES_ACTIVE)),
             created_at=float(data.get("created_at", 0.0)),
             reason=str(data.get("reason", "")),
+            generation=int(data.get("generation", 1)),
+            idempotency_key=str(data.get("idempotency_key", "")),
         )
 
 
@@ -81,11 +87,25 @@ class TrafficReservationManager:
         self.narrow_aisles: frozenset[str] = compute_narrow_aisle_edges(facility)
         self._active: dict[str, TimeWindowReservation] = {}
         self._history: list[TimeWindowReservation] = []
+        self._queues: dict[str, list[dict[str, Any]]] = {}
+        self._generations: dict[str, int] = {}
+        self._by_idempotency_key: dict[str, str] = {}
+        self._lock = threading.RLock()
         self._seq = 0
 
     def _next_id(self) -> str:
         self._seq += 1
         return f"tres-{self._seq:05d}"
+
+    def _next_generation(self, resource_id: str) -> int:
+        gen = self._generations.get(resource_id, 0) + 1
+        self._generations[resource_id] = gen
+        return gen
+
+    def current_generation(self, resource_id: str) -> int:
+        """Return the latest reservation generation issued for ``resource_id``."""
+        with self._lock:
+            return self._generations.get(resource_id, 0)
 
     def _archive(self, res: TimeWindowReservation, new_state: str, reason: str = "") -> None:
         res.state = new_state
@@ -145,29 +165,110 @@ class TrafficReservationManager:
         direction: str = "",
         grace_s: float | None = None,
         now: float | None = None,
+        idempotency_key: str = "",
     ) -> TimeWindowReservation | None:
-        """Atomically reserve one resource window; returns ``None`` on conflict."""
+        """Atomically reserve one resource window; returns ``None`` on conflict.
+
+        When ``idempotency_key`` matches an existing active reservation, that
+        reservation is returned unchanged instead of creating a duplicate.
+        """
         if end_t <= start_t:
             raise ValueError(f"end_t ({end_t}) must be > start_t ({start_t})")
-        if self.find_conflicts(robot_id, resource_id, start_t, end_t, direction=direction):
-            return None
-        grace = self.default_grace_s if grace_s is None else float(grace_s)
-        res = TimeWindowReservation(
-            reservation_id=self._next_id(),
-            robot_id=robot_id,
-            resource_kind=self.classify_resource(resource_id, is_edge=is_edge),
-            resource_id=resource_id,
-            start_t=float(start_t),
-            end_t=float(end_t),
-            expires_at=float(end_t) + max(0.0, grace),
-            order_id=order_id,
-            priority=int(priority),
-            direction=direction,
-            state=RES_ACTIVE,
-            created_at=float(start_t if now is None else now),
-        )
-        self._active[res.reservation_id] = res
-        return res
+        with self._lock:
+            if idempotency_key:
+                existing_id = self._by_idempotency_key.get(idempotency_key)
+                if existing_id is not None and existing_id in self._active:
+                    return self._active[existing_id]
+            if self.find_conflicts(robot_id, resource_id, start_t, end_t, direction=direction):
+                return None
+            grace = self.default_grace_s if grace_s is None else float(grace_s)
+            gen = self._next_generation(resource_id)
+            res = TimeWindowReservation(
+                reservation_id=self._next_id(),
+                robot_id=robot_id,
+                resource_kind=self.classify_resource(resource_id, is_edge=is_edge),
+                resource_id=resource_id,
+                start_t=float(start_t),
+                end_t=float(end_t),
+                expires_at=float(end_t) + max(0.0, grace),
+                order_id=order_id,
+                priority=int(priority),
+                direction=direction,
+                state=RES_ACTIVE,
+                created_at=float(start_t if now is None else now),
+                generation=gen,
+                idempotency_key=idempotency_key,
+            )
+            self._active[res.reservation_id] = res
+            if idempotency_key:
+                self._by_idempotency_key[idempotency_key] = res.reservation_id
+            return res
+
+    def enqueue_request(
+        self,
+        robot_id: str,
+        resource_id: str,
+        *,
+        priority: int = 0,
+        requested_at: float = 0.0,
+        order_id: str = "",
+    ) -> dict[str, Any]:
+        """Queue a waiting robot for ``resource_id`` in deterministic priority order."""
+        with self._lock:
+            queue = self._queues.setdefault(resource_id, [])
+            for entry in queue:
+                if entry["robot_id"] == robot_id and entry["order_id"] == order_id:
+                    return dict(entry)
+            item = {
+                "robot_id": robot_id,
+                "resource_id": resource_id,
+                "priority": int(priority),
+                "requested_at": round(float(requested_at), 4),
+                "order_id": order_id,
+                "state": RES_QUEUED,
+            }
+            queue.append(item)
+            queue.sort(key=lambda e: (-e["priority"], e["requested_at"], e["robot_id"]))
+            return dict(item)
+
+    def queued_requests(self, resource_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
+        with self._lock:
+            if resource_id is not None:
+                return {resource_id: [dict(e) for e in self._queues.get(resource_id, [])]}
+            return {k: [dict(e) for e in v] for k, v in sorted(self._queues.items()) if v}
+
+    def safe_release(
+        self,
+        robot_id: str,
+        resource_id: str,
+        *,
+        expected_generation: int | None = None,
+        reason: str = "released",
+    ) -> int:
+        """Release active reservations owned by ``robot_id``, rejecting stale generations."""
+        with self._lock:
+            targets = [
+                r
+                for r in self._active.values()
+                if r.robot_id == robot_id and r.resource_id == resource_id
+            ]
+            if not targets:
+                return 0
+            if expected_generation is not None:
+                targets = [r for r in targets if r.generation == expected_generation]
+                if not targets:
+                    raise ValueError(
+                        f"stale reservation generation for {robot_id!r} on {resource_id!r}: "
+                        f"expected {expected_generation}"
+                    )
+            for res in targets:
+                self._archive(res, RES_RELEASED, reason)
+                if res.idempotency_key:
+                    self._by_idempotency_key.pop(res.idempotency_key, None)
+            q = self._queues.get(resource_id)
+            if q:
+                self._queues[resource_id] = [e for e in q if e["robot_id"] != robot_id]
+            return len(targets)
 
     def reserve_route(
         self,
