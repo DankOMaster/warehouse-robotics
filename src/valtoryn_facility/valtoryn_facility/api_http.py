@@ -229,6 +229,9 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
         ("GET", rf"{_PREFIX}/charging$", "get_charging"),
         ("POST", rf"{_PREFIX}/charging/stations$", "post_charging_station"),
         ("POST", rf"{_PREFIX}/charging/schedule$", "post_charging_schedule"),
+        ("GET", rf"{_PREFIX}/charging/profiles$", "get_charging_profiles"),
+        ("POST", rf"{_PREFIX}/charging/estimate$", "post_charging_estimate"),
+        ("POST", rf"{_PREFIX}/charging/policy$", "post_charging_policy"),
         ("GET", rf"{_PREFIX}/snapshot$", "get_snapshot"),
     )
 
