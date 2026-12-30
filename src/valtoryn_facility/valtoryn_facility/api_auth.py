@@ -115,6 +115,7 @@ ROUTE_SCOPES = {
     "post_health_maintenance": (OPERATOR_SCOPE,),
     "post_charging_station": (OPERATOR_SCOPE,),
     "post_charging_schedule": (OPERATOR_SCOPE,),
+    "post_charging_policy": (OPERATOR_SCOPE,),
     "get_audit": (OPERATOR_SCOPE,),
     "post_sim_control": (OPERATOR_SCOPE,),
     # ---- 3D fleet view (/v2) ----

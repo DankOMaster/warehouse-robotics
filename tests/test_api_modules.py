@@ -67,15 +67,15 @@ class RouteTableTests(unittest.TestCase):
                 self.assertTrue(callable(getattr(api.FleetApiHandler, name, None)), name)
 
     def test_the_route_table_has_the_expected_routes(self):
-        # 77 routes from the api.py split + 14 /v2/platform/* + 10 /v2/intelligence/* + 15 /v2/fulfillment/* + 4 reassignment + 2 traffic + 3 health + 3 charging + 5 benchmark routes.
-        self.assertEqual(len(api.FleetApiHandler.ROUTES), 133)
+        # 77 routes from the api.py split + 14 /v2/platform/* + 10 /v2/intelligence/* + 15 /v2/fulfillment/* + 4 reassignment + 2 traffic + 3 health + 6 charging + 5 benchmark routes.
+        self.assertEqual(len(api.FleetApiHandler.ROUTES), 136)
 
     def test_the_v1_and_v2_endpoint_methods_live_in_their_own_modules(self):
         from valtoryn_facility import api_routes_v1, api_routes_v2
 
         v2 = [n for n in vars(api_routes_v2.V2RoutesMixin) if n.startswith(("get_", "post_", "delete_"))]
         v1 = [n for n in vars(api_routes_v1.V1RoutesMixin) if n.startswith(("get_", "post_", "delete_"))]
-        self.assertEqual((len(v1), len(v2)), (40, 86))
+        self.assertEqual((len(v1), len(v2)), (43, 86))
         self.assertTrue(all("_v2_" in n for n in v2))
         self.assertFalse(any("_v2_" in n for n in v1))
 

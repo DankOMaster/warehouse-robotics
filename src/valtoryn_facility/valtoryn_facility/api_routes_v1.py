@@ -315,6 +315,27 @@ class V1RoutesMixin(_Host):
 
         return run_charging_schedule(self.service, body)
 
+    def get_charging_profiles(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import list_battery_profiles
+
+        return list_battery_profiles(self.service)
+
+    def post_charging_estimate(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import estimate_energy_request
+
+        return estimate_energy_request(self.service, body)
+
+    def post_charging_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import update_charging_policy
+
+        return update_charging_policy(self.service, body)
+
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:

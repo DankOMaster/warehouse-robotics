@@ -15,7 +15,9 @@ The charging scheduling subsystem extends the existing coordinator charging mixi
   - `ChargingStationStatus`: `AVAILABLE`, `RESERVED`, `OCCUPIED`, `FAULTED`, `OFFLINE`.
   - `ChargingSchedulerConfig`: configurable `max_stations`, `reservation_ttl_s`, `default_charge_rate`, scoring weights (`distance_weight`, `battery_weight`, `queue_weight`, `priority_weight`), and `max_queue_per_station`.
   - `ChargingScheduler`: auto-discovers `charging_station` assets from `FacilityMap`, enforces exclusive single-robot reservations per station, expires reservations that no charge task backs, manages priority-aware queues (`critical` jumps ahead, then priority, lowest SoC, FIFO), handles station failure/failover and recovery, and persists via `to_dict()` / `load_dict()`.
-- **`coordinator_charging.py` (`ChargingMixin`) & `charging_service.py`**: integrates `BatteryMonitor` and `ChargingScheduler` into `FleetCoordinator`, `state_io.py`, `sim.py`, and the HTTP API (keeping `order_commands.py` unchanged).
+- **`battery_profiles.py`**: per-model `RobotBatteryProfile`, `BatteryProfileRegistry` (`standard_amr`, `heavy_deck_amr`, `compact_runner`), deterministic CC/CV taper charge curve (`compute_cc_cv_charge_step`, `estimate_charge_time_s`), remaining runtime estimator, and opportunity partial-charge target helper (`evaluate_partial_charge_target`).
+- **`energy_scenarios.py`**: 11 reproducible seeded simulation scenarios covering low battery during mission, energy-infeasible mission rejection, charger contention, station failure/recovery, queueing, interrupted charging, return from charging, congestion partial charge, high workload, mixed robot battery profiles, and energy-aware task reassignment.
+- **`coordinator_charging.py` (`ChargingMixin`) & `charging_service.py`**: integrates `BatteryMonitor` and `ChargingScheduler` into `FleetCoordinator`, `state_io.py`, `sim.py`, and the HTTP API (keeping `order_commands.py` unchanged), including `GET /api/v1/charging/profiles`, `POST /api/v1/charging/estimate`, and operator-scoped `POST /api/v1/charging/policy`.
 
 ## 2. Battery workflow and scheduling algorithm
 
