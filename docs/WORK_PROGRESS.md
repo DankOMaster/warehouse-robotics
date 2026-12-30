@@ -4,6 +4,10 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-29: plan for research tools
+
+- The [roadmap](../ROADMAP.md#research-tools) now says how the project plans to use Exa to find sources and to notice when they change. The decision is proposed in [ADR-018](architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources). Three requests were tried by hand; nothing in the repository uses it yet.
+
 ## 2026-12-29: contributor changes and reviews
 
 - h55n made the total distance count every trip ([#485](https://github.com/valtoryn/warehouse-robotics/pull/485)). Before, it held only the last trip of each robot. A separate simulation with 4 robots and 4 seeds showed the same total as the driven distance, within 0.01 m.
@@ -12,7 +16,8 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - The defects from these reviews are now 27 issues, [#501](https://github.com/valtoryn/warehouse-robotics/issues/501) to [#527](https://github.com/valtoryn/warehouse-robotics/issues/527), in steps 1.2, 1.4, 1.5 and 1.10 of the roadmap.
 - Anand0295 fixed eleven of these issues on the same day, in [#529](https://github.com/valtoryn/warehouse-robotics/pull/529) and [#531](https://github.com/valtoryn/warehouse-robotics/pull/531) to [#540](https://github.com/valtoryn/warehouse-robotics/pull/540). Eight of them were changed after the first review. All of them passed the full test suite together. The running fleet uses two of the changes: the robot choice ([#538](https://github.com/valtoryn/warehouse-robotics/pull/538)) and the shorter charging station status ([#540](https://github.com/valtoryn/warehouse-robotics/pull/540)). The other modules are still not connected to it.
 - Because the safety check of the self-optimization now needs every value, `benchmark_self_optimization.py` refuses all its candidates: it does not measure congestion ([#518](https://github.com/valtoryn/warehouse-robotics/issues/518)).
-- panditbhavik15 added a hardware layer with simulated devices ([#541](https://github.com/valtoryn/warehouse-robotics/pull/541)). It was reviewed after the merge. It is not connected to the fleet or to the drive code, and nothing was tested on hardware.
+- panditbhavik15 added a hardware layer with simulated devices ([#541](https://github.com/valtoryn/warehouse-robotics/pull/541)). The review found defects that are still open. It is not connected to the fleet or to the drive code, and nothing was tested on hardware. The change had removed the check of the deployment files from CI; it is back.
+- abhinav343 made the odometry calibration report only the factors that the runs determine ([#545](https://github.com/valtoryn/warehouse-robotics/pull/545)). In a separate simulation with 5 mm of noise, the real errors matched the estimated ones, and 150 random paths that determine both factors gave the same results as before. A second change prints a note when a reported factor depends on a missing one ([#549](https://github.com/valtoryn/warehouse-robotics/pull/549)); on 400 simulated zigzag paths the predicted effect matched the real one.
 
 ## 2026-12-27: new roadmap
 
