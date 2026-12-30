@@ -205,13 +205,27 @@ class OrchestrationBenchmarkTests(unittest.TestCase):
         settings = {}
         submitted = {}
         ranked_with = {}
+        ranked_names = {}
+        submitted_names = {}
+        reordered = False
+        rankings = []
+        rank_orders = OrderPriorityEngine.rank_orders
+
+        def rank_and_record(engine, orders, **kwargs):
+            decisions = rank_orders(engine, orders, **kwargs)
+            rankings.append((engine.config.policy, orders, decisions))
+            return decisions
+
         for policy in SchedulingPolicy:
-            with mock.patch.object(
-                OrderPriorityEngine, "rank_orders", autospec=True,
-                side_effect=OrderPriorityEngine.rank_orders,
-            ) as rank_orders:
+            rankings.clear()
+            with mock.patch.object(OrderPriorityEngine, "rank_orders", autospec=True, side_effect=rank_and_record):
                 _result, (service, _sim, twin), calls, _trips = self._run_observed(policy.value, max_ticks=1)
-            ranked_with[policy.value] = [call.args[0].config.policy for call in rank_orders.call_args_list]
+            ranked_with[policy.value] = [used for used, _orders, _decisions in rankings]
+            ((_used, workload, decisions),) = rankings
+            names = {o["order_id"]: o["customer_name"] for o in workload}
+            ranked_names[policy.value] = [names[d.order_id] for d in decisions]
+            submitted_names[policy.value] = [call.args[1]["customer_name"] for call in calls]
+            reordered |= ranked_names[policy.value] != list(names.values())
             settings[policy.value] = (
                 twin.algorithm,
                 {call.kwargs.get("use_optimizer", True) for call in calls},
@@ -222,6 +236,9 @@ class OrchestrationBenchmarkTests(unittest.TestCase):
 
         self.assertEqual(ranked_with, {p.value: [p.value] for p in SchedulingPolicy})
         self.assertEqual(settings, {p.value: ("congestion_astar", {True}, 6) for p in SchedulingPolicy})
+        # If no ranking moved an order, submitting the raw workload would look the same.
+        self.assertTrue(reordered)
+        self.assertEqual(submitted_names, ranked_names)
         for policy in SchedulingPolicy:
             self.assertEqual(submitted[policy.value], submitted[SchedulingPolicy.FIFO.value], policy.value)
 
