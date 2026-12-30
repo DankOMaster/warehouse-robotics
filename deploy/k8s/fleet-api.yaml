@@ -23,12 +23,11 @@ metadata:
   labels:
     app: fleet-api
 spec:
+  # Single instance with Recreate: orders and lane reservations live in
+  # process memory, so multiple replicas or a rolling update would split state.
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    type: Recreate
   selector:
     matchLabels:
       app: fleet-api
@@ -102,23 +101,3 @@ spec:
     - name: http
       port: 8080
       targetPort: 8080
----
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: fleet-api-hpa
-  namespace: valtoryn-warehouse
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: fleet-api
-  minReplicas: 1
-  maxReplicas: 3
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 75

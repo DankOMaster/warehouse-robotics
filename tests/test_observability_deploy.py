@@ -209,5 +209,37 @@ class ObservabilityAndDeployTests(unittest.TestCase):
         self.assertEqual(payload, snapshot)
 
 
+class TestValidateDeploySingleInstance(unittest.TestCase):
+    def _copy_deploy_files(self, tmp):
+        import shutil
+        from pathlib import Path
+        repo_root = Path(__file__).resolve().parent.parent
+        (tmp / "deploy" / "k8s").mkdir(parents=True)
+        shutil.copy2(repo_root / "docker-compose.yml", tmp / "docker-compose.yml")
+        shutil.copy2(repo_root / "deploy" / "k8s" / "fleet-api.yaml", tmp / "deploy" / "k8s" / "fleet-api.yaml")
+        return tmp / "deploy" / "k8s" / "fleet-api.yaml"
+
+    def test_rejects_hpa_multiple_replicas_and_rolling_update(self):
+        import tempfile
+        from pathlib import Path
+        try:
+            from valtoryn_tooling import validate_deploy
+        except ImportError:
+            import validate_deploy
+
+        with tempfile.TemporaryDirectory() as td:
+            k8s = self._copy_deploy_files(Path(td))
+            base = k8s.read_text(encoding="utf-8")
+
+            k8s.write_text(base + "\n---\napiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\n", encoding="utf-8")
+            self.assertNotEqual(validate_deploy.validate_all(Path(td))["errors"], [])
+
+            k8s.write_text(base.replace("replicas: 1", "replicas: 2"), encoding="utf-8")
+            self.assertNotEqual(validate_deploy.validate_all(Path(td))["errors"], [])
+
+            k8s.write_text(base.replace("type: Recreate", "type: RollingUpdate"), encoding="utf-8")
+            self.assertNotEqual(validate_deploy.validate_all(Path(td))["errors"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -47,12 +47,21 @@ def validate_all(repo: Path = REPO) -> dict[str, Any]:
     else:
         docs = [d for d in yaml.safe_load_all(k8s_path.read_text(encoding="utf-8")) if isinstance(d, dict)]
         kinds = {d.get("kind") for d in docs}
-        for req in ("Namespace", "ConfigMap", "Deployment", "Service", "HorizontalPodAutoscaler"):
+        for req in ("Namespace", "ConfigMap", "Deployment", "Service"):
             if req not in kinds:
                 errors.append(f"deploy/k8s/fleet-api.yaml missing {req}")
+        if "HorizontalPodAutoscaler" in kinds:
+            errors.append("deploy/k8s/fleet-api.yaml must not define HorizontalPodAutoscaler (single-instance stateful server)")
         for doc in docs:
             if doc.get("kind") == "Deployment":
-                pod_spec = (((doc.get("spec") or {}).get("template") or {}).get("spec") or {})
+                dep_spec = doc.get("spec") or {}
+                replicas = dep_spec.get("replicas")
+                if isinstance(replicas, bool) or not isinstance(replicas, int) or replicas != 1:
+                    errors.append(f"K8s Deployment replicas must be 1, got {replicas!r}")
+                strategy_type = (dep_spec.get("strategy") or {}).get("type")
+                if strategy_type != "Recreate":
+                    errors.append(f"K8s Deployment strategy.type must be Recreate, got {strategy_type!r}")
+                pod_spec = (dep_spec.get("template") or {}).get("spec") or {}
                 if not (pod_spec.get("securityContext") or {}).get("runAsNonRoot"):
                     errors.append("K8s Deployment missing runAsNonRoot: true")
                 containers = pod_spec.get("containers") or []
