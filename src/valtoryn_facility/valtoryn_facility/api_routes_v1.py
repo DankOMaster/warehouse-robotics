@@ -310,6 +310,41 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.resolve_traffic_deadlocks(body)
 
+    def post_traffic_reservation(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> tuple[int, dict[str, Any]]:
+        from .traffic_service import request_reservation
+
+        return request_reservation(self.service, body)
+
+    def post_traffic_reservation_release(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import release_reservation
+
+        return release_reservation(self.service, body)
+
+    def get_traffic_incidents(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import get_traffic_incidents
+
+        return get_traffic_incidents(self.service)
+
+    def post_traffic_incident(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import post_traffic_incident
+
+        return post_traffic_incident(self.service, body)
+
+    def post_traffic_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import update_traffic_policy
+
+        return update_traffic_policy(self.service, body)
+
     def get_fleet_health(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
