@@ -134,6 +134,15 @@ class DashboardApiTests(unittest.TestCase):
         self.assertNotIn(WMS_CRED.token, json.dumps(audit))
         self.assertNotIn(OP_CRED.token, json.dumps(audit))
 
+    def test_overflowing_sim_speed_returns_400(self) -> None:
+        status, payload = self.request(
+            "POST", "/sim/control", {"action": "set_speed", "speed": 10**399},
+            token=OP_CRED.token,
+        )
+        self.assertEqual(status, 400, payload)
+        self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+        self.assertIn("speed", payload["error"]["detail"])
+
     def test_dashboard_state_reflects_live_sim_and_hold_override(self) -> None:
         # Seed demo orders as operator
         status, sim_status = self.request(

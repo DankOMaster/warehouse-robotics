@@ -98,6 +98,18 @@ class ApiTestCase(unittest.TestCase):
         body.update(overrides)
         return self.request("POST", "/orders", body, {"Idempotency-Key": key})
 
+    def test_overflowing_robot_numbers_return_400(self) -> None:
+        for path, field, body in (
+            ("/robots/amr_01/progress", "eta_seconds", {"eta_seconds": 10**399}),
+            ("/robots/amr_01/telemetry", "battery", {"battery": 10**399}),
+            ("/robots/amr_01/telemetry", "time", {"battery": 0.5, "time": 10**399}),
+        ):
+            with self.subTest(field=field):
+                status, payload = self.request("POST", path, body)
+                self.assertEqual(status, 400, payload)
+                self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+                self.assertIn(field, payload["error"]["detail"])
+
     # ---- liveness and facility ---------------------------------------
     def test_a_burst_of_connections_waits_in_the_listen_queue(self) -> None:
         server = make_server(self.service, host="127.0.0.1", port=0)

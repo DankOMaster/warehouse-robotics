@@ -4,14 +4,13 @@ Split out of ``api.py`` (roadmap step 4.1); the methods are unchanged.
 """
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from .coordinator import IdempotencyConflict, OrderState
 from .dispatch import OrderRequest
 from .state_io import save_state
 from .order_views import OrderViewsMixin
-from .api_common import ORDER_ID_PATTERN, ApiError, PersistenceFailed, _is_number, _mutating
+from .api_common import ORDER_ID_PATTERN, ApiError, PersistenceFailed, _is_finite_number, _mutating
 
 
 class OrderCommandsMixin(OrderViewsMixin):
@@ -50,7 +49,7 @@ class OrderCommandsMixin(OrderViewsMixin):
             self._sim_controller.step_many(steps)
         elif action == "set_speed":
             speed = body.get("speed")
-            if not _is_number(speed) or not math.isfinite(speed) or not 0.25 <= float(speed) <= 10.0:
+            if not _is_finite_number(speed) or not 0.25 <= float(speed) <= 10.0:
                 raise ApiError(400, "INVALID_REQUEST", "'speed' must be between 0.25 and 10.0")
             self._sim_controller.set_speed(float(speed))
         elif action == "seed_demo":
@@ -330,7 +329,7 @@ class OrderCommandsMixin(OrderViewsMixin):
             robot = self._robot(robot_id)
             eta = body.get("eta_seconds")
             if eta is not None and (
-                not _is_number(eta) or not math.isfinite(eta) or eta < 0
+                not _is_finite_number(eta) or eta < 0
             ):
                 raise ApiError(
                     400,
@@ -362,7 +361,7 @@ class OrderCommandsMixin(OrderViewsMixin):
         with self._lock:
             robot = self._robot(robot_id)
             level = body.get("battery")
-            if not _is_number(level) or not math.isfinite(level) or not 0.0 <= level <= 1.0:
+            if not _is_finite_number(level) or not 0.0 <= level <= 1.0:
                 raise ApiError(
                     400, "INVALID_REQUEST", "'battery' must be a number between 0 and 1"
                 )
