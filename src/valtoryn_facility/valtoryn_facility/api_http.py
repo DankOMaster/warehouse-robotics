@@ -206,6 +206,11 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
         ("POST", rf"{_PREFIX}/reassignment/reconcile$", "post_reassignment_reconcile"),
         ("GET", rf"{_PREFIX}/traffic$", "get_traffic"),
         ("POST", rf"{_PREFIX}/traffic/resolve$", "post_traffic_resolve"),
+        ("POST", rf"{_PREFIX}/traffic/reservations$", "post_traffic_reservation"),
+        ("POST", rf"{_PREFIX}/traffic/reservations/release$", "post_traffic_reservation_release"),
+        ("GET", rf"{_PREFIX}/traffic/incidents$", "get_traffic_incidents"),
+        ("POST", rf"{_PREFIX}/traffic/incidents$", "post_traffic_incident"),
+        ("POST", rf"{_PREFIX}/traffic/policy$", "post_traffic_policy"),
         ("GET", rf"{_PREFIX}/health/fleet$", "get_fleet_health"),
         (
             "POST",
