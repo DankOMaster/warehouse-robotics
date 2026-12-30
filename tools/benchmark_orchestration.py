@@ -59,7 +59,7 @@ def run_policy(
     workload = _build_workload(orders_n, seed)
     service, sim, twin = build_fulfillment_stack(
         robot_count=robots_n,
-        algorithm="congestion_astar" if policy != "fifo" else "dijkstra",
+        algorithm="congestion_astar",
     )
     fp = twin.fulfillment
     engine = OrderPriorityEngine(PriorityConfig(policy=policy, starvation_age_s=120.0))
@@ -78,7 +78,7 @@ def run_policy(
                     "dropoff_node": spec["dropoff_node"],
                     "items": spec["items"],
                 },
-                use_optimizer=(policy != "fifo"),
+                use_optimizer=True,
             )
             coid = co["customer_order_id"]
             order_deadlines[coid] = spec["deadline_at"]
@@ -106,7 +106,7 @@ def run_policy(
             break
 
     m = fp.metrics()
-    total_dist = round(sum(twin._prev_dist.values()), 2)
+    total_dist = round(sum(twin._total_dist.values()), 2)
     completed = int(m["completed_orders"])
     total_orders = int(m["total_orders"])
 
