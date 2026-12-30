@@ -12,6 +12,11 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 - xxyy2024 limited the time that the C++ drive client waits for a connection ([#551](https://github.com/valtoryn/warehouse-robotics/pull/551)), which fixes audit finding `ROS-08`. In a separate test the old client was still waiting after 25 seconds; the new one stopped after 99 ms with a limit of 100 ms. No drive was used.
 - Anand0295 corrected the metric totals and the circuit breaker ([#530](https://github.com/valtoryn/warehouse-robotics/pull/530)).
+- magixx259 separated CAN error frames from drive messages and made bus-off a fault ([#491](https://github.com/valtoryn/warehouse-robotics/pull/491)), which fixes audit finding `DRV-03`. Virtual bus only.
+- Anand0295 made the Kubernetes files run one fleet API ([#554](https://github.com/valtoryn/warehouse-robotics/pull/554)).
+- Nandanaaaah made the API refuse numbers that are too large ([#561](https://github.com/valtoryn/warehouse-robotics/pull/561)). The review found one case that was there before and is still open: [#564](https://github.com/valtoryn/warehouse-robotics/issues/564).
+- dlanov corrected the orchestration benchmark ([#562](https://github.com/valtoryn/warehouse-robotics/pull/562)) and the recording of the 3D view ([#563](https://github.com/valtoryn/warehouse-robotics/pull/563)). A repeated run of the benchmark gave exactly the reported numbers, and the four policies do not differ in it. In 400 simulated steps at the default rate, the old recording took no frame after the first step and the new one took 400.
+- panditbhavik15 added recovery and traffic routes, battery profiles, an assignment solver, layout comparison and incident analysis ([#555](https://github.com/valtoryn/warehouse-robotics/pull/555) to [#560](https://github.com/valtoryn/warehouse-robotics/pull/560)). They were reviewed after their merge. The solver found the lowest cost for 1,500 random matrices. The reviews list defects that were reproduced on `main` and are still open, and parts that the running fleet does not use yet.
 
 ## 2026-12-29: contributor changes and reviews
 
