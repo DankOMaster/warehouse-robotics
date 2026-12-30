@@ -18,9 +18,21 @@ Before adding code, existing subsystems were audited to avoid duplication:
 | File | Responsibility |
 |---|---|
 | `src/valtoryn_facility/valtoryn_facility/fault_detector.py` | `FaultDetector`, `FaultCategory` (9 categories), `FaultSeverity`, `FaultThresholds` with anti-false-positive debounce, structured `DetectedFault` records, and event-derived MTTD/MTTR/availability metrics. |
-| `src/valtoryn_facility/valtoryn_facility/fault_recovery_engine.py` | `AutonomousRecoveryEngine`, explicit `RecoveryState` transition table (`NORMAL -> FAULT_DETECTED -> DEGRADED -> RECOVERY_PENDING -> RECOVERING -> HEALTH_VERIFICATION -> RECOVERED`, plus `RECOVERY_FAILED -> ESCALATION_REQUIRED`), bounded retries with exponential backoff, and idempotent workflow handling. |
-| `src/valtoryn_facility/valtoryn_facility/fault_injection.py` | Deterministic 7-scenario simulation fault-injection harness exercising real coordinator, detector, and recovery components. |
-| `tests/test_fault_recovery.py` | Unit and fault-injection tests covering debounce suppression, planning failure threshold, invalid transition rejection, bounded retries/backoff/escalation, and all 7 recovery scenarios. |
+| `src/valtoryn_facility/valtoryn_facility/fault_recovery_engine.py` | `AutonomousRecoveryEngine`, explicit `RecoveryState` transition table (`NORMAL -> FAULT_DETECTED -> DEGRADED -> RECOVERY_PENDING -> RECOVERING -> HEALTH_VERIFICATION -> RECOVERED`, plus `RECOVERY_FAILED -> ESCALATION_REQUIRED`), bounded retries with exponential backoff, duplicate-event suppression, delayed-heartbeat rejection, recovery timeout escalation, and checkpoint integration. |
+| `src/valtoryn_facility/valtoryn_facility/mission_checkpoint.py` | `MissionStage`, `TaskCheckpoint`, and thread-safe `CheckpointStore` enforcing monotonic versions, preserving pickup/delivery state, requiring explicit reconciliation when a timeout or failure leaves payload state uncertain, and performing atomic ownership handover. |
+| `src/valtoryn_facility/valtoryn_facility/recovery_policies.py` | `RecoveryStrategy` (`IMMEDIATE_REASSIGN`, `DELAYED_REASSIGN`, `RETRY_BEFORE_REASSIGN`, `PRIORITY_BASED_REASSIGN`, `LEAST_COST_ELIGIBLE`), `RecoveryPolicyConfig`, `FailureEventDeduplicator`, `DelayedHeartbeatGuard`, and `evaluate_recovery_action`. |
+| `src/valtoryn_facility/valtoryn_facility/recovery_service.py` | Service-level facade wired to `GET /api/v1/recovery/status`, `GET /api/v1/recovery/history`, `POST /api/v1/recovery/policy`, and `POST /api/v1/recovery/trigger` (operator scope for writes). |
+| `src/valtoryn_facility/valtoryn_facility/robot_lifecycle.py` | Extended with `CHARGING` and `MAINTENANCE` states, `TASK_EXECUTION_TIMEOUT` / `REPEATED_RECOVERY_FAILURE` failure kinds, and `VersionedLifecycleTracker` to reject stale out-of-order state updates. |
+| `src/valtoryn_facility/valtoryn_facility/fault_injection.py` | Deterministic 7 base scenarios (`FAULT_SCENARIOS`) plus 10 extended scenarios (`EXTENDED_FAULT_SCENARIOS`) covering disconnect during navigation, delivery failure, stuck corridor, post-pickup timeout reconciliation, chained replacement failure, all candidates unavailable, recovery timeout, delayed heartbeat after failure, simultaneous dual-robot failure, and duplicate failure events. |
+| `tests/test_fault_recovery.py` | Unit and fault-injection tests covering debounce suppression, planning failure threshold, invalid transition rejection, bounded retries/backoff/escalation, and all 7 base recovery scenarios. |
+| `tests/test_fleet_recovery_system.py` | Unit, integration, concurrency, extended simulation (10 scenarios), and REST API RBAC tests for checkpoints, policies, stale heartbeat guards, duplicate event deduplication, recovery timeouts, and lifecycle extensions. |
+
+## API Endpoints
+
+- `GET /api/v1/recovery/status` — live detector metrics, active workflows, checkpoint summary, reassignment snapshot, and active policy configuration.
+- `GET /api/v1/recovery/history?limit=N` — bounded task reassignment history, reassignment events, fault history, workflow history, and ownership consistency issues.
+- `POST /api/v1/recovery/policy` (operator scope) — validate and update `RecoveryPolicyConfig` (strategy, heartbeat interval/timeout, comms loss timeout, task timeout, stuck duration, max retries, retry delay, backoff multiplier, reassignment delay, recovery timeout, priority threshold, duplicate event window).
+- `POST /api/v1/recovery/trigger` (operator scope) — manually trigger robot recovery (`action="recover_robot"`) or reconcile an uncertain task checkpoint (`action="reconcile_checkpoint"` with `task_id`, `confirmed_node`, `pickup_confirmed`, `dropoff_confirmed`).
 
 ## Fault Injection Results (Simulated)
 
