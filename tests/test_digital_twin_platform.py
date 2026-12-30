@@ -4,12 +4,17 @@ layout validation, scenario reproducibility, deployment validation, and HTTP API
 """
 from __future__ import annotations
 
+import itertools
 import json
+import os
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -24,6 +29,7 @@ from valtoryn_facility.replay_sessions import SessionReplayStore
 from valtoryn_facility.scenario_builder import ScenarioBuilderStore
 from valtoryn_facility.sim import LiveSimController
 from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
+from valtoryn_facility.twin_platform import TwinPlatformHub
 from valtoryn_facility.twin_sync import SyncConfig, TwinSyncEngine
 from valtoryn_facility.warehouse_registry import WarehouseRegistry
 
@@ -402,6 +408,181 @@ class TestScenarioAndDeployment(unittest.TestCase):
         self.assertFalse(bad_parse["valid"])
         self.assertEqual(len(bad_parse["issues"]), 3)
         self.assertFalse(evaluate_deployment({"VALTORYN_PROFILE": "dev", "VALTORYN_STALE_AFTER_S": "0"})["valid"])
+
+
+def _ticking_clock():
+    """Give each replay session its own start time, so that pruning order is fixed."""
+    clock = SimpleNamespace(time=itertools.count(1000.0).__next__, strftime=time.strftime)
+    return mock.patch("valtoryn_facility.replay_sessions.time", clock)
+
+
+class TestTickSampling(unittest.TestCase):
+    def test_sampled_ticks_follow_the_configured_rate(self) -> None:
+        twin = _make_service().twin
+        every_tick, ticks = list(range(1, 18)), range(1, 18)
+        cases = {"": every_tick, "60": every_tick, "4": every_tick, "2": every_tick[::2], "1": every_tick[::4], "0.25": [1, 17]}
+        for hz, expected in cases.items():
+            with self.subTest(hz=hz or "default"):
+                with mock.patch.dict(os.environ, {"VALTORYN_SYNC_HZ": hz, "VALTORYN_REPLAY_DB": ""}):
+                    hub = TwinPlatformHub(twin)
+                self.addCleanup(hub.replays.close)
+                sampled = []
+                with mock.patch.object(hub.sync, "ingest_state") as ingest:
+                    for tick in ticks:
+                        before = ingest.call_count
+                        hub.on_tick(0.25)
+                        if ingest.call_count > before:
+                            sampled.append(tick)
+                self.assertEqual(sampled, expected)
+
+
+class TestRecordingEventTracking(unittest.TestCase):
+    EXPECTED = ["CONGESTION_ALERT", "ROBOT_FAILURE", "TASK_ASSIGNED"]
+
+    def setUp(self) -> None:
+        # Empty values give the default settings, whatever the shell has set.
+        with mock.patch.dict(os.environ, {"VALTORYN_SYNC_HZ": "", "VALTORYN_REPLAY_DB": ""}):
+            self.twin = _make_service().twin
+        self.hub = self.twin.platform
+        self.addCleanup(lambda: self.hub.replays.close())
+
+        self.twin.create_v2_task(pickup_node="pick_1", dropoff_node="drop_1", robot_id="amr_01")
+        self.twin.start_robot_maintenance("amr_03")
+        real_snapshot = self.twin.intelligence.predictor.snapshot
+
+        def congested(**kwargs):
+            data = real_snapshot(**kwargs)
+            data["zones"][0]["severity"] = "HIGH"
+            return data
+
+        patcher = mock.patch.object(self.twin.intelligence.predictor, "snapshot", side_effect=congested)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _start(self, **kwargs: str) -> str:
+        return self.hub.start_recording(**kwargs)["session_id"]
+
+    def _tick(self) -> None:
+        self.hub.on_tick(0.25)
+
+    def _event_types(self, session_id: str) -> list[str]:
+        exported = self.hub.replays.export_session(session_id, self.hub.warehouse_id)
+        return sorted(event["event_type"] for event in exported["events"])
+
+    def _during_next_sample(self, action):
+        """Run ``action`` after a tick has picked its session and before it records."""
+        real_state, pending = self.twin.v2_state, [action]
+
+        def v2_state():
+            if pending:
+                pending.pop()()
+            return real_state()
+
+        return mock.patch.object(self.twin, "v2_state", side_effect=v2_state)
+
+    def test_each_recording_gets_its_own_frames_and_events(self) -> None:
+        sim = self.twin.service._sim_controller
+        for _ in range(5):
+            sim.step_once()
+
+        for _ in range(2):
+            sid = self._start()
+            sim.step_once()
+            stopped = self.hub.stop_recording(sid)
+
+            self.assertGreaterEqual(stopped["frame_count"], 1)
+            self.assertEqual(self._event_types(sid), self.EXPECTED)
+
+    def test_events_are_not_repeated_within_a_recording(self) -> None:
+        self.hub.registry.register_warehouse(warehouse_id="site_ref", facility_path=REF_MAP, robot_count=1)
+        with mock.patch.object(self.twin, "v2_state", wraps=self.twin.v2_state) as sampled:
+            sid = self._start()
+            self._tick()
+            self._start(warehouse_id="site_ref")
+            self._tick()
+            with mock.patch.object(self.hub.replays, "start_session", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    self._start()
+            self._tick()
+
+        self.assertEqual(sampled.call_count, 3)
+        self.assertEqual(self._event_types(sid), self.EXPECTED)
+
+    def test_tick_still_running_for_the_old_recording_does_not_hide_events(self) -> None:
+        self._start()
+        new_sids: list[str] = []
+        with self._during_next_sample(lambda: new_sids.append(self._start())):
+            self._tick()
+        self._tick()
+
+        self.assertEqual(self._event_types(new_sids[0]), self.EXPECTED)
+
+    def test_tick_for_a_pruned_recording_does_not_stop_the_new_one(self) -> None:
+        self.hub.replays.close()
+        self.hub.replays = SessionReplayStore(max_sessions_per_warehouse=1)
+        new_sids: list[str] = []
+        with _ticking_clock():
+            self._start()
+            with self._during_next_sample(lambda: new_sids.append(self._start())):
+                self._tick()
+
+        self.assertEqual(self.hub.summary()["active_session_id"], new_sids[0])
+
+
+class TestReplayFrameCache(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = SessionReplayStore(max_sessions_per_warehouse=2)
+        self.addCleanup(self.store.close)
+        patcher = _ticking_clock()
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _session(self, warehouse_id: str, *, record: bool = True) -> str:
+        sid = self.store.start_session(warehouse_id)["session_id"]
+        if record:
+            self.store.record_frame(sid, warehouse_id, _sample_state(1.0))
+        return sid
+
+    def test_stop_removes_only_the_stopped_session(self) -> None:
+        stopped, running = self._session("wh_a"), self._session("wh_a")
+        other = self._session("wh_b")
+        silent = self._session("wh_b", record=False)
+        with self.assertRaises(KeyError):
+            self.store.stop_session(running, "wh_b")
+        self.assertEqual(set(self.store._last_frame_digest), {stopped, running, other})
+
+        self.store.stop_session(stopped, "wh_a")
+        self.store.stop_session(silent, "wh_b")
+
+        self.assertEqual(set(self.store._last_frame_digest), {running, other})
+
+    def test_late_frame_does_not_cache_a_stopped_session(self) -> None:
+        stopped, running = self._session("wh_a"), self._session("wh_a")
+        self.store.stop_session(stopped, "wh_a")
+
+        self.store.record_frame(stopped, "wh_a", _sample_state(1.0))
+        self.assertEqual(self.store.get_session_meta(stopped, "wh_a")["frame_count"], 1)
+        self.store.record_frame(stopped, "wh_a", _sample_state(2.0))
+        self.store.record_frame(stopped, "wh_a", _sample_state(2.0))
+        self.store.record_frame(running, "wh_a", _sample_state(1.0))
+        with self.assertRaises(KeyError):
+            self.store.record_frame(stopped, "wh_b", _sample_state(3.0))
+
+        self.assertEqual(set(self.store._last_frame_digest), {running})
+        # The late frame is still stored, and the running session still skips repeats.
+        self.assertEqual(self.store.get_session_meta(stopped, "wh_a")["frame_count"], 2)
+        self.assertEqual(self.store.get_session_meta(running, "wh_a")["frame_count"], 1)
+
+    def test_pruning_removes_only_the_deleted_sessions(self) -> None:
+        other = self._session("wh_b")
+        oldest, kept = self._session("wh_a"), self._session("wh_a")
+        self.assertIn(oldest, self.store._last_frame_digest)
+
+        newest = self._session("wh_a")
+
+        with self.assertRaises(KeyError):
+            self.store.get_session_meta(oldest, "wh_a")
+        self.assertEqual(set(self.store._last_frame_digest), {other, kept, newest})
 
 
 class TestPlatformHttpApi(unittest.TestCase):

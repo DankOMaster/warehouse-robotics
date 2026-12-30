@@ -141,6 +141,7 @@ class SessionReplayStore:
                 (now, session_id, warehouse_id),
             )
             self._conn.commit()
+            self._last_frame_digest.pop(session_id, None)
             if self._active_by_warehouse.get(warehouse_id) == session_id:
                 self._active_by_warehouse.pop(warehouse_id, None)
             return self.get_session_meta(session_id, warehouse_id)
@@ -177,7 +178,7 @@ class SessionReplayStore:
         digest = f"{r_json}|{o_json}|{a_json}"
         with self._lock:
             row = self._conn.execute(
-                "SELECT session_id FROM replay_sessions WHERE session_id=? AND warehouse_id=?",
+                "SELECT status FROM replay_sessions WHERE session_id=? AND warehouse_id=?",
                 (session_id, warehouse_id),
             ).fetchone()
             if row is None:
@@ -185,7 +186,15 @@ class SessionReplayStore:
             # Skip duplicate snapshots when state has not changed since the last frame.
             if self._last_frame_digest.get(session_id) == digest:
                 return
-            self._last_frame_digest[session_id] = digest
+            # Late frames use the last stored snapshot without restoring the cache.
+            if row["status"] != "RECORDING":
+                last = self._conn.execute(
+                    "SELECT robots_json, orders_json, analytics_json FROM replay_frames "
+                    "WHERE session_id=? AND warehouse_id=? ORDER BY id DESC LIMIT 1",
+                    (session_id, warehouse_id),
+                ).fetchone()
+                if last is not None and tuple(last) == (r_json, o_json, a_json):
+                    return
             self._conn.execute(
                 """
                 INSERT INTO replay_frames
@@ -199,6 +208,8 @@ class SessionReplayStore:
                 (session_id,),
             )
             self._conn.commit()
+            if row["status"] == "RECORDING":
+                self._last_frame_digest[session_id] = digest
 
     def record_event(
         self,
@@ -426,5 +437,6 @@ class SessionReplayStore:
         ).fetchall()
         for old in rows[self.max_sessions_per_warehouse :]:
             self._conn.execute("DELETE FROM replay_sessions WHERE session_id=?", (old["session_id"],))
+            self._last_frame_digest.pop(old["session_id"], None)
         if len(rows) > self.max_sessions_per_warehouse:
             self._conn.commit()
