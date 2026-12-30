@@ -290,6 +290,34 @@ class V1RoutesMixin(_Host):
 
         return trigger_manual_recovery(self.service, body)
 
+    def get_allocation_strategies(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import list_allocation_strategies
+
+        return list_allocation_strategies(self.service)
+
+    def post_allocation_batch(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import create_order_batches
+
+        return create_order_batches(self.service, body)
+
+    def post_allocation_optimize(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import optimize_allocation
+
+        return optimize_allocation(self.service, body)
+
+    def post_allocation_benchmark(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import run_allocation_benchmark
+
+        return run_allocation_benchmark(self.service, body)
+
     def post_robot_unavailable(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
