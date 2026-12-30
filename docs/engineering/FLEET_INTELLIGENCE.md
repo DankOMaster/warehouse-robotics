@@ -79,11 +79,11 @@ All values below are engineering estimates **[EST]**. No measurement was recorde
 
 - **Seeds:** 100. A trial with 8 seeds showed differences of about one order between two runs of the same seed. With 100 seeds, the mean difference is then known to about 0.2 orders.
 - **Main measure:** completed orders in 300 simulated seconds.
-- **Rule:** a current value has a measured advantage only if the whole 95 % interval of its effect on the completed orders is above zero.
+- **Rule:** a current value has a measured advantage only if the whole 95 % interval of its effect on the completed orders is above zero. With fewer than 30 seeds the command gives no verdict.
 
 Each run has 6 robots on `warehouse_ai2.yaml` and 16 tasks that are all there from the start. Stations, priorities (0 to 3), payloads (5 to 50 kg), payload capacities (50 or 100 kg) and start batteries (30 to 100 %) are random, but the same in all four variants of a seed.
 
-Average per run (simulated):
+Average per run **[CALC]**: the mean over the 100 simulated seeds:
 
 | Formula | Limits | Completed orders | Distance (m) | New routes |
 |---|---|---|---|---|

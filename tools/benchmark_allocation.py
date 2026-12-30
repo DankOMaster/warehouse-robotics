@@ -12,7 +12,8 @@ updated. The result is therefore only valid with today's penalties and update in
 Main measure: completed orders in a fixed time. The effect of the formula is the difference
 ``current - old`` for the same seed, averaged over both limits; the effect of the limits is the same
 with the roles exchanged. A current value has a measured advantage only if the whole 95 % interval of
-its effect on the completed orders is above zero.
+its effect on the completed orders is above zero. With fewer than 30 seeds the interval is too
+uncertain, and the command gives no verdict.
 
 The workload part of both formulas has no effect here: only a robot without an order can get one, so
 the workload of every candidate is zero.
@@ -57,6 +58,7 @@ OLD_LIMITS: dict[str, Any] = {"min_penalty_threshold": 3.0, "reroute_cooldown_s"
 CHARGE_THRESHOLD = 0.35  # as "proactive" in the digital twin benchmark
 STEP_S = 0.25
 MIN_SEEDS = 2  # a spread needs two runs
+MIN_SEEDS_FOR_VERDICT = 30  # the normal approximation is too narrow for small samples
 MAX_TASKS = 40  # the router keeps the last 80 new routes, and an order gets at most two
 
 
@@ -230,7 +232,10 @@ def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "averages": averages,
         "effects": effects,
-        "measured_advantage": {part: effects[part]["completed_orders"]["low"] > 0 for part in effects},
+        "measured_advantage": {
+            part: effects[part]["completed_orders"]["low"] > 0 if len(seeds) >= MIN_SEEDS_FOR_VERDICT else None
+            for part in effects
+        },
     }
 
 
@@ -267,6 +272,11 @@ def main(argv: list[str] | None = None) -> int:
         args.seeds, args.robots, args.tasks, args.sim_time = 2, 4, 6, 60.0
     if args.seeds < MIN_SEEDS or not 1 <= args.tasks <= MAX_TASKS or args.robots < 1 or args.jobs < 1:
         parser.error(f"needs at least {MIN_SEEDS} seeds, 1 robot, 1 job and 1 to {MAX_TASKS} tasks")
+    nodes = len(load_facility(FACILITY).nodes)
+    if args.robots > nodes:
+        parser.error(f"--robots must be at most {nodes}: every robot starts on its own node")
+    if not math.isfinite(args.sim_time) or args.sim_time <= 0:
+        parser.error("--sim-time must be a positive number of seconds")
 
     cases = [(seed, *variant) for seed in range(1, args.seeds + 1) for variant in VARIANTS]
     setup = {"robots": args.robots, "tasks": args.tasks, "sim_time_s": args.sim_time}
@@ -296,7 +306,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.seeds} seeds, {args.robots} robots, {args.tasks} tasks, {args.sim_time:g} s simulated; average per run")
     print(to_markdown(summary))
     for part, better in summary["measured_advantage"].items():
-        print(f"{part}: {'measured advantage' if better else 'no measured advantage'} in completed orders")
+        if better is None:
+            print(f"{part}: no verdict, it needs at least {MIN_SEEDS_FOR_VERDICT} seeds")
+        else:
+            print(f"{part}: {'measured advantage' if better else 'no measured advantage'} in completed orders")
     print(f"report written to {args.report}")
     return 1 if any(r["violations"] for r in runs) else 0
 

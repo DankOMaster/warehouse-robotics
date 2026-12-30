@@ -13,11 +13,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from valtoryn_facility.facility_model import load_facility
 from valtoryn_facility.fleet_optimizer import CandidateContext, MultiObjectivePolicy
 from valtoryn_tooling.benchmark_allocation import (
     FACILITY,
+    MIN_SEEDS_FOR_VERDICT,
     VARIANTS,
     OldMultiObjectivePolicy,
     limits_config,
@@ -62,6 +64,7 @@ class AllocationComparisonTests(unittest.TestCase):
     def test_only_the_two_limits_differ(self) -> None:
         old, current = limits_config("old"), limits_config("current")
         self.assertEqual((old.min_penalty_threshold, old.reroute_cooldown_s), (3.0, 4.0))
+        # Not an exact match: the current limits may go back to the old ones, as the document proposes.
         changed = {k for k, v in vars(old).items() if getattr(current, k) != v}
         self.assertLessEqual(changed, {"min_penalty_threshold", "reroute_cooldown_s"})
 
@@ -80,9 +83,24 @@ class AllocationComparisonTests(unittest.TestCase):
         self.assertGreater(first["distance_m"], 0.0)
         self.assertEqual(first["violations"], 0)
 
-    def test_summary_compares_the_same_seeds(self) -> None:
+    def test_each_variant_uses_its_own_formula(self) -> None:
+        for formula, used, unused in (
+            ("old", OldMultiObjectivePolicy, MultiObjectivePolicy),
+            ("current", MultiObjectivePolicy, OldMultiObjectivePolicy),
+        ):
+            with (
+                self.subTest(formula=formula),
+                mock.patch.object(used, "score", autospec=True, side_effect=used.score) as called,
+                mock.patch.object(unused, "score", autospec=True, side_effect=unused.score) as not_called,
+            ):
+                run_variant(1, formula, "old", robots=3, tasks=3, sim_time_s=1.0)
+                called.assert_called()
+                not_called.assert_not_called()
+
+    @staticmethod
+    def runs_with_one_more_order(seeds: int) -> list[dict[str, object]]:
         # The seeds differ a lot, the current formula always adds one order, and the limits add nothing.
-        runs = [
+        return [
             {
                 "seed": seed,
                 "formula": formula,
@@ -91,12 +109,18 @@ class AllocationComparisonTests(unittest.TestCase):
                 "distance_m": 100.0,
                 "reroutes": 0,
             }
-            for seed in (1, 2, 3)
+            for seed in range(1, seeds + 1)
             for formula, limits in VARIANTS
         ]
-        summary = summarize(runs)
+
+    def test_summary_compares_the_same_seeds(self) -> None:
+        summary = summarize(self.runs_with_one_more_order(MIN_SEEDS_FOR_VERDICT))
         self.assertEqual(summary["effects"]["formula"]["completed_orders"], {"mean": 1.0, "low": 1.0, "high": 1.0})
         self.assertEqual(summary["measured_advantage"], {"formula": True, "limits": False})
+
+    def test_few_seeds_give_no_verdict(self) -> None:
+        summary = summarize(self.runs_with_one_more_order(MIN_SEEDS_FOR_VERDICT - 1))
+        self.assertEqual(summary["measured_advantage"], {"formula": None, "limits": None})
 
     def test_command_writes_a_report(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,9 +133,22 @@ class AllocationComparisonTests(unittest.TestCase):
         self.assertEqual(report["limits"]["old"], {"min_penalty_threshold": 3.0, "reroute_cooldown_s": 4.0})
         self.assertIn("| formula |", out.getvalue())
 
-    def test_one_seed_is_refused(self) -> None:
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            main(["--seeds", "1"])
+    def test_unusable_values_are_refused(self) -> None:
+        nodes = len(load_facility(FACILITY).nodes)
+        for option, value in (
+            ("--seeds", "1"),
+            ("--robots", str(nodes + 1)),
+            ("--sim-time", "0"),
+            ("--sim-time", "-1"),
+            ("--sim-time", "nan"),
+            ("--sim-time", "inf"),
+        ):
+            with (
+                self.subTest(option=option, value=value),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                main([option, value])
 
 
 if __name__ == "__main__":
