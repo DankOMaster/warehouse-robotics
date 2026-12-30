@@ -78,16 +78,16 @@ Executed locally on Windows 11, Python 3.14.3:
 
 ## Benchmark Results
 
-Measured with `python tools/benchmark_orchestration.py --seed 42` on Windows 11, Python 3.14.3 (`warehouse_ai2.yaml`, 6 AMRs, 10 orders, `max_ticks=450`, deterministic software simulation):
+Measured with `python tools/benchmark_orchestration.py --seed 42` on Linux, Python 3.13, on 30 December 2026 (`warehouse_ai2.yaml`, 6 AMRs, 10 orders, `max_ticks=450`, deterministic software simulation):
 
 | Policy | Completed | Avg Time (s) | Throughput (ord/hr) | Avg Delay (s) | Task Rate (%) | Util (%) | Dist (m) | Inv Conflicts | Failed | Deadline Viol |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `fifo` | 2/10 | 53.50 | 64.00 | 0.00 | 28.6 | 33.3 | 209.4 | 0 | 0 | 0 |
-| `priority` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 237.9 | 0 | 0 | 0 |
-| `deadline_aware` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 237.9 | 0 | 0 | 0 |
-| `weighted` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 237.9 | 0 | 0 | 0 |
+| `fifo` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 263.2 | 0 | 0 | 0 |
+| `priority` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 263.2 | 0 | 0 | 0 |
+| `deadline_aware` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 263.2 | 0 | 0 | 0 |
+| `weighted` | 2/10 | 57.00 | 64.00 | 0.00 | 28.6 | 33.3 | 263.2 | 0 | 0 | 0 |
 
-> Note: All 4 policies exited with `consistency_ok=true`, `0` failed orders, `0` inventory conflicts, `0` deadline violations, and `0` simulation violations. `fifo` had a slightly shorter avg completion time (`53.50 s` vs `57.00 s`) and lower travel distance (`209.4 m` vs `237.9 m`) on this 450-tick window; larger workloads / longer horizons are needed to separate scheduling policies on throughput and deadline delay.
+> Note: All 4 policies exited with `consistency_ok=true`, `0` failed orders, `0` inventory conflicts, `0` deadline violations, and `0` simulation violations. The four policies give the same result on this 450-tick window. An earlier version of this table showed a difference for `fifo`; it came from unequal starting conditions, which [#562](https://github.com/valtoryn/warehouse-robotics/pull/562) corrected. Larger workloads and longer runs are needed to compare the policies.
 
 ## Known Limitations
 

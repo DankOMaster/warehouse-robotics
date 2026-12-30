@@ -12,7 +12,7 @@ Adds production observability (`observability.py`), local container orchestratio
   - `Dockerfile`: already digest-pinned Python slim base, non-root `valtoryn` user, and `HEALTHCHECK` against `/api/v1/health`.
   - `src/valtoryn_facility/valtoryn_facility/deployment_config.py`: already validates `dev` / `sim` / `prod` profiles, port, `sync_hz`, `stale_after_s`, auth, and TLS.
   - `.github/workflows/{ci,audit,release,simulation}.yml`: already handle CI, `pip-audit`, multi-arch GHCR builds, SLSA provenance, and weekly simulation.
-- **Gaps filled:** structured JSON logging with secret redaction, Prometheus-format metrics registry, lightweight tracing spans, real-metric alert manager, dependency circuit breaker, readiness probe helper, Docker Compose stack, Kubernetes manifests (with HPA & security contexts), and offline manifest validation wired into CI.
+- **Gaps filled:** structured JSON logging with secret redaction, Prometheus-format metrics registry, lightweight tracing spans, real-metric alert manager, dependency circuit breaker, readiness probe helper, Docker Compose stack, Kubernetes manifests (with security contexts), and offline manifest validation wired into CI.
 
 ## Architecture & Language Choices
 
@@ -38,7 +38,7 @@ Modified files:
 
 - `StructuredLogger` and `Tracer` redact keys containing `token`, `api_token`, `secret`, `password`, `authorization`, or `key`.
 - `docker-compose.yml`: `no-new-privileges:true`, digest-pinned `eclipse-mosquitto:2`, env-injected token (no hardcoded secret), resource limits, healthchecks.
-- `deploy/k8s/fleet-api.yaml`: `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities: { drop: ["ALL"] }`, secret pulled from `secretKeyRef`, CPU/memory requests & limits, liveness/readiness probes, `RollingUpdate` (`maxUnavailable: 0`), and `HorizontalPodAutoscaler`.
+- `deploy/k8s/fleet-api.yaml`: `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities: { drop: ["ALL"] }`, secret pulled from `secretKeyRef`, CPU/memory requests & limits, liveness/readiness probes, one replica and the `Recreate` strategy. The first version had a `RollingUpdate` and an autoscaler; [#554](https://github.com/valtoryn/warehouse-robotics/pull/554) removed both, because orders and lane reservations are in the memory of one process.
 
 ## Tests Executed and Actual Results
 
