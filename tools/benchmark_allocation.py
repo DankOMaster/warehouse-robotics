@@ -17,6 +17,8 @@ its effect on the completed orders is above zero.
 The workload part of both formulas has no effect here: only a robot without an order can get one, so
 the workload of every candidate is zero.
 
+The full run has 400 simulations and took 46 minutes with 5 processes on a laptop.
+
 Usage:
   python tools/benchmark_allocation.py
   python tools/benchmark_allocation.py --seeds 30 --jobs 8

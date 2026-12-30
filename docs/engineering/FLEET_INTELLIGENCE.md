@@ -44,6 +44,9 @@ python tools/run_intelligence_scenarios.py --all
 
 # Compare baseline vs intelligent and all 5 optimization policies (JSON, CSV, Markdown, SVG)
 python tools/benchmark_intelligence.py --all-strategies --seed 42
+
+# Compare the robot choice and the rerouting limits with those from before #488
+python tools/benchmark_allocation.py
 ```
 
 Generated reports (`generated/intelligence_benchmark_report.json`, `.csv`, `.md`, and `.svg`) stay untracked and contain software-simulation measurements only.
@@ -56,6 +59,56 @@ Running `python tools/benchmark_intelligence.py --all-strategies --seed 42` acro
 - `battery_aware`: `26/30 (87.7%)` completed, `47.09s` avg cycle, `2960.08 Wh` (`-4.5%` energy), `376` conflicts (`-7.8%`), `0` deadlocks, `8` reroutes.
 - `congestion_aware`: `26/30 (87.7%)` completed, `47.87s` avg cycle, `3032.81 Wh`, `383` conflicts (`-6.1%`), `0` deadlocks, `11` reroutes.
 - `multi_objective` (`intelligent`): `26/30 (87.7%)` completed, `47.34s` avg cycle, `3040.22 Wh` (`-1.9%` energy), `406` conflicts, `0` deadlocks, `7` reroutes.
+
+## Reasons for the Default Values
+
+All values below are engineering estimates **[EST]**. No measurement was recorded when they were chosen.
+
+| Value | Before #488 | Now | Reason |
+|---|---|---|---|
+| Weights for distance, battery, workload and congestion | 0.38, 0.22, 0.18, 0.14 | the same | [EST] |
+| Battery cost | `1 - headroom` | `(1 - headroom)^2` | [EST], no measured advantage (see below) |
+| Urgency | no effect on the choice | distance weight up to `+40 %` and `+priority_bonus` (0.08), workload weight up to `-30 %` | [EST], no measured advantage (see below) |
+| Payload weight | none | 0.08 | [EST], no measured advantage (see below) |
+| `min_penalty_threshold` | 3.0 (fixed in the code) | 0.8 | [EST], no measured advantage (see below) |
+| `reroute_cooldown_s` | 4.0 s | 3.0 s | [EST], no measured advantage (see below) |
+
+### Comparison with the Values Before #488
+
+`python tools/benchmark_allocation.py` runs the same random work with the old and the current formula of `multi_objective`, and with the old and the current rerouting limits. The number of seeds and the main measure were fixed before the run:
+
+- **Seeds:** 100. A trial with 8 seeds showed differences of about one order between two runs of the same seed. With 100 seeds, the mean difference is then known to about 0.2 orders.
+- **Main measure:** completed orders in 300 simulated seconds.
+- **Rule:** a current value has a measured advantage only if the whole 95 % interval of its effect on the completed orders is above zero.
+
+Each run has 6 robots on `warehouse_ai2.yaml` and 16 tasks that are all there from the start. Stations, priorities (0 to 3), payloads (5 to 50 kg), payload capacities (50 or 100 kg) and start batteries (30 to 100 %) are random, but the same in all four variants of a seed.
+
+Average per run (simulated):
+
+| Formula | Limits | Completed orders | Distance (m) | New routes |
+|---|---|---|---|---|
+| old | old | 9.38 | 740.9 | 8.09 |
+| current | old | 9.36 | 736.8 | 7.55 |
+| old | current | 9.37 | 742.0 | 8.63 |
+| current | current | 9.32 | 737.9 | 8.59 |
+
+Effect of each change **[CALC]**: the mean of the differences per seed, and in brackets its 95 % interval (1.96 standard errors to each side):
+
+| Current minus old | Completed orders | Distance (m) | New routes |
+|---|---|---|---|
+| Formula | -0.04 (-0.18 to +0.11) | -4.1 (-12.3 to +4.1) | -0.29 (-0.75 to +0.17) |
+| Limits | -0.03 (-0.12 to +0.07) | +1.1 (-2.9 to +5.1) | +0.79 (+0.48 to +1.10) |
+
+Neither the formula nor the limits have a measured advantage. The current limits give about 0.8 more new routes per run, without more completed orders or a shorter distance.
+
+**Proposal [REC]:** go back to the old values, for the formula and for the limits. With the old formula, `priority_bonus` has no effect any more, so this setting would have to go too. The payload weight would then only count for `priority_aware`.
+
+What this comparison does not show:
+
+- It is only valid with today's congestion penalties and their update every 4 steps. #488 changed both, and all four variants use the new ones.
+- The workload has no effect in it, because only a robot without an order can get one.
+- It has one map, one fleet size and no deadlines. A deadline also changes the urgency in the current formula.
+- The formula is tested as a whole. The effect of the battery, urgency and payload parts alone is not measured.
 
 ## Known Limitations
 
