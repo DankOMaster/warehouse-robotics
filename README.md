@@ -32,6 +32,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 - **Order API and web pages:** a standard-library HTTP API with idempotency, bearer-token scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting and audit logging; a control room, a WMS dispatcher and a 3D fleet view. See [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md).
 - **External fleet integration:** VDA 5050 v3 exporters and an MQTT gateway with inbound orders and instant actions, tested against an embedded broker and a Mosquitto container. No live fleet master has been tested.
 - **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon and a C++ ROS hardware client, exercised only against the virtual bus.
+- **Predictive warehouse intelligence:** warehouse-scoped SQLite data pipeline, multi-horizon statistical demand forecasting with chronological holdout evaluation and confidence intervals, advisory fleet capacity planning, 8-category bottleneck risk scoring, 9-signal robust anomaly detection, 9-category recommendation lifecycle, multi-warehouse comparison, `/api/v1/v2/predictive/*` APIs, and an **AI Intelligence** dashboard tab (software simulation baselines only; no physical dataset validation).
 
 ## Quick start
 
@@ -112,6 +113,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |
 | [Task reassignment](docs/engineering/TASK_REASSIGNMENT.md) | Failure-aware dynamic task reassignment, lifecycle states, recovery, and benchmark |
 | [Enterprise operations & SLA](docs/engineering/ENTERPRISE_OPERATIONS_AND_SLA.md) | Configurable SLA policies, incident detection/lifecycle, bounded recovery, notifications, and control-room UI |
+| [Predictive warehouse intelligence](docs/engineering/PREDICTIVE_WAREHOUSE_INTELLIGENCE.md) | Data pipeline, multi-horizon demand forecasting, capacity/bottleneck/anomaly engines, recommendations, and APIs |
 | [Traffic coordination](docs/engineering/TRAFFIC_COORDINATION.md) | Wait-for deadlock detection, time-aware reservations, starvation prevention, and benchmark |
 | [Predictive fleet health](docs/engineering/PREDICTIVE_HEALTH.md) | Health telemetry normalization, scoring, anomaly detection, maintenance workflow, and benchmark |
 | [Charging scheduling](docs/engineering/CHARGING_SCHEDULING.md) | Battery monitoring, energy estimation, station/queue scheduling, and simulation |

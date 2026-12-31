@@ -183,6 +183,10 @@ ROUTE_SCOPES = {
     "post_v2_ops_incidents_evaluate": (OPERATOR_SCOPE,),
     "post_v2_ops_incident_action": (OPERATOR_SCOPE,),
     "post_v2_ops_notification_ack": (OPERATOR_SCOPE,),
+    "post_v2_predictive_forecasts_run": (OPERATOR_SCOPE,),
+    "post_v2_predictive_anomalies_detect": (OPERATOR_SCOPE,),
+    "post_v2_predictive_recommendations_generate": (OPERATOR_SCOPE,),
+    "post_v2_predictive_recommendation_transition": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.

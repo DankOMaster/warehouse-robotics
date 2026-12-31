@@ -16,6 +16,7 @@ from .api_handler_base import DASHBOARD_ASSETS, FleetApiHandlerBase
 from .api_routes_v1 import V1RoutesMixin
 from .api_routes_v2 import V2RoutesMixin
 from .api_routes_v2_benchmark import V2BenchmarkRoutesMixin
+from .api_routes_v2_predictive import V2PredictiveRoutesMixin
 
 
 WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashboard.html"
@@ -23,7 +24,7 @@ WMS_DASHBOARD_FILE = Path(__file__).resolve().parents[3] / "tools" / "wms_dashbo
 _PREFIX = re.escape(API_PREFIX)
 
 
-class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, FleetApiHandlerBase):
+class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, V2PredictiveRoutesMixin, FleetApiHandlerBase):
     """Handler for the fleet HTTP API."""
 
     ROUTES: tuple[tuple[str, str, str], ...] = (
@@ -142,6 +143,18 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
         ("GET", rf"{_PREFIX}/v2/ops/priorities$", "get_v2_ops_priorities"),
         ("GET", rf"{_PREFIX}/v2/ops/notifications$", "get_v2_ops_notifications"),
         ("POST", rf"{_PREFIX}/v2/ops/notifications/(?P<notification_id>[^/]+)/ack$", "post_v2_ops_notification_ack"),
+        ("GET", rf"{_PREFIX}/v2/predictive/overview$", "get_v2_predictive_overview"),
+        ("GET", rf"{_PREFIX}/v2/predictive/forecasts$", "get_v2_predictive_forecasts"),
+        ("POST", rf"{_PREFIX}/v2/predictive/forecasts/run$", "post_v2_predictive_forecasts_run"),
+        ("GET", rf"{_PREFIX}/v2/predictive/capacity$", "get_v2_predictive_capacity"),
+        ("GET", rf"{_PREFIX}/v2/predictive/bottlenecks$", "get_v2_predictive_bottlenecks"),
+        ("GET", rf"{_PREFIX}/v2/predictive/anomalies$", "get_v2_predictive_anomalies"),
+        ("POST", rf"{_PREFIX}/v2/predictive/anomalies/detect$", "post_v2_predictive_anomalies_detect"),
+        ("GET", rf"{_PREFIX}/v2/predictive/recommendations$", "get_v2_predictive_recommendations"),
+        ("POST", rf"{_PREFIX}/v2/predictive/recommendations/generate$", "post_v2_predictive_recommendations_generate"),
+        ("POST", rf"{_PREFIX}/v2/predictive/recommendations/(?P<rec_id>[^/]+)/transition$", "post_v2_predictive_recommendation_transition"),
+        ("GET", rf"{_PREFIX}/v2/predictive/evaluations$", "get_v2_predictive_evaluations"),
+        ("GET", rf"{_PREFIX}/v2/predictive/warehouses/compare$", "get_v2_predictive_warehouses_compare"),
         ("GET", rf"{_PREFIX}/orders$", "get_orders"),
         ("POST", rf"{_PREFIX}/orders$", "post_order"),
         ("GET", rf"{_PREFIX}/orders/(?P<order_id>[^/]+)$", "get_order"),

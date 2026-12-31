@@ -123,7 +123,7 @@ def collect_detected_incidents(
     for bn in analytics.get("bottlenecks", {}).get("nodes", ())[:5]:
         waits = int(bn.get("wait_events", 0))
         if waits >= thresholds.congestion_wait_threshold:
-            nid = str(bn.get("id", ""))
+            nid = str(bn.get("node_id") or bn.get("id", ""))
             emit(
                 IncidentCategory.FLEET_CONGESTION,
                 IncidentSeverity.MEDIUM,
