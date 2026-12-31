@@ -122,6 +122,11 @@ class AuditTests(unittest.TestCase):
             if "Traceback" in line or "test_api_audit.py" in line
         ]
         self.assertTrue(tb_lines, self.logged)
+        # A bare Traceback header is not enough: the failing frame's
+        # file name has to be in the log too.
+        self.assertTrue(
+            any("test_api_audit.py" in line for line in tb_lines), self.logged
+        )
         for line in tb_lines:
             self.assertIn(headers["X-Request-Id"], line)
 
