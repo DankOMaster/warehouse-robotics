@@ -6,7 +6,7 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 ## 2026-12-31: contributor changes and reviews
 
-- kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. A few filters outside of that issue still ignore a wrong value: [#592](https://github.com/valtoryn/warehouse-robotics/issues/592).
+- kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. The filters of the fulfillment routes and the layout export followed in [#594](https://github.com/valtoryn/warehouse-robotics/pull/594).
 
 ## 2026-12-31: audit of the new fleet code
 
