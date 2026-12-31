@@ -161,6 +161,15 @@ The real hardware path is still blocked:
 2. The EDS mapping is a placeholder (`model: unconfigured`); no vendor drive profile has been validated.
 3. No physical safety channel exists.
 
+At the fleet layer, `connection_manager.py`, `hardware_driver.py`, and the
+extended `hardware_hal.py` now provide bounded connection recovery, a real TCP
+`DriveDaemonTcpDriver` (returning `None` for unavailable BMS/E-stop channels
+rather than fabricating telemetry), capability discovery, recursive sensor
+finiteness checks, acceleration limits, E-stop confirmation interlocks, and
+`HardwareFleetBridge.readiness_check()`. See
+[HARDWARE_INTEGRATION_AND_HIL.md](../engineering/HARDWARE_INTEGRATION_AND_HIL.md)
+for the HIL test tiers and troubleshooting guide.
+
 A request to start the daemon on `socketcan:IFACE` is refused unless `--allow-unvalidated-physical-bus` is passed. This is intentional fail-closed behavior, so a bench bring-up cannot start by accident and no virtual result is mistaken for a real motor adapter. Issue [#18](https://github.com/valtoryn/warehouse-robotics/issues/18) tracks the physical CAN path and bench validation. Do not connect real motors or claim a physical backend until that issue is resolved with code and evidence.
 
 The independent safety-domain boundary remains outside ROS. The repository's safety-gate code does not implement protective functions, STO, emergency-stop circuits, or safety certification.

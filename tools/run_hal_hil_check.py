@@ -9,6 +9,7 @@ NOTE: Simulated HIL only — zero physical hardware validation is performed.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -95,9 +96,16 @@ def run_simulated_hil() -> dict[str, Any]:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run simulated HAL HIL checks.")
+    parser.add_argument(
+        "--out",
+        default=str(REPO / "generated" / "hal_hil_report.json"),
+        help="Path for JSON report output.",
+    )
+    args = parser.parse_args(argv)
     res = run_simulated_hil()
-    out_path = REPO / "generated" / "hal_hil_report.json"
+    out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(res, indent=2), encoding="utf-8")
     print(json.dumps(res, indent=2))

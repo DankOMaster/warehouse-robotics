@@ -15,6 +15,7 @@ one of these and a :class:`VirtualCiA402Drive` on the same
 """
 from __future__ import annotations
 
+import math
 import threading
 import time
 from typing import Callable, Iterable
@@ -131,8 +132,8 @@ class PhysicalCiA402Drive:
             self._error_code = int(values.get("error_code", 0))
             self._mode = int(values.get("mode", self._mode))
             self._last_tpdo2 = time.monotonic()
-        self.state = co.decode_statusword(statusword)
-        self._fault = self.state is CiA402State.FAULT
+            self.state = co.decode_statusword(statusword)
+            self._fault = self.state is CiA402State.FAULT
 
     def _on_heartbeat(self, frame: CanFrame) -> None:
         parsed = co.decode_heartbeat(frame.data)
@@ -145,11 +146,13 @@ class PhysicalCiA402Drive:
 
     def _on_emcy(self, frame: CanFrame) -> None:
         if len(frame.data) >= 2:
-            self._error_code = int.from_bytes(frame.data[:2], "little")
-            # 0x00xx is "error reset". It does not clear the fault here: the last statusword
-            # can be older than the error, so the next one decides (_on_tpdo2).
-            if self._error_code >> 8:
-                self._fault = True
+            code = int.from_bytes(frame.data[:2], "little")
+            with self._lock:
+                self._error_code = code
+                # 0x00xx is "error reset". It does not clear the fault here: the last statusword
+                # can be older than the error, so the next one decides (_on_tpdo2).
+                if code >> 8:
+                    self._fault = True
 
     # -- liveness --------------------------------------------------------------
     @property
@@ -204,7 +207,8 @@ class PhysicalCiA402Drive:
         if not response.segmented:
             return response.data
 
-        deadline = time.monotonic() + max(timeout * 8, 1.0)
+        start = time.monotonic()
+        deadline = start + max(timeout * 8, 1.0)
         chunks: list[bytes] = []
         toggle = 0
         while True:
@@ -229,9 +233,10 @@ class PhysicalCiA402Drive:
             if segment.last:
                 break
             if time.monotonic() > deadline:
+                elapsed = time.monotonic() - start
                 raise SdoTimeout(
                     f"segmented SDO upload of {index:#06x}:{subindex} exceeded "
-                    f"{deadline - time.monotonic():.1f}s"
+                    f"{elapsed:.1f}s"
                 )
         data = b"".join(chunks)
         if response.total_size is not None:
@@ -258,9 +263,17 @@ class PhysicalCiA402Drive:
             subindex,
             timeout,
         )
+        start = time.monotonic()
+        deadline = start + max(timeout * 8, 1.0)
         toggle = 0
         offset = 0
         while offset < len(data):
+            if time.monotonic() > deadline:
+                elapsed = time.monotonic() - start
+                raise SdoTimeout(
+                    f"segmented SDO download of {index:#06x}:{subindex} exceeded "
+                    f"{elapsed:.1f}s"
+                )
             chunk = data[offset : offset + 7]
             offset += len(chunk)
             last = offset >= len(data)
@@ -270,7 +283,7 @@ class PhysicalCiA402Drive:
                 subindex,
                 max(timeout, 0.05),
             )
-            if ack.toggle != toggle and not last:
+            if ack.toggle != toggle:
                 raise SdoError(
                     f"node {self.node_id} SDO toggle mismatch on {index:#06x}:"
                     f"{subindex} (expected {toggle}, got {ack.toggle})"
@@ -279,8 +292,11 @@ class PhysicalCiA402Drive:
 
     # -- controlword / RPDO1 ---------------------------------------------------
     def send_controlword(self, controlword: int, target_velocity: float = 0.0) -> None:
+        raw_velocity = float(target_velocity)
+        if not math.isfinite(raw_velocity):
+            raise ValueError("target velocity must be finite")
         vmax = self.eds.max_velocity
-        velocity = max(-vmax, min(vmax, float(target_velocity)))
+        velocity = max(-vmax, min(vmax, raw_velocity))
         with self._lock:
             self._controlword = controlword & 0xFFFF
             self._target_velocity = velocity
@@ -337,7 +353,8 @@ class PhysicalCiA402Drive:
         )
         if check_fault is not None:
             check_fault()
-        self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, 0x00])))
+        # Address only this drive node so other bus nodes are unaffected.
+        self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, self.node_id & 0xFF])))
         self._nmt_operational = True
 
         # Clear a latched fault first; bit 7 is edge-triggered.
@@ -368,15 +385,18 @@ class PhysicalCiA402Drive:
         """Quick stop, disable voltage, then NMT stop."""
         self.send_controlword(co.CW_QUICK_STOP)
         self.send_controlword(co.CW_DISABLE_VOLTAGE)
-        self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_STOP, 0x00])))
+        self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_STOP, self.node_id & 0xFF])))
         self._nmt_operational = False
         self._enabled = False
 
     # -- cyclic update ---------------------------------------------------------
     def tick(self, dt: float | None = None) -> None:
         """Refresh watchdog state; the drive itself is not simulated."""
-        if self._fault or self.state is CiA402State.FAULT:
-            self._fault = True
+        with self._lock:
+            if self._fault or self.state is CiA402State.FAULT:
+                self._fault = True
+            elif self._enabled and self._last_heartbeat > 0.0 and self.lost:
+                self._fault = True
 
     def snapshot(self) -> dict:
         with self._lock:

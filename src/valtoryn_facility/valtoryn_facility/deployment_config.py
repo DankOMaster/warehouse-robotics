@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Deployment profile validator, version metadata, and orchestration status.
 
-Supports ``dev``, ``sim``, and ``prod`` configuration checks without introducing
-Kubernetes or claiming that a production deployment has occurred.
+Supports ``dev``, ``sim``, ``hil``, ``prod``, and ``hardware`` configuration
+checks without claiming that a production or physical deployment has occurred.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import platform
 from typing import Any
 
 APP_VERSION = "0.1.0"
-VALID_PROFILES = ("dev", "sim", "prod")
+VALID_PROFILES = ("dev", "sim", "hil", "prod", "hardware")
 
 
 def evaluate_deployment(env: dict[str, str] | None = None) -> dict[str, Any]:
@@ -64,6 +64,25 @@ def evaluate_deployment(env: dict[str, str] | None = None) -> dict[str, Any]:
     elif not has_auth:
         warnings.append("authentication not configured (expected only for local dev/sim)")
 
+    robot_config = cfg.get("VALTORYN_ROBOT_CONFIG", "").strip()
+    drive_config = cfg.get("VALTORYN_DRIVE_CONFIG", "").strip()
+    daemon_url = cfg.get("VALTORYN_DRIVE_DAEMON_URL", "").strip()
+    can_bus = cfg.get("VALTORYN_CAN_BUS", "").strip()
+    allow_unvalidated_hw = cfg.get("VALTORYN_ALLOW_UNVALIDATED_HARDWARE", "").strip().lower() in ("1", "true", "yes")
+    if profile == "hardware":
+        if not has_auth:
+            issues.append("hardware profile requires VALTORYN_API_TOKEN or VALTORYN_CREDENTIALS_FILE")
+        if not robot_config:
+            issues.append("hardware profile requires VALTORYN_ROBOT_CONFIG")
+        if not drive_config:
+            issues.append("hardware profile requires VALTORYN_DRIVE_CONFIG")
+        if can_bus.startswith("virtual"):
+            issues.append("hardware profile cannot use a virtual CAN bus")
+        if not allow_unvalidated_hw:
+            issues.append("hardware profile requires VALTORYN_ALLOW_UNVALIDATED_HARDWARE=true for supervised bench use")
+    elif profile == "hil" and can_bus.startswith("socketcan:") and not allow_unvalidated_hw:
+        issues.append("hil profile with socketcan requires VALTORYN_ALLOW_UNVALIDATED_HARDWARE=true")
+
     return {
         "version": APP_VERSION,
         "profile": profile,
@@ -79,6 +98,11 @@ def evaluate_deployment(env: dict[str, str] | None = None) -> dict[str, Any]:
             "stale_after_s": stale_s,
             "auth_configured": has_auth,
             "tls_configured": tls_enabled,
+            "robot_config": robot_config,
+            "drive_config": drive_config,
+            "drive_daemon_url": daemon_url,
+            "can_bus": can_bus,
+            "allow_unvalidated_hardware": allow_unvalidated_hw,
         },
         "issues": issues,
         "warnings": warnings,

@@ -86,6 +86,37 @@ void set_timeout(int fd, int timeout_ms)
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
 
+std::string escape_json_string(const std::string & input)
+{
+  std::string out;
+  out.reserve(input.size());
+  for (unsigned char c : input)
+  {
+    switch (c)
+    {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20)
+        {
+          char buf[8];
+          std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+          out += buf;
+        }
+        else
+        {
+          out += static_cast<char>(c);
+        }
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 DriveDaemonClient::~DriveDaemonClient()
@@ -195,6 +226,7 @@ std::string DriveDaemonClient::exchange(const std::string & request_json)
   while (sent < payload.size())
   {
     ssize_t n = ::send(fd_, payload.data() + sent, payload.size() - sent, 0);
+    if (n < 0 && errno == EINTR) continue;
     if (n <= 0) throw std::runtime_error("drive daemon send failed");
     sent += static_cast<size_t>(n);
   }
@@ -204,6 +236,7 @@ std::string DriveDaemonClient::exchange(const std::string & request_json)
   while (reply.find('\n') == std::string::npos)
   {
     ssize_t n = ::recv(fd_, buf, sizeof(buf), 0);
+    if (n < 0 && errno == EINTR) continue;
     if (n <= 0) throw std::runtime_error("drive daemon recv failed/timeout");
     reply.append(buf, static_cast<size_t>(n));
     if (reply.size() > 1 << 20) throw std::runtime_error("drive daemon reply too large");
@@ -233,15 +266,32 @@ bool DriveDaemonClient::parse_feedback(
   const json::Value * drives = root.find("drives");
   if (drives == nullptr || !drives->is_object()) return false;
 
+  const json::Value * control_fault = root.find("control_fault");
+  const bool daemon_fault =
+    control_fault != nullptr && !control_fault->is_null() &&
+    (!control_fault->is_string() || !control_fault->as_string().empty());
+  const json::Value * bus_state = root.find("bus_state");
+  const bool bus_off =
+    bus_state != nullptr && bus_state->is_string() && bus_state->as_string() == "bus_off";
+
   feedback.assign(joint_names.size(), JointFeedback{});
   for (size_t i = 0; i < joint_names.size(); ++i)
   {
     const json::Value * j = drives->find(joint_names[i]);
-    if (j == nullptr) return false;
-    feedback[i].position = j->find("position") ? j->find("position")->as_number() : 0.0;
-    feedback[i].velocity = j->find("velocity") ? j->find("velocity")->as_number() : 0.0;
-    feedback[i].state = j->find("state") ? j->find("state")->as_string() : "";
-    feedback[i].fault = j->find("fault") ? j->find("fault")->as_bool() : false;
+    if (j == nullptr || !j->is_object()) return false;
+    const json::Value * pos = j->find("position");
+    const json::Value * vel = j->find("velocity");
+    const json::Value * state = j->find("state");
+    const json::Value * fault = j->find("fault");
+    if (pos == nullptr || !pos->as_number_strict(feedback[i].position)) return false;
+    if (vel == nullptr || !vel->as_number_strict(feedback[i].velocity)) return false;
+    if (state != nullptr && !state->is_string()) return false;
+    feedback[i].state = state != nullptr ? state->as_string() : "";
+    bool joint_fault = false;
+    if (fault == nullptr || !fault->as_bool_strict(joint_fault)) return false;
+    const json::Value * hb_ok = j->find("heartbeat_ok");
+    const bool heartbeat_lost = hb_ok != nullptr && hb_ok->is_bool() && !hb_ok->as_bool();
+    feedback[i].fault = joint_fault || daemon_fault || bus_off || heartbeat_lost;
     if (!std::isfinite(feedback[i].position) || !std::isfinite(feedback[i].velocity))
     {
       return false;
@@ -269,7 +319,13 @@ bool DriveDaemonClient::disable()
 {
   try
   {
-    exchange("{\"type\":\"disable\"}");
+    std::string reply = exchange("{\"type\":\"disable\"}");
+    json::Value root = json::parse(reply);
+    const json::Value * type = root.find("type");
+    if (type == nullptr || !type->is_string() || type->as_string() == "error")
+    {
+      return false;
+    }
     return true;
   }
   catch (const std::exception &)
@@ -294,7 +350,7 @@ bool DriveDaemonClient::command(
     if (!std::isfinite(v)) v = 0.0;
     if (!first) req += ',';
     first = false;
-    req += '"' + joint_names[i] + "\":";
+    req += '"' + escape_json_string(joint_names[i]) + "\":";
     std::snprintf(num, sizeof(num), "%.6f", v);
     req += num;
   }

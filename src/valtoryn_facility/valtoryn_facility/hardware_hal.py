@@ -14,7 +14,10 @@ import enum
 import math
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
+
+from .connection_manager import ConnectionManager
+from .hardware_driver import DriverBackend
 
 
 class ExecutionMode(str, enum.Enum):
@@ -130,12 +133,21 @@ class SensorRegistry:
             self.sensors[sensor_id] = desc
             return desc
 
+    def _all_finite(self, value: Any) -> bool:
+        if isinstance(value, bool) or value is None or isinstance(value, str):
+            return True
+        if isinstance(value, (int, float)):
+            return math.isfinite(float(value))
+        if isinstance(value, Mapping):
+            return all(self._all_finite(v) for v in value.values())
+        if isinstance(value, Sequence):
+            return all(self._all_finite(v) for v in value)
+        return True
+
     def ingest(self, reading: SensorReading) -> SensorReading:
         with self._lock:
             desc = self.sensors[reading.sensor_id]
-            valid = reading.valid and math.isfinite(reading.timestamp)
-            if isinstance(reading.value, (int, float)) and not isinstance(reading.value, bool):
-                valid = valid and math.isfinite(float(reading.value))
+            valid = reading.valid and math.isfinite(reading.timestamp) and self._all_finite(reading.value)
             error = reading.error if valid else (reading.error or "invalid_or_non_finite_sensor_value")
             checked = SensorReading(
                 sensor_id=reading.sensor_id,
@@ -200,6 +212,8 @@ class SafetyLimits:
 
     max_linear_mps: float = 1.5
     max_angular_rps: float = 2.0
+    max_linear_accel_mps2: float | None = None
+    max_angular_accel_rps2: float | None = None
     min_battery_soc: float = 0.10
     comm_timeout_s: float = 5.0
 
@@ -260,41 +274,128 @@ class HardwareSafetyValidator:
                 return False, f"linear_speed_exceeded({lin}>{self.limits.max_linear_mps})"
             if abs(ang) > self.limits.max_angular_rps:
                 return False, f"angular_speed_exceeded({ang}>{self.limits.max_angular_rps})"
+            if "linear_accel_mps2" in cmd.payload and self.limits.max_linear_accel_mps2 is not None:
+                lin_acc = float(cmd.payload["linear_accel_mps2"])
+                if not math.isfinite(lin_acc) or abs(lin_acc) > self.limits.max_linear_accel_mps2:
+                    return False, f"linear_accel_exceeded({lin_acc}>{self.limits.max_linear_accel_mps2})"
+            if "angular_accel_rps2" in cmd.payload and self.limits.max_angular_accel_rps2 is not None:
+                ang_acc = float(cmd.payload["angular_accel_rps2"])
+                if not math.isfinite(ang_acc) or abs(ang_acc) > self.limits.max_angular_accel_rps2:
+                    return False, f"angular_accel_exceeded({ang_acc}>{self.limits.max_angular_accel_rps2})"
         return True, "ok"
 
 
 class RobotHardwareAdapter:
     """Common adapter interface implemented by simulation and hardware backends."""
 
-    def __init__(self, config: RobotHardwareConfig) -> None:
+    def __init__(
+        self,
+        config: RobotHardwareConfig,
+        *,
+        backend: DriverBackend | None = None,
+        connection: ConnectionManager | None = None,
+    ) -> None:
         self.config = config
         self.sensors = SensorRegistry()
         self.validator = HardwareSafetyValidator(config.limits)
+        self.backend = backend
+        self.connection = connection or (backend.connection if backend is not None else None)
         self.estop_active = False
         self.connected = True
         self.last_heartbeat = 0.0
-        self.battery_soc: float | None = 0.85
+        self.battery_soc: float | None = 0.85 if config.mode == ExecutionMode.SIMULATION else None
         self.pose: tuple[float, float, float] = (0.0, 0.0, 0.0)
         self.nav_state = "IDLE"
         self.faults: list[str] = []
         self.command_history: list[dict[str, Any]] = []
-        self._simulated = config.mode == ExecutionMode.SIMULATION
+        self._simulated = (
+            backend.is_simulated if backend is not None else config.mode == ExecutionMode.SIMULATION
+        )
 
     @property
     def is_simulated(self) -> bool:
         return self._simulated
 
     def initialize(self, t: float = 0.0) -> None:
+        if self.backend is not None:
+            self.backend.connect()
+            if self.connection is not None:
+                self.connection.record_heartbeat(now=float(t))
+            self.battery_soc = self.backend.read_battery_soc()
+            estop = self.backend.read_estop_active()
+            if estop is not None:
+                self.estop_active = estop
+        elif self.connection is not None:
+            self.connection.begin_connect(now=t)
+            self.connection.mark_connected(now=t)
         self.connected = True
         self.last_heartbeat = float(t)
-        self.nav_state = "IDLE"
+        self.nav_state = "ESTOPPED" if self.estop_active else "IDLE"
+
+    def record_heartbeat(self, t: float) -> None:
+        ts = float(t)
+        if not math.isfinite(ts):
+            raise ValueError("heartbeat timestamp must be finite")
+        self.last_heartbeat = ts
+        if self.connection is not None:
+            self.connection.record_heartbeat(now=ts)
 
     def set_estop(self, active: bool, t: float = 0.0) -> None:
         self.estop_active = bool(active)
         if active:
             self.nav_state = "ESTOPPED"
+        elif self.nav_state == "ESTOPPED":
+            self.nav_state = "IDLE"
+
+    def clear_estop(
+        self,
+        *,
+        operator_confirmed: bool = False,
+        hardware_cleared: bool = False,
+        t: float = 0.0,
+    ) -> bool:
+        """Clear E-stop only with explicit confirmation (and hardware check on real links)."""
+        if not operator_confirmed:
+            return False
+        if not self._simulated and not hardware_cleared:
+            return False
+        self.set_estop(False, t)
+        self.record_heartbeat(t)
+        return True
+
+    def startup_check(self, now: float) -> dict[str, Any]:
+        """Validate readiness before enabling autonomous motion."""
+        unhealthy = self.sensors.unhealthy_required(now)
+        comm_ok = self.comm_healthy(now)
+        issues: list[str] = []
+        if not comm_ok:
+            issues.append("communication_unhealthy")
+        if self.estop_active:
+            issues.append("estop_active")
+        if self.nav_state in ("SHUTDOWN", "FAULTED", "SAFE_STOP"):
+            issues.append(f"invalid_nav_state={self.nav_state}")
+        if unhealthy:
+            issues.append(f"unhealthy_required_sensors={unhealthy}")
+        if self.battery_soc is None or not math.isfinite(self.battery_soc):
+            issues.append("battery_telemetry_unavailable")
+        elif self.battery_soc < self.config.limits.min_battery_soc:
+            issues.append(f"battery_below_limit={self.battery_soc}")
+        return {"robot_id": self.config.robot_id, "ready": not issues, "issues": issues}
+
+    def controlled_shutdown(self, t: float = 0.0) -> None:
+        if self.backend is not None:
+            try:
+                self.backend.disable()
+            finally:
+                self.backend.disconnect()
+        elif self.connection is not None and self.connection.state.value not in ("DISCONNECTED", "SHUTDOWN"):
+            self.connection.shutdown(now=t)
+        self.connected = False
+        self.nav_state = "SHUTDOWN"
 
     def comm_healthy(self, now: float) -> bool:
+        if self.connection is not None:
+            return self.connected and self.connection.is_healthy(now=now)
         return self.connected and (float(now) - self.last_heartbeat) <= self.config.limits.comm_timeout_s
 
     def execute_command(self, cmd: RobotCommand, *, now: float | None = None) -> CommandResult:
@@ -307,6 +408,10 @@ class RobotHardwareAdapter:
         comm_ok = self.comm_healthy(ts)
         if not comm_ok and cmd.command_type in ("MOVE", "NAVIGATE"):
             self.nav_state = "SAFE_STOP"
+        if cmd.command_type in ("MOVE", "NAVIGATE") and self.nav_state in ("SHUTDOWN", "FAULTED"):
+            res = CommandResult(cmd.command_id, cmd.robot_id, CommandStatus.REJECTED_SAFETY, f"nav_state={self.nav_state}", self._simulated)
+            self._record(res)
+            return res
 
         allowed, reason = self.validator.validate(
             cmd,
@@ -332,8 +437,7 @@ class RobotHardwareAdapter:
             self.set_estop(True, t)
             return {"estop_active": True, "detail": "emergency stop engaged"}
         if ctype == "SHUTDOWN":
-            self.connected = False
-            self.nav_state = "SHUTDOWN"
+            self.controlled_shutdown(t)
             return {"detail": "adapter shut down safely"}
         if ctype == "PAUSE":
             self.nav_state = "PAUSED"
@@ -348,6 +452,10 @@ class RobotHardwareAdapter:
         if ctype == "DIAGNOSTICS":
             return self.diagnostics(t)
         if ctype == "MOVE":
+            if self.backend is not None and isinstance(cmd.payload.get("joint_commands"), Mapping):
+                snap = self.backend.send_velocity_command(cmd.payload["joint_commands"])
+                self.nav_state = "MOVING"
+                return {"accepted": True, "drive_kind": self.config.drive_kind.value, "backend_state": snap}
             self.nav_state = "MOVING"
             return {"accepted": True, "drive_kind": self.config.drive_kind.value}
         if ctype == "NAVIGATE":
@@ -401,6 +509,31 @@ class HardwareFleetBridge:
             adapter.initialize(t)
             self.adapters[config.robot_id] = adapter
             return adapter
+
+    def register_driver(
+        self,
+        config: RobotHardwareConfig,
+        backend: DriverBackend,
+        *,
+        t: float = 0.0,
+    ) -> RobotHardwareAdapter:
+        """Register an adapter backed by an interchangeable DriverBackend."""
+        with self._lock:
+            adapter = RobotHardwareAdapter(config, backend=backend)
+            adapter.initialize(t)
+            self.adapters[config.robot_id] = adapter
+            return adapter
+
+    def readiness_check(self, now: float = 0.0) -> dict[str, Any]:
+        with self._lock:
+            checks = [
+                a.startup_check(now)
+                for a in sorted(self.adapters.values(), key=lambda x: x.config.robot_id)
+            ]
+            return {
+                "ready": bool(checks) and all(c["ready"] for c in checks),
+                "robots": checks,
+            }
 
     def broadcast_estop(self, t: float = 0.0) -> list[dict[str, Any]]:
         with self._lock:

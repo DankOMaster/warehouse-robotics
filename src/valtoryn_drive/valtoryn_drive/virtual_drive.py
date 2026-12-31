@@ -84,7 +84,7 @@ class VirtualCiA402Drive:
         self._objects[(co.OD_IDENTITY_VENDOR, 1)] = struct.pack(
             "<I", self.cfg.vendor_id
         )
-        self._objects[(co.OD_IDENTITY_PRODUCT, 1)] = struct.pack(
+        self._objects[(co.OD_IDENTITY_PRODUCT, 2)] = struct.pack(
             "<I", self.cfg.product_code
         )
         self._objects[(co.OD_FOLLOWING_ERROR_WINDOW, 0)] = struct.pack(
@@ -272,6 +272,12 @@ class VirtualCiA402Drive:
             )
             self._download_transfer = None
             return
+        if unused > 7:
+            self._sdo_abort(
+                transfer["index"], transfer["subindex"], 0x06040042
+            )
+            self._download_transfer = None
+            return
         transfer["data"] += payload[1 : 8 - unused]
         self.bus.send(co.sdo_download_segment_ack(toggle, self.node_id))
         transfer["toggle"] ^= 1
@@ -332,7 +338,12 @@ class VirtualCiA402Drive:
             return
         self._apply_controlword(cw)
         self._controlword = cw
-        self._target_velocity = vel_mrad * co.VEL_UNIT_RAD
+        vel = vel_mrad * co.VEL_UNIT_RAD
+        if not math.isfinite(vel):
+            self._target_velocity = 0.0
+            return
+        vmax = self.cfg.max_velocity
+        self._target_velocity = max(-vmax, min(vmax, vel))
 
     def _apply_controlword(self, cw: int) -> None:
         fault_reset = bool(cw & 0x0080) and not self._prev_fault_reset
@@ -377,7 +388,10 @@ class VirtualCiA402Drive:
         self.state = CiA402State.FAULT
         self._target_velocity = 0.0
         self._refresh_statusword_object()
-        emcy = struct.pack("<HHBB", error_code & 0xFFFF, 0x00, self.node_id, 0)
+        # CiA 301 EMCY payload is 8 bytes: [u16 error_code][u8 error_reg][5 mfr bytes].
+        emcy = struct.pack(
+            "<HBBBBB", error_code & 0xFFFF, 0x01, self.node_id & 0xFF, 0, 0, 0
+        ) + b"\x00"
         self.bus.send(CanFrame(co.EMCY_BASE + self.node_id, emcy))
 
     # -- cyclic update -----------------------------------------------------------
