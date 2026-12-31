@@ -23,8 +23,10 @@ bool shutdown(Context::SharedPtr, const std::string &)
 }
 
 // Return from the real disabled-autostart branch deterministically; Python tests cover SIGINT.
+// The shutdown replacement leaves ROS active, so assert here to catch premature cleanup.
 void spin(Node::SharedPtr)
 {
+  EXPECT_EQ(shutdown_calls, 0);
   ++spin_calls;
 }
 
