@@ -71,6 +71,10 @@ check "Type check (mypy)" \
     tools
 check "Documentation checks" python tools/check_docs.py
 check "Robot config and manifest checks" python tools/check_config.py
+check "Hardware profile, drive config, and deploy template checks" \
+  python tools/check_hardware_profile.py
+check "Parameter registry validation" \
+  python tools/check_params.py config/parameters/ref-amr-diff-v1.yaml
 check "F-dimension threshold registry" python tools/check_thresholds.py
 check "E3 campaign manifest template" \
   python tools/e3_campaign.py config/e3/campaign-template.yaml --validate-only
@@ -140,7 +144,9 @@ check "Fleet intelligence benchmark (smoke, E1 sim)" \
 check "Cloud-native deployment manifest validation" \
   python tools/validate_deploy.py
 check "Simulated HAL hardware-in-the-loop check" \
-  python tools/run_hal_hil_check.py
+  python tools/run_hal_hil_check.py --out "$out/hal_hil_report.json"
+check "Tiered HIL suite (offline + virtual drive daemon)" \
+  python tools/run_hil_suite.py --tier offline,virtual_drive --out "$out/hil_suite_report.json"
 check "URDF generation smoke test" \
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml --backend mock --out "$out/ref-amr.urdf"
 check "Launch/params generation smoke test" \

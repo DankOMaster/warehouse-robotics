@@ -60,6 +60,23 @@ def verdict_from_code(code: int) -> Verdict:
     raise ValueError(f"unknown safety gate verdict code: {code!r}")
 
 
+def verdict_from_gate_message(code: int, motion_allowed: bool | None) -> Verdict:
+    """Validate a ``SafetyGateStatus`` verdict against ``motion_allowed``.
+
+    Fails closed to ``DENY`` if the code is unknown or contradicts
+    ``motion_allowed`` (for example ``ALLOW`` paired with ``motion_allowed=False``).
+    """
+    try:
+        verdict = verdict_from_code(code)
+    except ValueError:
+        return Verdict.DENY
+    if motion_allowed is not None:
+        expected = verdict in (Verdict.ALLOW, Verdict.ALLOW_DEGRADED)
+        if bool(motion_allowed) != expected:
+            return Verdict.DENY
+    return verdict
+
+
 @dataclass(frozen=True)
 class SafetySnapshot:
     """Transport-agnostic view of the SafetyStatus message fields."""

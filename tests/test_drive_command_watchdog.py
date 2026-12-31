@@ -107,6 +107,36 @@ class WatchdogTests(unittest.TestCase):
         finally:
             daemon.stop()
 
+    def test_partial_zero_command_does_not_disarm_watchdog(self):
+        daemon = make("wd-partial", 0.12)
+        daemon.start_control_loop()
+        try:
+            rpc(daemon, {"type": "enable"})
+            rpc(daemon, {"type": "command", "commands": {"wheel_left": 1.5, "wheel_right": 1.5}})
+            rpc(daemon, {"type": "command", "commands": {"wheel_left": 0.0}})
+            self.assertTrue(
+                wait_until(lambda: targets(daemon)["wheel_right"] == 0.0),
+                targets(daemon),
+            )
+            self.assertGreaterEqual(daemon.snapshot()["watchdog_trips"], 1)
+        finally:
+            daemon.stop()
+
+    def test_empty_command_does_not_disarm_watchdog(self):
+        daemon = make("wd-empty", 0.12)
+        daemon.start_control_loop()
+        try:
+            rpc(daemon, {"type": "enable"})
+            rpc(daemon, {"type": "command", "commands": {"wheel_left": 1.5}})
+            rpc(daemon, {"type": "command", "commands": {}})
+            self.assertTrue(
+                wait_until(lambda: targets(daemon)["wheel_left"] == 0.0),
+                targets(daemon),
+            )
+            self.assertGreaterEqual(daemon.snapshot()["watchdog_trips"], 1)
+        finally:
+            daemon.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

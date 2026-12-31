@@ -80,17 +80,13 @@ def _is_loopback(host: str) -> bool:
 
 
 class DriveDaemon:
-    """Owns the bus, drives the joint nodes, serves the TCP endpoint.
+    """Owns the bus, drives the joint nodes, serves the unauthenticated TCP endpoint.
 
-    The endpoint is **unauthenticated**: anyone who can connect can enable the
-    drives and command velocities. It therefore binds to loopback unless
-    ``allow_remote`` is passed explicitly, and bounds what a client can cost
-    (line length, concurrent clients, idle time)."""
+    Binds to loopback unless ``allow_remote`` is passed explicitly, and bounds
+    line length, concurrent clients, and idle time."""
 
-    # Limits on a single client; override on the instance before serving.
-    max_line_bytes = 64 * 1024
-    max_clients = 8
-    client_idle_timeout = 30.0
+    # Endpoint limits for a single client; override on the instance before serving.
+    max_line_bytes, max_clients, client_idle_timeout = 64 * 1024, 8, 30.0
 
     def __init__(
         self,
@@ -122,6 +118,7 @@ class DriveDaemon:
         self.command_timeout = command_timeout if command_timeout else None
         self._last_command_at: float | None = None
         self._motion_commanded = False
+        self._active_motion_joints: set[str] = set()
         self._watchdog_trips = 0
         self._eds = {e.name: e for e in (eds or [])}
         # A virtual bus hosts simulated slaves; any real transport means the
@@ -137,24 +134,18 @@ class DriveDaemon:
                 JointSpec(name=e.name, node_id=e.node_id, max_velocity=e.max_velocity)
                 for e in eds
             ]
+        # Wait for the real drive's EDS unless placeholder bring-up is opted in.
         if self._master and not isinstance(self.bus, VirtualCanBus) and not allow_placeholder_eds:
-            # PDO layout, scaling and node-guard deadlines come from the real
-            # drive's EDS; a placeholder mapping on a physical bus can mis-scale
-            # velocity or never detect a lost drive.
             placeholders = [
-                spec.name
-                for spec in specs
-                if (self._eds.get(spec.name) is None)
-                or self._eds[spec.name].model == "unconfigured"
+                s.name for s in specs
+                if (self._eds.get(s.name) is None) or self._eds[s.name].model == "unconfigured"
             ]
             if placeholders:
                 self.bus.close()
                 raise ValueError(
-                    "refusing a physical bus with placeholder drive EDS mapping for "
-                    f"{', '.join(placeholders)}: fill config/drives/*.yaml from the "
-                    "delivered drive's EDS (set its model), or pass "
-                    "allow_placeholder_eds=True (--allow-placeholder-eds) for a "
-                    "supervised bring-up that only reads the bus"
+                    f"refusing a physical bus with placeholder drive EDS mapping for "
+                    f"{', '.join(placeholders)}; pass allow_placeholder_eds=True "
+                    "(--allow-placeholder-eds) for read-only supervised bring-up"
                 )
         with initial_subscriptions(self.bus):
             self._attach_drives(specs)
@@ -206,9 +197,7 @@ class DriveDaemon:
         if self._control_thread is not None:
             return
         self._running = True
-        self._control_thread = threading.Thread(
-            target=self._control_loop, name="drive-control", daemon=True
-        )
+        self._control_thread = threading.Thread(target=self._control_loop, name="drive-control", daemon=True)
         self._control_thread.start()
 
     def stop(self) -> None:
@@ -228,11 +217,13 @@ class DriveDaemon:
         next_tick = time.monotonic()
         while self._running:
             try:
-                # Keep best-effort drive writes off the CAN receive thread.
                 if self._control_fault is None and self._bus_state == "bus_off":
                     self._latch_control_fault(RuntimeError("CAN bus-off"))
                 for drive in self._joints.values():
                     drive.tick(self.control_period)
+                    if (self._enabled and isinstance(drive, PhysicalCiA402Drive)
+                            and drive._last_heartbeat > 0.0 and drive.lost):
+                        self._latch_control_fault(RuntimeError(f"drive heartbeat lost: {drive.eds.name}"))
             except Exception as exc:  # noqa: BLE001 - latch any failure
                 self._latch_control_fault(exc)
             self._check_command_watchdog()
@@ -243,29 +234,33 @@ class DriveDaemon:
             else:
                 next_tick = time.monotonic()
 
+    def _zero_targets_locked(self) -> None:
+        self._active_motion_joints.clear()
+        self._motion_commanded = False
+        for drive in self._joints.values():
+            try:
+                if not isinstance(drive, PhysicalCiA402Drive):
+                    drive.set_target_velocity(0.0)
+                if self._enabled and drive.state == CiA402State.OPERATION_ENABLED:
+                    self._send_rpdo(drive, co.CW_ENABLE_OPERATION, 0.0)
+            except Exception:  # noqa: BLE001 - keep zeroing the others
+                pass
+
     def _zero_targets(self) -> None:
         """Force every joint's velocity target to zero (controlled stop)."""
         with self._lock:
-            self._motion_commanded = False
-            for drive in self._joints.values():
-                try:
-                    if not isinstance(drive, PhysicalCiA402Drive):
-                        drive.set_target_velocity(0.0)
-                    if self._enabled and drive.state == CiA402State.OPERATION_ENABLED:
-                        self._send_rpdo(drive, co.CW_ENABLE_OPERATION, 0.0)
-                except Exception:  # noqa: BLE001 - keep zeroing the others
-                    pass
+            self._zero_targets_locked()
 
     def _check_command_watchdog(self) -> None:
-        if (
-            self.command_timeout is None
-            or not self._motion_commanded
-            or self._last_command_at is None
-        ):
+        if self.command_timeout is None:
             return
-        if time.monotonic() - self._last_command_at > self.command_timeout:
+        with self._lock:
+            if not self._motion_commanded or self._last_command_at is None:
+                return
+            if time.monotonic() - self._last_command_at <= self.command_timeout:
+                return
             self._watchdog_trips += 1
-            self._zero_targets()
+            self._zero_targets_locked()
 
     @property
     def _bus_state(self) -> str | None:
@@ -295,6 +290,7 @@ class DriveDaemon:
             first = self._control_fault is None
             self._control_fault = f"{type(exc).__name__}: {exc}"
             self._enabled = False
+            self._active_motion_joints.clear()
             self._motion_commanded = False
             if not first:
                 return
@@ -429,7 +425,12 @@ class DriveDaemon:
 
             self._require_no_fault()
             self._last_command_at = time.monotonic()
-            self._motion_commanded = any(v != 0.0 for _n, v, _d in prepared)
+            for name, velocity, _drive in prepared:
+                if velocity != 0.0:
+                    self._active_motion_joints.add(name)
+                else:
+                    self._active_motion_joints.discard(name)
+            self._motion_commanded = bool(self._active_motion_joints)
             for _name, velocity, drive in prepared:
                 if isinstance(drive, PhysicalCiA402Drive):
                     # The drive holds the setpoint; RPDO1 is pushed below.
@@ -486,8 +487,7 @@ class DriveDaemon:
         except OSError:
             listener.close()
             raise
-        # Publish it only now: callers wait for ``_listener`` to learn the port and
-        # connect, so it must already be bound and listening.
+        # Wait for ``_listener`` only once bound and listening.
         self._listener = listener
         while self._listener is listener:
             try:
@@ -507,9 +507,7 @@ class DriveDaemon:
                     pass
                 conn.close()
                 continue
-            threading.Thread(
-                target=self._serve_client, args=(conn,), daemon=True
-            ).start()
+            threading.Thread(target=self._serve_client, args=(conn,), daemon=True).start()
 
     def _serve_client(self, conn: socket.socket) -> None:
         # ``conn`` was registered in ``_clients`` by the accept loop.
@@ -586,15 +584,11 @@ class DriveDaemon:
             return {"type": "error", "error": str(exc)}
         return {"type": "error", "error": f"unknown message type '{mtype}'"}
 
-    # -- helpers -------------------------------------------------------------------
     @staticmethod
     def parse_joints(args: list[str]) -> list[JointSpec]:
         """Parse repeated ``name:node_id[:max_vel]`` specs."""
         joints = []
         for arg in args:
             parts = arg.split(":")
-            name = parts[0]
-            node_id = int(parts[1])
-            max_vel = float(parts[2]) if len(parts) > 2 else 10.0
-            joints.append(JointSpec(name=name, node_id=node_id, max_velocity=max_vel))
+            joints.append(JointSpec(parts[0], int(parts[1]), float(parts[2]) if len(parts) > 2 else 10.0))
         return joints

@@ -71,7 +71,7 @@ CallbackReturn DiffDriveHardware::on_init(
   // owns the CAN bus; this component is a thin TCP client. Physical mode
   // without a daemon URL still fails closed — raw CAN is not implemented.
   auto url_it = info_.hardware_parameters.find("drive_daemon_url");
-  if (url_it != info_.hardware_parameters.end() && !url_it->second.empty())
+  if (url_it != info_.hardware_parameters.end())
   {
     drive_daemon_url_ = url_it->second;
   }
@@ -320,14 +320,23 @@ hardware_interface::return_type DiffDriveHardware::read(
     {
       return hardware_interface::return_type::ERROR;
     }
+    bool any_fault = false;
     for (size_t i = 0; i < joint_names_.size(); ++i)
     {
       hw_positions_[i] = last_feedback_[i].position;
-      hw_velocities_[i] = last_feedback_[i].velocity;
       if (last_feedback_[i].fault)
       {
-        return hardware_interface::return_type::ERROR;
+        hw_velocities_[i] = 0.0;
+        any_fault = true;
       }
+      else
+      {
+        hw_velocities_[i] = last_feedback_[i].velocity;
+      }
+    }
+    if (any_fault)
+    {
+      return hardware_interface::return_type::ERROR;
     }
     return hardware_interface::return_type::OK;
   }
@@ -376,14 +385,23 @@ hardware_interface::return_type DiffDriveHardware::write(
     {
       return hardware_interface::return_type::ERROR;
     }
+    bool any_fault = false;
     for (size_t i = 0; i < joint_names_.size(); ++i)
     {
       hw_positions_[i] = last_feedback_[i].position;
-      hw_velocities_[i] = last_feedback_[i].velocity;
       if (last_feedback_[i].fault)
       {
-        return hardware_interface::return_type::ERROR;
+        hw_velocities_[i] = 0.0;
+        any_fault = true;
       }
+      else
+      {
+        hw_velocities_[i] = last_feedback_[i].velocity;
+      }
+    }
+    if (any_fault)
+    {
+      return hardware_interface::return_type::ERROR;
     }
     return hardware_interface::return_type::OK;
   }

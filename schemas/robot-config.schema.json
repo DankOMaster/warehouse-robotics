@@ -50,6 +50,76 @@
           "description": "e.g. rmw_fastrtps_cpp, rmw_zenoh_cpp. Never mix RMWs in one system."
         }
       }
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional overall envelope and payload limit metadata (SI units).",
+      "properties": {
+        "length_m": { "type": "number", "exclusiveMinimum": 0 },
+        "width_m": { "type": "number", "exclusiveMinimum": 0 },
+        "height_m": { "type": "number", "exclusiveMinimum": 0 },
+        "payload_capacity_kg": { "type": "number", "minimum": 0 }
+      }
+    },
+    "kinematics": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional chassis kinematics and motion limit profile.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["differential", "omnidirectional", "ackermann", "swerve"]
+        },
+        "wheel_radius_m": { "type": "number", "exclusiveMinimum": 0 },
+        "wheel_separation_m": { "type": "number", "exclusiveMinimum": 0 },
+        "max_linear_velocity_mps": { "type": "number", "exclusiveMinimum": 0 },
+        "max_angular_velocity_rps": { "type": "number", "exclusiveMinimum": 0 },
+        "max_linear_accel_mps2": { "type": "number", "exclusiveMinimum": 0 },
+        "max_angular_accel_rps2": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional battery pack and charging threshold profile.",
+      "properties": {
+        "chemistry": { "type": "string", "minLength": 1 },
+        "capacity_wh": { "type": "number", "exclusiveMinimum": 0 },
+        "nominal_voltage_v": { "type": "number", "exclusiveMinimum": 0 },
+        "min_soc": { "type": "number", "minimum": 0, "maximum": 1 },
+        "critical_soc": { "type": "number", "minimum": 0, "maximum": 1 },
+        "charge_resume_soc": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional hardware transport and topic bindings.",
+      "properties": {
+        "drive_config": { "type": "string", "minLength": 1 },
+        "daemon_url": { "type": "string", "minLength": 1 },
+        "can_interface": { "type": "string", "minLength": 1 },
+        "estop_topic": { "type": "string", "minLength": 1 },
+        "battery_topic": { "type": "string", "minLength": 1 },
+        "odometry_topic": { "type": "string", "minLength": 1 },
+        "imu_topic": { "type": "string", "minLength": 1 },
+        "camera_topic": { "type": "string", "minLength": 1 },
+        "localization_topic": { "type": "string", "minLength": 1 }
+      }
+    },
+    "navigation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional Nav2/localization frame and tolerance parameters.",
+      "properties": {
+        "global_frame": { "type": "string", "minLength": 1 },
+        "odom_frame": { "type": "string", "minLength": 1 },
+        "base_frame": { "type": "string", "minLength": 1 },
+        "controller_frequency_hz": { "type": "number", "exclusiveMinimum": 0 },
+        "xy_goal_tolerance_m": { "type": "number", "exclusiveMinimum": 0 },
+        "yaw_goal_tolerance_rad": { "type": "number", "exclusiveMinimum": 0 }
+      }
     }
   },
   "$defs": {

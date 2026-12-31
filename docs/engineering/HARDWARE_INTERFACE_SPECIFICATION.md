@@ -117,3 +117,8 @@ The following remain proposals or hardware-gated work, not implemented physical 
 - measured mechanical, floor, payload and stopping-performance parameters.
 
 The virtual CiA 402 implementation and software HIL runner are test tools only. They do not verify a vendor drive, physical CAN bus, motor, encoder, brake or safety function. Interface definitions marked "proposed" in message comments should remain labelled as such until their real producer/consumer and physical source have been integrated.
+
+The current sensor/actuator interface status matrix, robot profile extensions,
+joint-name parity warning (`wheel_left` vs `wheel_left_joint`), and tiered HIL
+commands are documented in
+[HARDWARE_INTEGRATION_AND_HIL.md](HARDWARE_INTEGRATION_AND_HIL.md).
