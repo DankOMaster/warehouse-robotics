@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from .api_common import (
     ApiError,
     _int_value,
+    _query_int,
     _required_text,
 )
 
@@ -51,8 +52,8 @@ def post_v2_platform_session_stop(host: FleetApiHandlerBase, match: Any, body: A
 def get_v2_platform_session_frames(host: FleetApiHandlerBase, match: Any, body: Any, query: Any) -> dict[str, Any]:
     sid = host._param(match, "sid")
     wid = query.get("warehouse_id", [host.service.twin.platform.warehouse_id])[0]
-    limit = _int_value(int(query["limit"][0]), "limit", low=1, high=1000) if "limit" in query and query["limit"][0].isdigit() else 200
-    offset = _int_value(int(query["offset"][0]), "offset", low=0, high=100000) if "offset" in query and query["offset"][0].isdigit() else 0
+    limit = _query_int(query, "limit", default=200, low=1, high=1000)
+    offset = _query_int(query, "offset", default=0, low=0, high=100000)
     try:
         return host.service.twin.platform.replays.get_frames(sid, wid, limit=limit, offset=offset)
     except KeyError as exc:
