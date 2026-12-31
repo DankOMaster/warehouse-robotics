@@ -16,11 +16,13 @@ from .api_common import (
     _optional_id,
     _optional_text,
     _query_bool,
+    _query_choice,
     _query_int,
     _required_text,
 )
 from .inventory import DuplicateSkuError
-from .orders_oms import CUSTOMER_ORDER_STATUSES
+from .orders_oms import CUSTOMER_ORDER_STATUSES, PRIORITY_MAP
+from .warehouse_events import EVENT_TYPES
 
 
 if TYPE_CHECKING:
@@ -325,10 +327,7 @@ class V2RoutesMixin(_Host):
         return self.service.twin.apply_priority_optimization()
 
     def get_v2_oms_orders(self, match, body, query) -> dict[str, Any]:
-        st = query.get("status", [""])[0].strip().upper()
-        if st and st not in CUSTOMER_ORDER_STATUSES:
-            allowed = ", ".join(sorted(CUSTOMER_ORDER_STATUSES))
-            raise ApiError(400, "INVALID_REQUEST", f"'status' must be one of: {allowed}")
+        st = _query_choice(query, "status", CUSTOMER_ORDER_STATUSES)
         return {
             "orders": self.service.twin.oms.list_orders(st),
             "summary": self.service.twin.oms.summary(),
@@ -489,11 +488,13 @@ class V2RoutesMixin(_Host):
         return self.service.twin.fulfillment.metrics()
 
     def get_v2_fulfillment_orders(self, match, body, query) -> dict[str, Any]:
+        status = _query_choice(query, "status", CUSTOMER_ORDER_STATUSES)
+        priority = _query_choice(query, "priority", frozenset(PRIORITY_MAP))
         min_t = _float_value(query["min_time"][0], "min_time") if "min_time" in query else None
         max_t = _float_value(query["max_time"][0], "max_time") if "max_time" in query else None
         orders = self.service.twin.oms.list_orders(
-            query.get("status", [""])[0],
-            priority_filter=query.get("priority", [""])[0],
+            status,
+            priority_filter=priority,
             sku_filter=query.get("sku", [""])[0],
             zone_filter=query.get("zone", [""])[0],
             min_time=min_t,
@@ -565,9 +566,10 @@ class V2RoutesMixin(_Host):
 
     def get_v2_fulfillment_events(self, match, body, query) -> dict[str, Any]:
         limit = _query_int(query, "limit", default=80, low=1, high=500)
+        event_type = _query_choice(query, "type", EVENT_TYPES)
         evts = self.service.twin.fulfillment.events.list_events(
             limit=limit,
-            event_type=query.get("type", [""])[0],
+            event_type=event_type,
             order_id=query.get("order_id", [""])[0],
         )
         return {"events": evts, "stats": self.service.twin.fulfillment.events.stats()}

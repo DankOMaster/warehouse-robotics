@@ -152,6 +152,24 @@ def _query_bool(query: Mapping[str, list[str]], name: str, *, default: bool = Fa
         return False
     raise _bad_request(f"'{name}' must be 'true' or 'false'")
 
+
+def _query_choice(query: Mapping[str, list[str]], name: str, allowed: frozenset[str]) -> str:
+    """Read an optional query value that must be one of ``allowed``, or raise a 400.
+
+    Matching ignores case and returns the spelling from ``allowed``, so the handler
+    compares against the canonical token. A missing or empty value means no filter.
+    """
+    if name not in query:
+        return ""
+    raw = query[name][0].strip()
+    if not raw:
+        return ""
+    folded = raw.casefold()
+    for choice in sorted(allowed):
+        if choice.casefold() == folded:
+            return choice
+    raise _bad_request(f"'{name}' must be one of: {', '.join(sorted(allowed))}")
+
 def _optional_id(value: Any, name: str) -> str | None:
     """Like ``_optional_text``, for an id that the caller chooses and that appears in URLs."""
     text = _optional_text(value, name)

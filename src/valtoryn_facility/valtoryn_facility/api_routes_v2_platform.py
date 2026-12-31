@@ -10,9 +10,12 @@ from typing import TYPE_CHECKING, Any
 from .api_common import (
     ApiError,
     _int_value,
+    _query_choice,
     _query_int,
     _required_text,
 )
+
+_LAYOUT_FORMATS = frozenset({"json", "yaml"})
 
 
 if TYPE_CHECKING:
@@ -118,9 +121,9 @@ def post_v2_platform_layout_validate(host: FleetApiHandlerBase, match: Any, body
 
 
 def get_v2_platform_layout_export(host: FleetApiHandlerBase, match: Any, body: Any, query: Any) -> None:
-    fmt = query.get("format", ["json"])[0]
+    fmt = _query_choice(query, "format", _LAYOUT_FORMATS) or "json"
     text, ctype = host.service.twin.platform.export_active_layout(fmt=fmt)
-    ext = "yaml" if fmt.strip().lower() == "yaml" else "json"
+    ext = "yaml" if fmt == "yaml" else "json"
     host._send_raw(
         200,
         text.encode("utf-8"),
