@@ -107,9 +107,16 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn("RuntimeError", detail)
         self.assertIn(headers["X-Request-Id"], detail)
         self.assertEqual(self.entries()[-1]["status"], 500)
+        self.assertNotIn("Permission denied", detail)
         self.assertTrue(
             any("/srv/private/state.json" in line for line in self.logged), self.logged
         )
+        # The log line also says where it happened, with the request id,
+        # so an operator can report the file and line (issue #587).
+        logged = "\n".join(self.logged)
+        self.assertIn(headers["X-Request-Id"], logged)
+        self.assertIn("Traceback", logged)
+        self.assertIn("test_api_audit.py", logged)
 
 
 class RateLimitAuditTests(unittest.TestCase):
