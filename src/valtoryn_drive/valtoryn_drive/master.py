@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Iterable
+from typing import Callable, Iterable
 
 from . import canopen as co
 from .canopen import CanFrame, CiA402State, SdoResponse
 from .eds import DriveEds
+from .virtual_bus import initial_subscriptions
 
 
 class SdoError(RuntimeError):
@@ -76,7 +77,8 @@ class PhysicalCiA402Drive:
         self._lock = threading.RLock()
         self._rx: list[SdoResponse] = []
 
-        self._subscribe()
+        with initial_subscriptions(self.bus):
+            self._subscribe()
 
     # -- bus wiring ------------------------------------------------------------
     def _subscribe(self) -> None:
@@ -310,26 +312,36 @@ class PhysicalCiA402Drive:
             time.sleep(0.01)
         return self.state in wanted
 
-    def enable(self, step_timeout: float | None = None) -> bool:
+    def enable(
+        self, step_timeout: float | None = None, *, check_fault: Callable[[], None] | None = None
+    ) -> bool:
         """NMT start, then shutdown -> switch-on -> enable-operation.
 
         Each transition is confirmed by the drive's statusword before the
         next controlword is sent, which is what CiA 402 requires and what a
-        real drive enforces.
+        real drive enforces. The daemon can interrupt between writes by
+        raising from ``check_fault``.
         """
+        def transition(word: int) -> None:
+            if check_fault is not None:
+                check_fault()
+            self.send_controlword(word)
+
         step_timeout = (
             step_timeout
             if step_timeout is not None
             else max(6 * self.eds.heartbeat_timeout, 1.0)
         )
+        if check_fault is not None:
+            check_fault()
         self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, 0x00])))
         self._nmt_operational = True
 
         # Clear a latched fault first; bit 7 is edge-triggered.
         if self.state is CiA402State.FAULT or self._fault:
-            self.send_controlword(co.CW_FAULT_RESET)
+            transition(co.CW_FAULT_RESET)
             time.sleep(self.control_period * 2)
-            self.send_controlword(0x0000)
+            transition(0x0000)
             if not self._wait_for_state(
                 {CiA402State.SWITCH_ON_DISABLED}, time.monotonic() + step_timeout
             ):
@@ -341,9 +353,11 @@ class PhysicalCiA402Drive:
             (co.CW_ENABLE_OPERATION, {CiA402State.OPERATION_ENABLED}),
         )
         for controlword, states in sequence:
-            self.send_controlword(controlword)
+            transition(controlword)
             if not self._wait_for_state(states, time.monotonic() + step_timeout):
                 return False
+        if check_fault is not None:
+            check_fault()
         self._enabled = True
         return True
 

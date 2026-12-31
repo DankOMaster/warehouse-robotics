@@ -4,6 +4,20 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-31: contributor changes and reviews
+
+- kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. The filters of the fulfillment routes and the layout export followed in [#594](https://github.com/valtoryn/warehouse-robotics/pull/594).
+
+## 2026-12-31: audit of the new fleet code
+
+The fleet software, its API and the web pages were checked again after the many changes of December. The ROS 2 and C++ code was not part of this audit, and nothing was tested on hardware.
+
+- How: nearly all API handlers were called with wrong values (about 3,500 calls), 87 random sequences of fleet operations ran in the simulator, and every tab of the three web pages was opened in a browser.
+- What held up: the 87 sequences ended without a violation or a stuck order, almost all older API routes refused wrong values in a request body, and the pages loaded without errors.
+- Found: 22 new issues, [#567](https://github.com/valtoryn/warehouse-robotics/issues/567) to [#588](https://github.com/valtoryn/warehouse-robotics/issues/588), in steps 1.1 to 1.5 of the roadmap. The most important are a simulation that stops without a message ([#567](https://github.com/valtoryn/warehouse-robotics/issues/567)), a robot that uses lanes it no longer holds ([#568](https://github.com/valtoryn/warehouse-robotics/issues/568)) and a reservation that makes the state unreadable for the control page ([#570](https://github.com/valtoryn/warehouse-robotics/issues/570)). Further targeted runs found the second one, not the 87 sequences.
+- [#405](https://github.com/valtoryn/warehouse-robotics/issues/405), [#318](https://github.com/valtoryn/warehouse-robotics/issues/318) and [#527](https://github.com/valtoryn/warehouse-robotics/issues/527) were extended instead of repeated in new issues.
+- [#588](https://github.com/valtoryn/warehouse-robotics/issues/588) asks for a decision about the robot choice formula that was compared in [#553](https://github.com/valtoryn/warehouse-robotics/pull/553).
+
 ## 2026-12-29: plan for research tools
 
 - The [roadmap](../ROADMAP.md#research-tools) now says how the project plans to use Exa to find sources and to notice when they change. The decision is proposed in [ADR-018](architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources). Three requests were tried by hand; nothing in the repository uses it yet.
@@ -12,6 +26,12 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 
 - xxyy2024 limited the time that the C++ drive client waits for a connection ([#551](https://github.com/valtoryn/warehouse-robotics/pull/551)), which fixes audit finding `ROS-08`. In a separate test the old client was still waiting after 25 seconds; the new one stopped after 99 ms with a limit of 100 ms. No drive was used.
 - Anand0295 corrected the metric totals and the circuit breaker ([#530](https://github.com/valtoryn/warehouse-robotics/pull/530)).
+- magixx259 separated CAN error frames from drive messages and made bus-off a fault ([#491](https://github.com/valtoryn/warehouse-robotics/pull/491)), which fixes audit finding `DRV-03`. Virtual bus only.
+- Anand0295 made the Kubernetes files run one fleet API ([#554](https://github.com/valtoryn/warehouse-robotics/pull/554)).
+- Nandanaaaah made the API refuse numbers that are too large ([#561](https://github.com/valtoryn/warehouse-robotics/pull/561)). The review found one case that was there before and is still open: [#564](https://github.com/valtoryn/warehouse-robotics/issues/564).
+- dlanov corrected the orchestration benchmark ([#562](https://github.com/valtoryn/warehouse-robotics/pull/562)) and the recording of the 3D view ([#563](https://github.com/valtoryn/warehouse-robotics/pull/563)). A repeated run of the benchmark gave exactly the reported numbers, and the four policies do not differ in it. In 400 simulated steps at the default rate, the old recording took no frame after the first step and the new one took 400.
+- abhinav343 compared the current robot choice and rerouting limits with the old ones ([#553](https://github.com/valtoryn/warehouse-robotics/pull/553)). Neither has a measured advantage in 100 simulated runs, and the document proposes to go back to the old values; that is not decided. In a separate check, the old formula in the tool gave the same ranking and scores as the original code in 600 random cases.
+- panditbhavik15 added recovery and traffic routes, battery profiles, an assignment solver, layout comparison and incident analysis ([#555](https://github.com/valtoryn/warehouse-robotics/pull/555) to [#560](https://github.com/valtoryn/warehouse-robotics/pull/560)). They were reviewed after their merge. The solver found the lowest cost for 1,500 random matrices. The reviews list defects that were reproduced on `main` and are still open, and parts that the running fleet does not use yet.
 
 ## 2026-12-29: contributor changes and reviews
 

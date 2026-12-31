@@ -18,6 +18,7 @@ PRIORITY_MAP = {"LOW": 0, "NORMAL": 1, "HIGH": 2, "URGENT": 3}
 # Canonical status groupings shared by summary metrics and filtering.
 ACTIVE_STATUSES = frozenset({"CREATED", "QUEUED", "VALIDATED", "PICKING", "IN_TRANSIT", "PACKING"})
 TERMINAL_ORDER_STATUSES = frozenset({"FULFILLED", "COMPLETED", "CANCELLED"})
+CUSTOMER_ORDER_STATUSES = ACTIVE_STATUSES | TERMINAL_ORDER_STATUSES | frozenset({"FAILED", "PARTIAL"})
 
 
 def normalize_priority(priority: Any) -> str:

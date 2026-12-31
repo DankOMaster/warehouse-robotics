@@ -8,7 +8,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from .api_auth import ADMIN_SCOPE
-from .api_common import ApiError
+from .api_common import ApiError, _float_value, _query_int
 
 
 if TYPE_CHECKING:
@@ -66,22 +66,10 @@ class V1RoutesMixin(_Host):
     def get_history_frames(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["500"])[0]
-        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 2000:
-            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 2000")
-        from_t = None
-        to_t = None
-        if "from_t" in query:
-            try:
-                from_t = float(query["from_t"][0])
-            except ValueError as exc:
-                raise ApiError(400, "INVALID_REQUEST", "'from_t' must be numeric") from exc
-        if "to_t" in query:
-            try:
-                to_t = float(query["to_t"][0])
-            except ValueError as exc:
-                raise ApiError(400, "INVALID_REQUEST", "'to_t' must be numeric") from exc
-        return self.service.history_frames(limit=int(raw_limit), from_t=from_t, to_t=to_t)
+        limit = _query_int(query, "limit", default=500, low=1, high=2000)
+        from_t = _float_value(query["from_t"][0], "from_t") if "from_t" in query else None
+        to_t = _float_value(query["to_t"][0], "to_t") if "to_t" in query else None
+        return self.service.history_frames(limit=limit, from_t=from_t, to_t=to_t)
 
     def get_history_export(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
@@ -101,10 +89,7 @@ class V1RoutesMixin(_Host):
     def get_audit(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["100"])[0]
-        if not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 500:
-            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 500")
-        limit = int(raw_limit)
+        limit = _query_int(query, "limit", default=100, low=1, high=500)
         status_filter = query.get("status", [None])[0]
         method_filter = query.get("method", [None])[0]
         credential_filter = query.get("credential", [None])[0]
@@ -114,10 +99,10 @@ class V1RoutesMixin(_Host):
         total = len(entries)
         entries.reverse()  # newest first
         if status_filter:
-            if status_filter.endswith("xx") and len(status_filter) == 3 and status_filter[0].isdigit():
+            if len(status_filter) == 3 and status_filter[0] in "12345" and status_filter[1:].lower() == "xx":
                 prefix = int(status_filter[0])
                 entries = [e for e in entries if int(e.get("status", 0)) // 100 == prefix]
-            elif status_filter.isdigit():
+            elif len(status_filter) == 3 and status_filter.isascii() and status_filter.isdigit():
                 code = int(status_filter)
                 entries = [e for e in entries if int(e.get("status", 0)) == code]
             else:
@@ -147,19 +132,8 @@ class V1RoutesMixin(_Host):
         state = query.get("state", [None])[0]
         orders = self.service.orders(state)
         total = len(orders)
-
-        def _page(name: str, default: int | None) -> int | None:
-            raw = query.get(name, [None])[0]
-            if raw is None:
-                return default
-            if not raw.isdigit():
-                raise ApiError(400, "INVALID_REQUEST", f"'{name}' must be a non-negative integer")
-            return int(raw)
-
-        offset = _page("offset", 0) or 0
-        limit = _page("limit", None)
-        if limit is not None and not 1 <= limit <= 1000:
-            raise ApiError(400, "INVALID_REQUEST", "'limit' must be between 1 and 1000")
+        offset = _query_int(query, "offset", default=0, low=0)
+        limit = _query_int(query, "limit", default=None, low=1, high=1000)
         orders = orders[offset:] if limit is None else orders[offset : offset + limit]
         return {"orders": orders, "count": len(orders), "total": total, "offset": offset}
 
@@ -259,6 +233,63 @@ class V1RoutesMixin(_Host):
     ) -> dict[str, Any]:
         return self.service.reconcile_reassignments(body)
 
+    def get_recovery_status(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_status
+
+        return get_recovery_status(self.service)
+
+    def get_recovery_history(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import get_recovery_history
+
+        limit = _query_int(query, "limit", default=50, low=1, high=500)
+        return get_recovery_history(self.service, limit=limit)
+
+    def post_recovery_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import update_recovery_policy
+
+        return update_recovery_policy(self.service, body)
+
+    def post_recovery_trigger(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .recovery_service import trigger_manual_recovery
+
+        return trigger_manual_recovery(self.service, body)
+
+    def get_allocation_strategies(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import list_allocation_strategies
+
+        return list_allocation_strategies(self.service)
+
+    def post_allocation_batch(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import create_order_batches
+
+        return create_order_batches(self.service, body)
+
+    def post_allocation_optimize(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import optimize_allocation
+
+        return optimize_allocation(self.service, body)
+
+    def post_allocation_benchmark(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .allocation_service import run_allocation_benchmark
+
+        return run_allocation_benchmark(self.service, body)
+
     def post_robot_unavailable(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
@@ -278,6 +309,41 @@ class V1RoutesMixin(_Host):
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
     ) -> dict[str, Any]:
         return self.service.resolve_traffic_deadlocks(body)
+
+    def post_traffic_reservation(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> tuple[int, dict[str, Any]]:
+        from .traffic_service import request_reservation
+
+        return request_reservation(self.service, body)
+
+    def post_traffic_reservation_release(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import release_reservation
+
+        return release_reservation(self.service, body)
+
+    def get_traffic_incidents(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import get_traffic_incidents
+
+        return get_traffic_incidents(self.service)
+
+    def post_traffic_incident(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import post_traffic_incident
+
+        return post_traffic_incident(self.service, body)
+
+    def post_traffic_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .traffic_service import update_traffic_policy
+
+        return update_traffic_policy(self.service, body)
 
     def get_fleet_health(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
@@ -314,6 +380,27 @@ class V1RoutesMixin(_Host):
         from .charging_service import run_charging_schedule
 
         return run_charging_schedule(self.service, body)
+
+    def get_charging_profiles(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import list_battery_profiles
+
+        return list_battery_profiles(self.service)
+
+    def post_charging_estimate(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import estimate_energy_request
+
+        return estimate_energy_request(self.service, body)
+
+    def post_charging_policy(
+        self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        from .charging_service import update_charging_policy
+
+        return update_charging_policy(self.service, body)
 
     def get_snapshot(
         self, match: re.Match[str], body: dict[str, Any], query: dict[str, list[str]]

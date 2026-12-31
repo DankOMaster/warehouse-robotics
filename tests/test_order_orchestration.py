@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
+from valtoryn_facility.fulfillment_pipeline import FulfillmentPipeline
 from valtoryn_facility.fulfillment_scenarios import build_fulfillment_stack
 from valtoryn_facility.order_orchestrator import (
     DecomposedTask,
@@ -15,6 +17,7 @@ from valtoryn_facility.order_orchestrator import (
     decompose_order,
     validate_task_dag,
 )
+from valtoryn_tooling import benchmark_orchestration as benchmark
 
 
 class OrderOrchestrationTests(unittest.TestCase):
@@ -166,6 +169,87 @@ class OrderOrchestrationTests(unittest.TestCase):
         self.assertEqual(rec_full.status, "FULFILLED")
         with self.assertRaises(ValueError):
             orch.cancel_order("CO-FULL", 3.0)
+
+
+class OrchestrationBenchmarkTests(unittest.TestCase):
+    def _run_observed(self, policy: str, **kwargs):
+        """Run one policy on the real stack and record what the benchmark did with it."""
+        stacks = []
+        trips = {}  # every mission the simulator drove; each one counts from zero
+
+        def build(*args, **build_kwargs):
+            service, sim, twin = build_fulfillment_stack(*args, **build_kwargs)
+            step_once = sim.step_once
+
+            def step_and_record() -> None:
+                step_once()
+                for mover in sim.simulator.movers.values():
+                    trips[id(mover)] = mover
+
+            sim.step_once = step_and_record
+            stacks.append((service, sim, twin))
+            return service, sim, twin
+
+        with (
+            mock.patch.object(benchmark, "build_fulfillment_stack", side_effect=build),
+            mock.patch.object(
+                FulfillmentPipeline, "create_order", autospec=True,
+                side_effect=FulfillmentPipeline.create_order,
+            ) as create_order,
+        ):
+            result = benchmark.run_policy(policy, **kwargs)
+        self.assertEqual(len(stacks), 1)
+        return result, stacks[0], create_order.call_args_list, list(trips.values())
+
+    def test_only_the_scheduling_policy_differs_between_runs(self) -> None:
+        settings = {}
+        submitted = {}
+        ranked_with = {}
+        ranked_names = {}
+        submitted_names = {}
+        reordered = False
+        rankings = []
+        rank_orders = OrderPriorityEngine.rank_orders
+
+        def rank_and_record(engine, orders, **kwargs):
+            decisions = rank_orders(engine, orders, **kwargs)
+            rankings.append((engine.config.policy, orders, decisions))
+            return decisions
+
+        for policy in SchedulingPolicy:
+            rankings.clear()
+            with mock.patch.object(OrderPriorityEngine, "rank_orders", autospec=True, side_effect=rank_and_record):
+                _result, (service, _sim, twin), calls, _trips = self._run_observed(policy.value, max_ticks=1)
+            ranked_with[policy.value] = [used for used, _orders, _decisions in rankings]
+            ((_used, workload, decisions),) = rankings
+            names = {o["order_id"]: o["customer_name"] for o in workload}
+            ranked_names[policy.value] = [names[d.order_id] for d in decisions]
+            submitted_names[policy.value] = [call.args[1]["customer_name"] for call in calls]
+            reordered |= ranked_names[policy.value] != list(names.values())
+            settings[policy.value] = (
+                twin.algorithm,
+                {call.kwargs.get("use_optimizer", True) for call in calls},
+                len(service.coordinator.robots),
+            )
+            # The policy may reorder the submissions but must not change them.
+            submitted[policy.value] = sorted((call.args[1] for call in calls), key=lambda o: o["customer_name"])
+
+        self.assertEqual(ranked_with, {p.value: [p.value] for p in SchedulingPolicy})
+        self.assertEqual(settings, {p.value: ("congestion_astar", {True}, 6) for p in SchedulingPolicy})
+        # If no ranking moved an order, submitting the raw workload would look the same.
+        self.assertTrue(reordered)
+        self.assertEqual(submitted_names, ranked_names)
+        for policy in SchedulingPolicy:
+            self.assertEqual(submitted[policy.value], submitted[SchedulingPolicy.FIFO.value], policy.value)
+
+    def test_travel_distance_covers_every_trip_not_only_the_current_one(self) -> None:
+        result, _stack, _calls, trips = self._run_observed(SchedulingPolicy.WEIGHTED.value)
+        driven = sum(mover.distance for mover in trips)
+        current_trips = sum({mover.robot_id: mover.distance for mover in trips}.values())
+
+        # Without a robot on a second trip the two totals match and prove nothing.
+        self.assertGreater(driven, current_trips + 1.0)
+        self.assertAlmostEqual(result["travel_distance_m"], driven, delta=0.01)
 
 
 if __name__ == "__main__":

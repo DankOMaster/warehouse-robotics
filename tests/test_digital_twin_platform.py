@@ -4,12 +4,18 @@ layout validation, scenario reproducibility, deployment validation, and HTTP API
 """
 from __future__ import annotations
 
+import itertools
 import json
+import os
+import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -24,6 +30,7 @@ from valtoryn_facility.replay_sessions import SessionReplayStore
 from valtoryn_facility.scenario_builder import ScenarioBuilderStore
 from valtoryn_facility.sim import LiveSimController
 from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
+from valtoryn_facility.twin_platform import TwinPlatformHub
 from valtoryn_facility.twin_sync import SyncConfig, TwinSyncEngine
 from valtoryn_facility.warehouse_registry import WarehouseRegistry
 
@@ -402,6 +409,325 @@ class TestScenarioAndDeployment(unittest.TestCase):
         self.assertFalse(bad_parse["valid"])
         self.assertEqual(len(bad_parse["issues"]), 3)
         self.assertFalse(evaluate_deployment({"VALTORYN_PROFILE": "dev", "VALTORYN_STALE_AFTER_S": "0"})["valid"])
+
+
+def _ticking_clock():
+    """Give each replay session its own start time, so that pruning order is fixed."""
+    clock = SimpleNamespace(time=itertools.count(1000.0).__next__, strftime=time.strftime)
+    return mock.patch("valtoryn_facility.replay_sessions.time", clock)
+
+
+class TestTickSampling(unittest.TestCase):
+    def _hub(self, hz: str) -> TwinPlatformHub:
+        with mock.patch.dict(os.environ, {"VALTORYN_SYNC_HZ": hz, "VALTORYN_REPLAY_DB": ""}):
+            hub = TwinPlatformHub(_make_service().twin)
+        self.addCleanup(hub.replays.close)
+        return hub
+
+    def _sampled(self, hub: TwinPlatformHub, ticks: int, dt: float = 0.25) -> list[int]:
+        sampled = []
+        with mock.patch.object(hub.sync, "ingest_state") as ingest:
+            for tick in range(1, ticks + 1):
+                before = ingest.call_count
+                hub.on_tick(dt)
+                if ingest.call_count > before:
+                    sampled.append(tick)
+        return sampled
+
+    def test_fractional_rates_are_not_rounded_to_whole_ticks(self) -> None:
+        self.assertEqual(self._sampled(self._hub("3"), 9), [1, 3, 4, 5, 7, 8, 9])
+        for hz, count in (("3", 30), ("2.8", 28), ("1.5", 15), ("0.3", 3)):
+            with self.subTest(hz=hz):
+                self.assertEqual(len(self._sampled(self._hub(hz), 40)), count)
+
+    def test_rate_is_kept_for_other_tick_lengths(self) -> None:
+        self.assertEqual(self._sampled(self._hub("2"), 4, dt=0.5), [1, 2, 3, 4])
+        self.assertEqual(len(self._sampled(self._hub("4"), 41, dt=0.1)), 17)
+
+    def test_reset_restarts_the_pattern(self) -> None:
+        hub = self._hub("3")
+        first = self._sampled(hub, 6)
+        hub.reset()
+        self.assertEqual(self._sampled(hub, 6), first)
+
+    def test_sampled_ticks_follow_the_configured_rate(self) -> None:
+        every_tick = list(range(1, 18))
+        cases = {"": every_tick, "inf": every_tick, "60": every_tick, "4": every_tick, "2": every_tick[::2], "1": every_tick[::4], "0.25": [1, 17]}
+        for hz, expected in cases.items():
+            with self.subTest(hz=hz or "default"):
+                self.assertEqual(self._sampled(self._hub(hz), 17), expected)
+
+
+class TestRecordingEventTracking(unittest.TestCase):
+    EXPECTED = ["CONGESTION_ALERT", "ROBOT_FAILURE", "TASK_ASSIGNED"]
+
+    def setUp(self) -> None:
+        # Empty values give the default settings, whatever the shell has set.
+        with mock.patch.dict(os.environ, {"VALTORYN_SYNC_HZ": "", "VALTORYN_REPLAY_DB": ""}):
+            self.twin = _make_service().twin
+        self.hub = self.twin.platform
+        self.addCleanup(lambda: self.hub.replays.close())
+
+        self.twin.create_v2_task(pickup_node="pick_1", dropoff_node="drop_1", robot_id="amr_01")
+        self.twin.start_robot_maintenance("amr_03")
+        real_snapshot = self.twin.intelligence.predictor.snapshot
+
+        self.congested_zones = 1
+
+        def congested(**kwargs):
+            data = real_snapshot(**kwargs)
+            for zone in data["zones"][: self.congested_zones]:
+                zone["severity"] = "HIGH"
+            return data
+
+        patcher = mock.patch.object(self.twin.intelligence.predictor, "snapshot", side_effect=congested)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _start(self, **kwargs: str) -> str:
+        return self.hub.start_recording(**kwargs)["session_id"]
+
+    def _tick(self) -> None:
+        self.hub.on_tick(0.25)
+
+    def _event_types(self, session_id: str) -> list[str]:
+        exported = self.hub.replays.export_session(session_id, self.hub.warehouse_id)
+        return sorted(event["event_type"] for event in exported["events"])
+
+    def _during_next_sample(self, action):
+        """Run ``action`` after a tick has picked its session and before it records."""
+        real_state, pending = self.twin.v2_state, [action]
+
+        def v2_state():
+            if pending:
+                pending.pop()()
+            return real_state()
+
+        return mock.patch.object(self.twin, "v2_state", side_effect=v2_state)
+
+    def _failing_event_write(self, number: int):
+        """Fail the given event write once, counting from one."""
+        real_record_event, calls = self.hub.replays.record_event, itertools.count(1)
+
+        def record_event(*args, **kwargs):
+            if next(calls) == number:
+                raise sqlite3.OperationalError("database is locked")
+            real_record_event(*args, **kwargs)
+
+        return mock.patch.object(self.hub.replays, "record_event", side_effect=record_event)
+
+    def test_each_recording_gets_its_own_frames_and_events(self) -> None:
+        sim = self.twin.service._sim_controller
+        for _ in range(5):
+            sim.step_once()
+
+        for _ in range(2):
+            sid = self._start()
+            sim.step_once()
+            stopped = self.hub.stop_recording(sid)
+
+            self.assertGreaterEqual(stopped["frame_count"], 1)
+            self.assertEqual(self._event_types(sid), self.EXPECTED)
+
+    def test_events_are_not_repeated_within_a_recording(self) -> None:
+        self.hub.registry.register_warehouse(warehouse_id="site_ref", facility_path=REF_MAP, robot_count=1)
+        with mock.patch.object(self.twin, "v2_state", wraps=self.twin.v2_state) as sampled:
+            sid = self._start()
+            self._tick()
+            self._start(warehouse_id="site_ref")
+            self._tick()
+            with mock.patch.object(self.hub.replays, "start_session", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    self._start()
+            self._tick()
+
+        self.assertEqual(sampled.call_count, 3)
+        self.assertEqual(self._event_types(sid), self.EXPECTED)
+
+    def test_tick_still_running_for_the_old_recording_does_not_hide_events(self) -> None:
+        self._start()
+        new_sids: list[str] = []
+        with self._during_next_sample(lambda: new_sids.append(self._start())):
+            self._tick()
+        self._tick()
+
+        self.assertEqual(self._event_types(new_sids[0]), self.EXPECTED)
+
+    def test_tick_for_a_pruned_recording_does_not_stop_the_new_one(self) -> None:
+        self.hub.replays.close()
+        self.hub.replays = SessionReplayStore(max_sessions_per_warehouse=1)
+        new_sids: list[str] = []
+        with _ticking_clock():
+            self._start()
+            with self._during_next_sample(lambda: new_sids.append(self._start())):
+                self._tick()
+
+        self.assertEqual(self.hub.summary()["active_session_id"], new_sids[0])
+
+
+    def test_recording_pruned_between_its_frame_and_events(self) -> None:
+        self.hub.replays.close()
+        self.hub.replays = SessionReplayStore(max_sessions_per_warehouse=1)
+        real_record_frame, new_sids = self.hub.replays.record_frame, []
+
+        def record_frame_then_replace(*args):
+            real_record_frame(*args)
+            if not new_sids:
+                new_sids.append(self._start())
+
+        with _ticking_clock(), mock.patch.object(self.hub.replays, "record_frame", side_effect=record_frame_then_replace):
+            self._start()
+            self._tick()
+            self.assertEqual(self.hub.summary()["active_session_id"], new_sids[0])
+            self._tick()
+
+        self.assertEqual(self._event_types(new_sids[0]), self.EXPECTED)
+
+    def _overlap_start(self, action) -> str:
+        real_start, second_done, threads = self.hub.replays.start_session, threading.Event(), []
+
+        def second_request(sid: str) -> None:
+            action(sid)
+            second_done.set()
+
+        def start_session(*args, **kwargs):
+            meta = real_start(*args, **kwargs)
+            if not threads:
+                # Let a second request run before this one publishes its session.
+                # It may have to wait for this one, hence the bounded wait.
+                worker = threading.Thread(target=second_request, args=(meta["session_id"],), daemon=True)
+                threads.append(worker)
+                worker.start()
+                second_done.wait(0.5)
+            return meta
+
+        with mock.patch.object(self.hub.replays, "start_session", side_effect=start_session):
+            sid = self._start()
+            threads[0].join(5)
+
+        self.assertTrue(second_done.is_set())
+        return sid
+
+    def test_overlapping_starts_agree_on_the_active_recording(self) -> None:
+        first = self._overlap_start(lambda _sid: self._start())
+        self.assertIsNotNone(self.hub.replays.active_session_id(self.hub.warehouse_id))
+        self.assertNotEqual(self.hub.summary()["active_session_id"], first)
+        self.assertEqual(
+            self.hub.summary()["active_session_id"],
+            self.hub.replays.active_session_id(self.hub.warehouse_id),
+        )
+
+    def test_stop_during_start_does_not_reactivate_a_completed_recording(self) -> None:
+        sid = self._overlap_start(self.hub.stop_recording)
+        self.assertIsNone(self.hub.replays.active_session_id(self.hub.warehouse_id))
+        self.assertIsNone(self.hub.summary()["active_session_id"])
+        self._tick()
+        meta = self.hub.replays.get_session_meta(sid, self.hub.warehouse_id)
+        self.assertEqual(meta["status"], "COMPLETED")
+        self.assertEqual((meta["frame_count"], meta["event_count"]), (0, 0))
+
+    def test_failed_event_write_is_retried_without_repeats(self) -> None:
+        self.twin.start_robot_maintenance("amr_02")
+        self.congested_zones = 2
+        expected = sorted(self.EXPECTED + ["CONGESTION_ALERT", "ROBOT_FAILURE"])
+
+        for failing in range(1, len(expected) + 1):
+            with self.subTest(failing_write=failing):
+                sid = self._start()
+                with self._failing_event_write(failing):
+                    with self.assertRaises(sqlite3.OperationalError):
+                        self._tick()
+                    self._tick()
+
+                self.assertEqual(self._event_types(sid), expected)
+
+
+class TestReplayFrameCache(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = SessionReplayStore(max_sessions_per_warehouse=2)
+        self.addCleanup(self.store.close)
+        patcher = _ticking_clock()
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _session(self, warehouse_id: str, *, record: bool = True) -> str:
+        sid = self.store.start_session(warehouse_id)["session_id"]
+        if record:
+            self.store.record_frame(sid, warehouse_id, _sample_state(1.0))
+        return sid
+
+    def test_stop_removes_only_the_stopped_session(self) -> None:
+        stopped, running = self._session("wh_a"), self._session("wh_a")
+        other = self._session("wh_b")
+        silent = self._session("wh_b", record=False)
+        with self.assertRaises(KeyError):
+            self.store.stop_session(running, "wh_b")
+        self.assertEqual(set(self.store._last_frame_digest), {stopped, running, other})
+
+        self.store.stop_session(stopped, "wh_a")
+        self.store.stop_session(silent, "wh_b")
+
+        self.assertEqual(set(self.store._last_frame_digest), {running, other})
+
+    def test_late_frame_does_not_cache_a_stopped_session(self) -> None:
+        stopped, running = self._session("wh_a"), self._session("wh_a")
+        self.store.stop_session(stopped, "wh_a")
+
+        self.store.record_frame(stopped, "wh_a", _sample_state(1.0))
+        self.assertEqual(self.store.get_session_meta(stopped, "wh_a")["frame_count"], 1)
+        self.store.record_frame(stopped, "wh_a", _sample_state(2.0))
+        self.store.record_frame(stopped, "wh_a", _sample_state(2.0))
+        self.store.record_frame(running, "wh_a", _sample_state(1.0))
+        with self.assertRaises(KeyError):
+            self.store.record_frame(stopped, "wh_b", _sample_state(3.0))
+
+        self.assertEqual(set(self.store._last_frame_digest), {running})
+        # The late frame is still stored, and the running session still skips repeats.
+        self.assertEqual(self.store.get_session_meta(stopped, "wh_a")["frame_count"], 2)
+        self.assertEqual(self.store.get_session_meta(running, "wh_a")["frame_count"], 1)
+
+    def test_failed_commit_leaves_nothing_for_the_retry_to_commit(self) -> None:
+        sid = self._session("wh_a", record=False)
+        failing = []
+
+        def authorize(action, argument, *_):
+            commit = (action, argument) == (sqlite3.SQLITE_TRANSACTION, "COMMIT")
+            return sqlite3.SQLITE_DENY if commit and failing else sqlite3.SQLITE_OK
+
+        self.store._conn.set_authorizer(authorize)
+        writes = {
+            "frame": lambda: self.store.record_frame(sid, "wh_a", _sample_state(1.0)),
+            "event": lambda: self.store.record_event(sid, "wh_a", sim_time=1.0, event_type="TASK_ASSIGNED", summary="ord-1"),
+        }
+        for name, write in writes.items():
+            with self.subTest(write=name):
+                failing.append(True)
+                with self.assertRaises(sqlite3.DatabaseError):
+                    write()
+                failing.clear()
+                write()
+
+                exported = self.store.export_session(sid, "wh_a")
+                self.assertEqual(len(exported[f"{name}s"]), 1)
+                self.assertEqual(exported["session"][f"{name}_count"], 1)
+
+    def test_event_for_a_deleted_or_foreign_session_is_refused(self) -> None:
+        sid = self._session("wh_a")
+        for session_id, warehouse_id in (("ses-deleted", "wh_a"), (sid, "wh_b")):
+            with self.subTest(session_id=session_id, warehouse_id=warehouse_id), self.assertRaises(KeyError):
+                self.store.record_event(session_id, warehouse_id, sim_time=1.0, event_type="TASK_ASSIGNED", summary="x")
+        self.assertEqual(self.store.get_session_meta(sid, "wh_a")["event_count"], 0)
+
+    def test_pruning_removes_only_the_deleted_sessions(self) -> None:
+        other = self._session("wh_b")
+        oldest, kept = self._session("wh_a"), self._session("wh_a")
+        self.assertIn(oldest, self.store._last_frame_digest)
+
+        newest = self._session("wh_a")
+
+        with self.assertRaises(KeyError):
+            self.store.get_session_meta(oldest, "wh_a")
+        self.assertEqual(set(self.store._last_frame_digest), {other, kept, newest})
 
 
 class TestPlatformHttpApi(unittest.TestCase):

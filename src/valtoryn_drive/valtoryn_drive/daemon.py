@@ -33,8 +33,12 @@ Endpoint protocol (one JSON object per line, TCP):
 Every reply except heartbeat is::
 
     {"type": "state", "t": <monotonic>,
+     "bus_state": "ok" | "error" | "bus_off" | null,
      "drives": {"<joint>": {position, velocity, target_velocity, state,
                             statusword, error_code, mode, fault}}}
+
+``bus_state`` is the worst bus error seen since opening, or null when the
+transport cannot report it. Of these states, only bus-off latches a control fault.
 """
 from __future__ import annotations
 
@@ -50,7 +54,7 @@ from . import canopen as co
 from .canopen import CanFrame, CiA402State
 from .eds import DriveEds
 from .master import PhysicalCiA402Drive
-from .virtual_bus import VirtualCanBus, open_bus
+from .virtual_bus import VirtualCanBus, initial_subscriptions, open_bus
 from .virtual_drive import DriveConfig, VirtualCiA402Drive
 
 
@@ -152,6 +156,23 @@ class DriveDaemon:
                     "allow_placeholder_eds=True (--allow-placeholder-eds) for a "
                     "supervised bring-up that only reads the bus"
                 )
+        with initial_subscriptions(self.bus):
+            self._attach_drives(specs)
+        self._enabled = False
+        self._control_fault: str | None = None
+        self._running = False
+        self._control_thread: threading.Thread | None = None
+        self._listener: socket.socket | None = None
+        self._clients: list[socket.socket] = []
+        self._lock = threading.Lock()
+        # Serialises enable/disable sequences; ``_sequencing`` makes commands
+        # that arrive mid-sequence fail instead of racing the drive state.
+        self._sequence_lock = threading.Lock()
+        self._sequencing = False
+        self._start_monotonic = time.monotonic()
+        self._clients_lock = threading.Lock()
+
+    def _attach_drives(self, specs: list[JointSpec]) -> None:
         for spec in specs:
             if self._master:
                 drive = PhysicalCiA402Drive(
@@ -178,19 +199,6 @@ class DriveDaemon:
                 )
             self._joints[spec.name] = drive
             self._by_node[spec.node_id] = drive
-        self._enabled = False
-        self._control_fault: str | None = None
-        self._running = False
-        self._control_thread: threading.Thread | None = None
-        self._listener: socket.socket | None = None
-        self._clients: list[socket.socket] = []
-        self._lock = threading.Lock()
-        # Serialises enable/disable sequences; ``_sequencing`` makes commands
-        # that arrive mid-sequence fail instead of racing the drive state.
-        self._sequence_lock = threading.Lock()
-        self._sequencing = False
-        self._start_monotonic = time.monotonic()
-        self._clients_lock = threading.Lock()
 
     # -- lifecycle ------------------------------------------------------------
     def start_control_loop(self) -> None:
@@ -220,6 +228,9 @@ class DriveDaemon:
         next_tick = time.monotonic()
         while self._running:
             try:
+                # Keep best-effort drive writes off the CAN receive thread.
+                if self._control_fault is None and self._bus_state == "bus_off":
+                    self._latch_control_fault(RuntimeError("CAN bus-off"))
                 for drive in self._joints.values():
                     drive.tick(self.control_period)
             except Exception as exc:  # noqa: BLE001 - latch any failure
@@ -256,6 +267,21 @@ class DriveDaemon:
             self._watchdog_trips += 1
             self._zero_targets()
 
+    @property
+    def _bus_state(self) -> str | None:
+        # An injected transport may only implement send/subscribe/close.
+        return getattr(self.bus, "state", None)
+
+    def _fault_reason(self, bus_state: str | None) -> str | None:
+        """Refuse motion even between the bus-off notification and the next tick."""
+        if self._control_fault is not None:
+            return self._control_fault
+        return "CAN bus-off" if bus_state == "bus_off" else None
+
+    def _require_no_fault(self) -> None:
+        if fault := self._fault_reason(self._bus_state):
+            raise ValueError(f"control loop fault latched: {fault}")
+
     def _latch_control_fault(self, exc: BaseException) -> None:
         """Fail closed after a control-loop exception.
 
@@ -263,11 +289,19 @@ class DriveDaemon:
         commands/enable until the daemon is restarted) and the drives are
         asked to disable on a best-effort basis. The loop thread keeps running
         so the failure is observable instead of silently ending the thread."""
-        first = self._control_fault is None
-        self._control_fault = f"{type(exc).__name__}: {exc}"
-        self._enabled = False
-        if not first:
-            return
+        # Finish any target update before latching. Waiting commands recheck
+        # the latch under this lock, so stop writes can run outside it.
+        with self._lock:
+            first = self._control_fault is None
+            self._control_fault = f"{type(exc).__name__}: {exc}"
+            self._enabled = False
+            self._motion_commanded = False
+            if not first:
+                return
+        self._stop_faulted_drives()
+
+    def _stop_faulted_drives(self) -> None:
+        """Best effort, outside the command lock, including after an interrupted enable."""
         for drive in self._joints.values():
             try:
                 if isinstance(drive, PhysicalCiA402Drive):
@@ -289,27 +323,43 @@ class DriveDaemon:
         moment the drive reaches OPERATION_ENABLED."""
         with self._sequence_lock:
             self._sequencing = True
+            nmt_started = False
+            started = False
             try:
-                if self._control_fault is not None:
-                    raise ValueError(
-                        f"control loop fault latched: {self._control_fault}"
-                    )
+                self._require_no_fault()
                 self._zero_targets()
+                self._require_no_fault()
+                nmt_started = True
                 self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_START, 0x00])))
+                self._require_no_fault()
+                started = True
                 if self._master:
-                    results = [
-                        drive.enable()
-                        for drive in self._joints.values()
-                        if isinstance(drive, PhysicalCiA402Drive)
-                    ]
+                    results = []
+                    for drive in self._joints.values():
+                        if isinstance(drive, PhysicalCiA402Drive):
+                            results.append(drive.enable(check_fault=self._require_no_fault))
                     self._enabled = bool(results) and all(results)
-                    return
-                for drive in self._joints.values():
-                    self._send_rpdo(drive, co.CW_SHUTDOWN, 0)
-                    self._send_rpdo(drive, co.CW_SWITCH_ON, 0)
-                    self._send_rpdo(drive, co.CW_ENABLE_OPERATION, 0)
-                self._enabled = True
+                else:
+                    for drive in self._joints.values():
+                        for cw in (co.CW_SHUTDOWN, co.CW_SWITCH_ON, co.CW_ENABLE_OPERATION):
+                            self._require_no_fault()
+                            self._send_rpdo(drive, cw, 0)
+                    self._enabled = True
+                self._require_no_fault()
             finally:
+                if self._fault_reason(self._bus_state):
+                    self._enabled = False
+                    # A write already in flight may have reached a drive after
+                    # the control loop's first stop. Finish with another stop.
+                    if started:
+                        self._stop_faulted_drives()
+                    # Physical drive.disable() already sends NMT stop. If the
+                    # start itself was interrupted, no drive writes have begun.
+                    if nmt_started and (not started or not self._master):
+                        try:
+                            self.bus.send(CanFrame(co.NMT_COB_ID, bytes([co.NMT_STOP, 0x00])))
+                        except Exception:  # noqa: BLE001 - preserve the original fault
+                            pass
                 self._sequencing = False
 
     def _disable_all(self) -> None:
@@ -350,8 +400,7 @@ class DriveDaemon:
         """Validate the whole batch before applying any joint targets."""
         if not isinstance(commands, dict):
             raise ValueError("'commands' must be a JSON object")
-        if self._control_fault is not None:
-            raise ValueError(f"control loop fault latched: {self._control_fault}")
+        self._require_no_fault()
         if self._sequencing:
             raise ValueError("enable/disable sequence in progress; retry the command")
 
@@ -378,6 +427,7 @@ class DriveDaemon:
                     raise ValueError(f"velocity for '{name}' must be finite")
                 prepared.append((name, velocity, drive))
 
+            self._require_no_fault()
             self._last_command_at = time.monotonic()
             self._motion_commanded = any(v != 0.0 for _n, v, _d in prepared)
             for _name, velocity, drive in prepared:
@@ -391,6 +441,7 @@ class DriveDaemon:
                 # the drives see fresh commands immediately.
                 for _name, velocity, drive in prepared:
                     if drive.state == CiA402State.OPERATION_ENABLED:
+                        self._require_no_fault()
                         self._send_rpdo(drive, co.CW_ENABLE_OPERATION, velocity)
 
     # -- state snapshot -----------------------------------------------------------
@@ -402,11 +453,14 @@ class DriveDaemon:
             # daemon hosts them; physical drives report the node-guard verdict.
             state.setdefault("heartbeat_ok", True)
             drives[name] = state
+        bus_state = self._bus_state
+        fault = self._fault_reason(bus_state)
         return {
             "type": "state",
             "t": time.monotonic() - self._start_monotonic,
-            "enabled": self._enabled,
-            "control_fault": self._control_fault,
+            "enabled": self._enabled and fault is None,
+            "bus_state": bus_state,
+            "control_fault": fault,
             "watchdog_trips": self._watchdog_trips,
             "master": self._master,
             "drives": drives,

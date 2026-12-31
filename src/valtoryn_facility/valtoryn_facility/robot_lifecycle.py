@@ -20,6 +20,8 @@ class RobotLifecycleState(str, Enum):
     DEGRADED = "DEGRADED"
     UNAVAILABLE = "UNAVAILABLE"
     RECOVERING = "RECOVERING"
+    CHARGING = "CHARGING"
+    MAINTENANCE = "MAINTENANCE"
 
 
 class FailureKind(str, Enum):
@@ -31,6 +33,8 @@ class FailureKind(str, Enum):
     STUCK_DETECTED = "STUCK_DETECTED"
     COMMS_LOSS = "COMMS_LOSS"
     DEGRADED_HEALTH = "DEGRADED_HEALTH"
+    TASK_EXECUTION_TIMEOUT = "TASK_EXECUTION_TIMEOUT"
+    REPEATED_RECOVERY_FAILURE = "REPEATED_RECOVERY_FAILURE"
 
 
 # Allowed lifecycle transitions.
@@ -44,6 +48,8 @@ VALID_LIFECYCLE_TRANSITIONS: dict[RobotLifecycleState, frozenset[RobotLifecycleS
             RobotLifecycleState.BUSY,
             RobotLifecycleState.DEGRADED,
             RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.CHARGING,
+            RobotLifecycleState.MAINTENANCE,
         }
     ),
     RobotLifecycleState.BUSY: frozenset(
@@ -52,6 +58,7 @@ VALID_LIFECYCLE_TRANSITIONS: dict[RobotLifecycleState, frozenset[RobotLifecycleS
             RobotLifecycleState.AVAILABLE,
             RobotLifecycleState.DEGRADED,
             RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.CHARGING,
         }
     ),
     RobotLifecycleState.DEGRADED: frozenset(
@@ -59,12 +66,15 @@ VALID_LIFECYCLE_TRANSITIONS: dict[RobotLifecycleState, frozenset[RobotLifecycleS
             RobotLifecycleState.DEGRADED,
             RobotLifecycleState.RECOVERING,
             RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.CHARGING,
+            RobotLifecycleState.MAINTENANCE,
         }
     ),
     RobotLifecycleState.UNAVAILABLE: frozenset(
         {
             RobotLifecycleState.UNAVAILABLE,
             RobotLifecycleState.RECOVERING,
+            RobotLifecycleState.MAINTENANCE,
         }
     ),
     RobotLifecycleState.RECOVERING: frozenset(
@@ -73,6 +83,24 @@ VALID_LIFECYCLE_TRANSITIONS: dict[RobotLifecycleState, frozenset[RobotLifecycleS
             RobotLifecycleState.AVAILABLE,
             RobotLifecycleState.DEGRADED,
             RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.CHARGING,
+            RobotLifecycleState.MAINTENANCE,
+        }
+    ),
+    RobotLifecycleState.CHARGING: frozenset(
+        {
+            RobotLifecycleState.CHARGING,
+            RobotLifecycleState.AVAILABLE,
+            RobotLifecycleState.DEGRADED,
+            RobotLifecycleState.UNAVAILABLE,
+            RobotLifecycleState.MAINTENANCE,
+        }
+    ),
+    RobotLifecycleState.MAINTENANCE: frozenset(
+        {
+            RobotLifecycleState.MAINTENANCE,
+            RobotLifecycleState.RECOVERING,
+            RobotLifecycleState.UNAVAILABLE,
         }
     ),
 }
@@ -80,6 +108,51 @@ VALID_LIFECYCLE_TRANSITIONS: dict[RobotLifecycleState, frozenset[RobotLifecycleS
 
 class InvalidLifecycleTransition(ValueError):
     """Raised when a robot lifecycle transition violates the transition table."""
+
+
+class StaleStateUpdateError(ValueError):
+    """Raised when an out-of-order or stale lifecycle state update is received."""
+
+
+class VersionedLifecycleTracker:
+    """Monotonic sequence/timestamp guard preventing stale lifecycle state updates."""
+
+    def __init__(self) -> None:
+        self._versions: dict[str, int] = {}
+        self._timestamps: dict[str, float] = {}
+        self._states: dict[str, RobotLifecycleState] = {}
+
+    def apply(
+        self,
+        robot_id: str,
+        target: RobotLifecycleState,
+        *,
+        version: int,
+        timestamp: float,
+    ) -> tuple[RobotLifecycleState, RobotLifecycleState]:
+        """Validate monotonic version, timestamp, and transition table before applying."""
+        last_ver = self._versions.get(robot_id, -1)
+        last_ts = self._timestamps.get(robot_id, float("-inf"))
+        if version <= last_ver:
+            raise StaleStateUpdateError(
+                f"stale version for {robot_id!r}: got {version}, current {last_ver}"
+            )
+        if timestamp < last_ts:
+            raise StaleStateUpdateError(
+                f"stale timestamp for {robot_id!r}: got {timestamp}, current {last_ts}"
+            )
+        current = self._states.get(robot_id, RobotLifecycleState.AVAILABLE)
+        nxt = transition_lifecycle_state(current, target, robot_id=robot_id)
+        self._states[robot_id] = nxt
+        self._versions[robot_id] = version
+        self._timestamps[robot_id] = float(timestamp)
+        return current, nxt
+
+    def get(self, robot_id: str) -> RobotLifecycleState:
+        return self._states.get(robot_id, RobotLifecycleState.AVAILABLE)
+
+    def version(self, robot_id: str) -> int:
+        return self._versions.get(robot_id, -1)
 
 
 def validate_lifecycle_transition(

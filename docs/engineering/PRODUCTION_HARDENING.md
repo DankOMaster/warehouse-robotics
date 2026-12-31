@@ -76,6 +76,6 @@ Test restore procedures offline before relying on them in operations.
 
 - **Token rotation:** use named per-role bearer credentials (`wms`, `operator`, `gateway:<robot_id>`, `admin`) rather than a shared token; rotate on a fixed schedule and immediately on personnel/device change. Never pass secrets in CLI argv (use token files or environment injection).
 - **TLS:** terminate TLS on the HTTP Order API and fleet MQTT links (mTLS profile for MQTT remains open per NFR-4). Warn or refuse plaintext credentials.
-- **Rate limiting:** keep per-client rate limiting active on the HTTP API and enforce strict input validation (open gaps tracked in `#352` / `#369`).
+- **Rate limiting:** keep per-client rate limiting active on the HTTP API and enforce strict input validation (open gaps tracked in `#352` / `#564`).
 - **Dependency audit:** run `.github/workflows/audit.yml` (`pip-audit`), `tools/audit_deps.py`, and CycloneDX SBOM generation (`tools/gen_sbom.py`). Keep exact pins in `requirements*.txt` (Dependabot-managed).
 - **Network boundary:** never expose the unauthenticated drive daemon TCP endpoint (`:7700`) outside loopback/trusted robot-internal network (`SAFETY_DISCLAIMER.md`).

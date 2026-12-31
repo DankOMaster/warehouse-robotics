@@ -15,9 +15,14 @@ from .api_common import (
     _int_value,
     _optional_id,
     _optional_text,
+    _query_bool,
+    _query_choice,
+    _query_int,
     _required_text,
 )
 from .inventory import DuplicateSkuError
+from .orders_oms import CUSTOMER_ORDER_STATUSES, PRIORITY_MAP
+from .warehouse_events import EVENT_TYPES
 
 
 if TYPE_CHECKING:
@@ -143,7 +148,7 @@ class V2RoutesMixin(_Host):
     def get_v2_inventory(self, match, body, query) -> dict[str, Any]:
         search = query.get("search", [""])[0]
         category = query.get("category", [""])[0]
-        low_only = query.get("low_stock", ["false"])[0].lower() in ("1", "true", "yes")
+        low_only = _query_bool(query, "low_stock")
         items = self.service.twin.inventory.list_items(
             search=search, category=category, low_stock_only=low_only
         )
@@ -199,12 +204,7 @@ class V2RoutesMixin(_Host):
             raise ApiError(400, "INVALID_REQUEST", str(exc)) from exc
 
     def get_v2_inventory_movements(self, match, body, query) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["60"])[0]
-        try:
-            limit_value: Any = int(raw_limit)
-        except (TypeError, ValueError):
-            limit_value = raw_limit
-        limit = min(200, max(1, _int_value(limit_value, "limit")))
+        limit = _query_int(query, "limit", default=60, low=1, high=200)
         return {"movements": self.service.twin.inventory.recent_movements(limit)}
 
     def post_v2_assistant(self, match, body, query) -> dict[str, Any]:
@@ -223,6 +223,10 @@ class V2RoutesMixin(_Host):
 
     # ---- History, fleet, maintenance, order and analytics handlers -----
     def get_v2_analytics_export(self, match, body, query) -> None:
+        # This route renders CSV only; any other format is refused rather than substituted.
+        fmt = query.get("format", ["csv"])[0].strip().lower()
+        if fmt != "csv":
+            raise ApiError(400, "INVALID_REQUEST", "'format' must be 'csv'")
         data = self.service.twin.export_analytics_csv()
         self._send_raw(
             200,
@@ -233,8 +237,7 @@ class V2RoutesMixin(_Host):
         return None
 
     def get_v2_replay_frames(self, match, body, query) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["180"])[0]
-        limit = min(360, max(1, int(raw_limit))) if raw_limit.isdigit() else 180
+        limit = _query_int(query, "limit", default=180, low=1, high=360)
         from_t = _float_value(query["from_t"][0], "from_t") if "from_t" in query else None
         to_t = _float_value(query["to_t"][0], "to_t") if "to_t" in query else None
         frames = self.service.twin.snapshots.get_frames(limit=limit, from_t=from_t, to_t=to_t)
@@ -324,7 +327,7 @@ class V2RoutesMixin(_Host):
         return self.service.twin.apply_priority_optimization()
 
     def get_v2_oms_orders(self, match, body, query) -> dict[str, Any]:
-        st = query.get("status", [""])[0]
+        st = _query_choice(query, "status", CUSTOMER_ORDER_STATUSES)
         return {
             "orders": self.service.twin.oms.list_orders(st),
             "summary": self.service.twin.oms.summary(),
@@ -485,11 +488,13 @@ class V2RoutesMixin(_Host):
         return self.service.twin.fulfillment.metrics()
 
     def get_v2_fulfillment_orders(self, match, body, query) -> dict[str, Any]:
+        status = _query_choice(query, "status", CUSTOMER_ORDER_STATUSES)
+        priority = _query_choice(query, "priority", frozenset(PRIORITY_MAP))
         min_t = _float_value(query["min_time"][0], "min_time") if "min_time" in query else None
         max_t = _float_value(query["max_time"][0], "max_time") if "max_time" in query else None
         orders = self.service.twin.oms.list_orders(
-            query.get("status", [""])[0],
-            priority_filter=query.get("priority", [""])[0],
+            status,
+            priority_filter=priority,
             sku_filter=query.get("sku", [""])[0],
             zone_filter=query.get("zone", [""])[0],
             min_time=min_t,
@@ -560,11 +565,11 @@ class V2RoutesMixin(_Host):
             raise ApiError(404, "NOT_FOUND", str(exc)) from exc
 
     def get_v2_fulfillment_events(self, match, body, query) -> dict[str, Any]:
-        raw_limit = query.get("limit", ["80"])[0]
-        limit = min(500, max(1, int(raw_limit))) if raw_limit.isdigit() else 80
+        limit = _query_int(query, "limit", default=80, low=1, high=500)
+        event_type = _query_choice(query, "type", EVENT_TYPES)
         evts = self.service.twin.fulfillment.events.list_events(
             limit=limit,
-            event_type=query.get("type", [""])[0],
+            event_type=event_type,
             order_id=query.get("order_id", [""])[0],
         )
         return {"events": evts, "stats": self.service.twin.fulfillment.events.stats()}
