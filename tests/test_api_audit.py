@@ -97,7 +97,12 @@ class AuditTests(unittest.TestCase):
 
     def test_internal_error_is_generic_audited_and_logged_server_side(self):
         def boom():
-            raise RuntimeError("/srv/private/state.json: Permission denied")
+            try:
+                raise ValueError("chained-cause-marker")
+            except ValueError as cause:
+                raise RuntimeError(
+                    "/srv/private/state.json: Permission denied"
+                ) from cause
 
         self.service.health = boom
         status, headers, payload = self.call("GET", "/health", token=None)
@@ -129,6 +134,19 @@ class AuditTests(unittest.TestCase):
         )
         for line in tb_lines:
             self.assertIn(headers["X-Request-Id"], line)
+        # One log record holds the request id and the failing file
+        # together, not just the joined log.
+        self.assertTrue(
+            any(
+                headers["X-Request-Id"] in message
+                and "test_api_audit.py" in message
+                for message in self.logged
+            ),
+            self.logged,
+        )
+        # The chained cause was never logged before this change and
+        # stays out: only the outer error and where it happened.
+        self.assertNotIn("chained-cause-marker", "\n".join(self.logged))
 
 
 class RateLimitAuditTests(unittest.TestCase):
