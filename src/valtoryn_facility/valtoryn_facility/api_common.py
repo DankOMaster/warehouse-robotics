@@ -8,7 +8,8 @@ import functools
 import math
 import re
 import sys
-from typing import Any, TypeGuard
+from collections.abc import Mapping
+from typing import Any, TypeGuard, overload
 
 from .state_io import coordinator_from_dict, coordinator_to_dict
 
@@ -82,6 +83,74 @@ def _optional_text(value: Any, name: str) -> str | None:
     if not isinstance(value, str):
         raise _bad_request(f"'{name}' must be a string")
     return value
+
+# Query-string values arrive as text, so they are parsed from the URL rather than
+# coerced from JSON. ``str.isdigit()`` is not a validity check here: it is true for
+# characters such as '²' that ``int()`` refuses, and a long enough run of digits makes
+# ``int()`` raise at the interpreter's conversion limit. Both used to escape the
+# handler as an uncaught error and become a 500 instead of a 400.
+_ASCII_DIGITS = re.compile(r"[0-9]+")
+
+
+@overload
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: int,
+    low: int | None = None,
+    high: int | None = None,
+) -> int: ...
+
+
+@overload
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: None = None,
+    low: int | None = None,
+    high: int | None = None,
+) -> int | None: ...
+
+
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: int | None = None,
+    low: int | None = None,
+    high: int | None = None,
+) -> int | None:
+    """Read an optional whole-number query parameter, refusing a wrong value with a 400."""
+    if name not in query:
+        return default
+    raw = query[name][0]
+    if not _ASCII_DIGITS.fullmatch(raw):
+        raise _bad_request(f"'{name}' must be a whole number")
+    try:
+        number = int(raw)
+    except ValueError:
+        raise _bad_request(f"'{name}' must be a whole number") from None
+    if low is not None and high is not None and not low <= number <= high:
+        raise _bad_request(f"'{name}' must be between {low} and {high}")
+    if low is not None and number < low:
+        raise _bad_request(f"'{name}' must be at least {low}")
+    if high is not None and number > high:
+        raise _bad_request(f"'{name}' must be at most {high}")
+    return number
+
+
+def _query_bool(query: Mapping[str, list[str]], name: str, *, default: bool = False) -> bool:
+    """Read a true/false query parameter, refusing any other text with a 400."""
+    if name not in query:
+        return default
+    raw = query[name][0].strip().lower()
+    if raw in ("true", "1"):
+        return True
+    if raw in ("false", "0"):
+        return False
+    raise _bad_request(f"'{name}' must be 'true' or 'false'")
 
 def _optional_id(value: Any, name: str) -> str | None:
     """Like ``_optional_text``, for an id that the caller chooses and that appears in URLs."""
