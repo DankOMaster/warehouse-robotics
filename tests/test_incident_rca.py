@@ -61,6 +61,60 @@ class TelemetryAndHealthTests(unittest.TestCase):
         self.assertEqual(crit["state"], UnifiedHealthState.CRITICAL.value)
         self.assertGreaterEqual(len(crit["reasons"]), 3)
 
+    def test_no_measurements_returns_unknown(self) -> None:
+        res = evaluate_robot_health(RobotTelemetrySample("r1", 1.0, connected=True))
+        self.assertEqual(res["state"], UnifiedHealthState.UNKNOWN.value)
+        self.assertIsNone(res["score"])
+        self.assertEqual(res["components"], {})
+
+    def test_critical_battery_sets_critical_state(self) -> None:
+        res = evaluate_robot_health(
+            RobotTelemetrySample(
+                "r1",
+                1.0,
+                battery_pct=12.0,
+                comms_latency_ms=40.0,
+                nav_failure_rate=0.0,
+                task_success_rate=1.0,
+            )
+        )
+        self.assertEqual(res["state"], UnifiedHealthState.CRITICAL.value)
+        self.assertTrue(any("critical battery" in r for r in res["reasons"]))
+
+    def test_zero_task_success_rate_is_critical(self) -> None:
+        res = evaluate_robot_health(
+            RobotTelemetrySample(
+                "r1",
+                1.0,
+                battery_pct=90.0,
+                comms_latency_ms=40.0,
+                nav_failure_rate=0.0,
+                task_success_rate=0.0,
+            )
+        )
+        self.assertEqual(res["state"], UnifiedHealthState.CRITICAL.value)
+        self.assertTrue(any("critical task success rate" in r for r in res["reasons"]))
+
+    def test_cpu_and_memory_saturation_affect_score_and_state(self) -> None:
+        res = evaluate_robot_health(
+            RobotTelemetrySample(
+                "r1",
+                1.0,
+                battery_pct=95.0,
+                comms_latency_ms=40.0,
+                nav_failure_rate=0.0,
+                task_success_rate=1.0,
+                cpu_pct=100.0,
+                memory_pct=100.0,
+            )
+        )
+        self.assertEqual(res["state"], UnifiedHealthState.CRITICAL.value)
+        self.assertEqual(res["components"]["cpu"], 0.0)
+        self.assertEqual(res["components"]["memory"], 0.0)
+        self.assertLess(res["score"], 90.0)
+        self.assertTrue(any("critical CPU" in r for r in res["reasons"]))
+        self.assertTrue(any("critical memory" in r for r in res["reasons"]))
+
 
 class AnomalyAndRcaTests(unittest.TestCase):
     def test_zscore_anomaly_detection_and_small_sample_guard(self) -> None:

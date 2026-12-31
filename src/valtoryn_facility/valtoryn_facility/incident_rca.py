@@ -14,13 +14,14 @@ from typing import Any
 
 
 class UnifiedHealthState(str, Enum):
-    """Canonical five-state robot health classification."""
+    """Canonical robot health classification."""
 
     HEALTHY = "HEALTHY"
     DEGRADED = "DEGRADED"
     WARNING = "WARNING"
     CRITICAL = "CRITICAL"
     OFFLINE = "OFFLINE"
+    UNKNOWN = "UNKNOWN"
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,27 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
             "reasons": ["robot is disconnected / offline"],
         }
 
-    # Component scores in [0, 100] with documented weights summing to 1.0.
+    has_measurement = any(
+        val is not None
+        for val in (
+            sample.battery_pct,
+            sample.comms_latency_ms,
+            sample.nav_failure_rate,
+            sample.task_success_rate,
+            sample.cpu_pct,
+            sample.memory_pct,
+        )
+    ) or sample.error_count_window > 0
+    if not has_measurement:
+        return {
+            "robot_id": sample.robot_id,
+            "state": UnifiedHealthState.UNKNOWN.value,
+            "score": None,
+            "components": {},
+            "reasons": ["insufficient telemetry data (no measurements)"],
+        }
+
+    # Component scores in [0, 100] with documented weights (normalized over measured signals).
     components: dict[str, float] = {}
     weights: dict[str, float] = {}
     reasons: list[str] = []
@@ -101,14 +122,34 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
     if sample.nav_failure_rate is not None:
         components["navigation"] = round((1.0 - sample.nav_failure_rate) * 100.0, 1)
         weights["navigation"] = 0.25
-        if sample.nav_failure_rate >= 0.30:
+        if sample.nav_failure_rate >= 0.60:
+            reasons.append(f"critical nav failure rate ({sample.nav_failure_rate:.0%})")
+        elif sample.nav_failure_rate >= 0.30:
             reasons.append(f"elevated nav failure rate ({sample.nav_failure_rate:.0%})")
 
     if sample.task_success_rate is not None:
         components["task_execution"] = round(sample.task_success_rate * 100.0, 1)
         weights["task_execution"] = 0.20
-        if sample.task_success_rate < 0.80:
+        if sample.task_success_rate <= 0.25:
+            reasons.append(f"critical task success rate ({sample.task_success_rate:.0%})")
+        elif sample.task_success_rate < 0.80:
             reasons.append(f"reduced task success rate ({sample.task_success_rate:.0%})")
+
+    if sample.cpu_pct is not None:
+        components["cpu"] = round(100.0 - float(sample.cpu_pct), 1)
+        weights["cpu"] = 0.10
+        if sample.cpu_pct >= 95.0:
+            reasons.append(f"critical CPU usage ({sample.cpu_pct:.1f}%)")
+        elif sample.cpu_pct >= 85.0:
+            reasons.append(f"high CPU usage ({sample.cpu_pct:.1f}%)")
+
+    if sample.memory_pct is not None:
+        components["memory"] = round(100.0 - float(sample.memory_pct), 1)
+        weights["memory"] = 0.10
+        if sample.memory_pct >= 95.0:
+            reasons.append(f"critical memory usage ({sample.memory_pct:.1f}%)")
+        elif sample.memory_pct >= 85.0:
+            reasons.append(f"high memory usage ({sample.memory_pct:.1f}%)")
 
     err_score = max(0.0, 100.0 - sample.error_count_window * 15.0)
     components["error_rate"] = round(err_score, 1)
@@ -120,13 +161,16 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
     overall = sum(components[k] * weights[k] for k in components) / total_w
     overall = round(max(0.0, min(100.0, overall)), 1)
 
+    has_critical_reason = any("critical" in r.lower() for r in reasons)
     if (
         overall < 45.0
-        or (sample.battery_pct is not None and sample.battery_pct <= 10.0)
+        or has_critical_reason
+        or (sample.battery_pct is not None and sample.battery_pct <= 15.0)
         or (sample.nav_failure_rate is not None and sample.nav_failure_rate >= 0.60)
+        or (sample.task_success_rate is not None and sample.task_success_rate <= 0.25)
     ):
         state = UnifiedHealthState.CRITICAL
-    elif overall < 65.0:
+    elif overall < 65.0 or (sample.task_success_rate is not None and sample.task_success_rate < 0.50):
         state = UnifiedHealthState.WARNING
     elif overall < 82.0:
         state = UnifiedHealthState.DEGRADED
