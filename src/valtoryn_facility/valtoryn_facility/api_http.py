@@ -335,23 +335,10 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
                 # filesystem paths or internal state).
                 log = self.server.log
                 if log is not None:
-                    # Three-argument form: single-argument
-                    # format_exception(exc) is not available on the
-                    # supported Python 3.10 floor. Prefix every
-                    # traceback line with the request id so the lines
-                    # stay correlated if a collector splits them.
-                    trace = "".join(
-                        traceback.format_exception(
-                            type(exc), exc, exc.__traceback__
-                        )
-                    )
                     log(
                         f"request {self._request_id} failed: "
                         f"{type(exc).__name__}: {exc}\n"
-                        + "\n".join(
-                            f"request {self._request_id} | {line}"
-                            for line in trace.splitlines()
-                        )
+                        + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
                     )
                 self._send(
                     500,
