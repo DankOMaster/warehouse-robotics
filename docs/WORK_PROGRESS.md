@@ -4,6 +4,10 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-31: contributor changes and reviews
+
+- kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. A few filters outside of that issue still ignore a wrong value: [#592](https://github.com/valtoryn/warehouse-robotics/issues/592).
+
 ## 2026-12-31: audit of the new fleet code
 
 The fleet software, its API and the web pages were checked again after the many changes of December. The ROS 2 and C++ code was not part of this audit, and nothing was tested on hardware.

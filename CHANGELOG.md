@@ -96,6 +96,7 @@ HTTP API and server
 - `serve_fleet_api.py --self-check` works with `--cert` and `--key` and verifies the certificate. The start message shows whether authentication, TLS and saved state are on. (h55n, [#452](https://github.com/valtoryn/warehouse-robotics/pull/452))
 - The API server lets more connections wait when many arrive at once. On macOS, some of them were reset before. (xxyy2024, [#360](https://github.com/valtoryn/warehouse-robotics/pull/360))
 - A number that is too large for a decimal field returns 400 for more fields, for example `battery`, `eta_seconds` and `time`. Before, it returned 500 there. A number with more than 4,300 digits still returns 500 ([#564](https://github.com/valtoryn/warehouse-robotics/issues/564)). (Nandanaaaah, [#561](https://github.com/valtoryn/warehouse-robotics/pull/561))
+- Wrong query parameters return 400 with the name of the parameter. Before, some were ignored and some returned 500. A `limit` outside its range is refused instead of changed, for example `/v2/inventory/movements?limit=201` and `/v2/replay/frames?limit=361`. `low_stock` accepts only `true`, `false`, `1` and `0`. (kragent66-glitch, [#590](https://github.com/valtoryn/warehouse-robotics/pull/590))
 - An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
 
 ROS 2 and simulation
