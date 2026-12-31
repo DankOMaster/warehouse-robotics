@@ -5,6 +5,7 @@ Split out of ``api.py`` (roadmap step 4.1); the code is unchanged.
 from __future__ import annotations
 
 import re
+import traceback
 import uuid
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -336,7 +337,8 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
                 if log is not None:
                     log(
                         f"request {self._request_id} failed: "
-                        f"{type(exc).__name__}: {exc}"
+                        f"{type(exc).__name__}: {exc}\n"
+                        + "".join(traceback.format_exception(exc))
                     )
                 self._send(
                     500,
