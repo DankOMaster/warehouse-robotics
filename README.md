@@ -111,6 +111,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Platform layers and subsystem boundaries |
 | [Facility and fleet layer](docs/architecture/FACILITY_AND_FLEET_LAYER.md) | Facility model, dispatch, reservations, API, MQTT and simulation |
 | [Task reassignment](docs/engineering/TASK_REASSIGNMENT.md) | Failure-aware dynamic task reassignment, lifecycle states, recovery, and benchmark |
+| [Enterprise operations & SLA](docs/engineering/ENTERPRISE_OPERATIONS_AND_SLA.md) | Configurable SLA policies, incident detection/lifecycle, bounded recovery, notifications, and control-room UI |
 | [Traffic coordination](docs/engineering/TRAFFIC_COORDINATION.md) | Wait-for deadlock detection, time-aware reservations, starvation prevention, and benchmark |
 | [Predictive fleet health](docs/engineering/PREDICTIVE_HEALTH.md) | Health telemetry normalization, scoring, anomaly detection, maintenance workflow, and benchmark |
 | [Charging scheduling](docs/engineering/CHARGING_SCHEDULING.md) | Battery monitoring, energy estimation, station/queue scheduling, and simulation |

@@ -1,0 +1,78 @@
+# Configurable warehouse operations SLA policies, detection thresholds,
+# and notification escalation rules.
+#
+# All values are software-side operational defaults [REC] / [EST], not measured
+# warehouse benchmarks or certified safety parameters.
+
+schema_version: "1.0.0"
+
+policies:
+  CRITICAL:
+    response_target_s: 15.0        # [REC] max dispatch/start delay
+    completion_target_s: 90.0      # [REC] max end-to-end completion time
+    warning_ratio: 0.70            # [REC] warn at 70% of deadline window
+    risk_margin_s: 20.0            # [REC] warn when ETA slack falls below 20 s
+    escalation_grace_s: 10.0       # [REC] escalate 10 s after breach
+    max_retries_before_escalate: 2
+  HIGH:
+    response_target_s: 30.0        # [REC]
+    completion_target_s: 180.0     # [REC]
+    warning_ratio: 0.75            # [REC]
+    risk_margin_s: 30.0            # [REC]
+    escalation_grace_s: 20.0       # [REC]
+    max_retries_before_escalate: 3
+  NORMAL:
+    response_target_s: 60.0        # [REC]
+    completion_target_s: 360.0     # [REC]
+    warning_ratio: 0.80            # [REC]
+    risk_margin_s: 45.0            # [REC]
+    escalation_grace_s: 60.0       # [REC]
+    max_retries_before_escalate: 3
+  LOW:
+    response_target_s: 180.0       # [REC]
+    completion_target_s: 720.0     # [REC]
+    warning_ratio: 0.85            # [REC]
+    risk_margin_s: 60.0            # [REC]
+    escalation_grace_s: 120.0      # [REC]
+    max_retries_before_escalate: 3
+
+detection:
+  robot_unavailable_after_s: 15.0
+  comms_failure_after_s: 20.0
+  task_timeout_s: 120.0
+  repeated_nav_failure_count: 2
+  congestion_wait_threshold: 3
+  charging_delay_s: 60.0
+  min_throughput_orders_per_hour: 4.0
+  throughput_warmup_s: 180.0
+  max_recovery_attempts: 3
+  recovery_retry_delay_s: 5.0
+  recovery_backoff_multiplier: 2.0
+  recovery_max_backoff_s: 60.0
+  starvation_age_s: 120.0
+
+escalations:
+  - rule_id: "esc-critical-incident"
+    category: "*"
+    severity: "CRITICAL"
+    after_s: 30.0
+    target_role: "shift_supervisor"
+    channel: "in_app"
+    repeat_interval_s: 60.0
+    max_escalations: 3
+  - rule_id: "esc-sla-breach"
+    category: "SLA_BREACH"
+    severity: "HIGH"
+    after_s: 20.0
+    target_role: "operations_lead"
+    channel: "in_app"
+    repeat_interval_s: 120.0
+    max_escalations: 3
+  - rule_id: "esc-robot-downtime"
+    category: "ROBOT_UNAVAILABLE"
+    severity: "HIGH"
+    after_s: 60.0
+    target_role: "maintenance_oncall"
+    channel: "in_app"
+    repeat_interval_s: 180.0
+    max_escalations: 2

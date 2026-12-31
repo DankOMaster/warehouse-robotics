@@ -179,6 +179,10 @@ ROUTE_SCOPES = {
     "post_v2_fulfillment_order_retry": (WMS_SCOPE, OPERATOR_SCOPE),
     "post_v2_fulfillment_station_availability": (OPERATOR_SCOPE,),
     "post_v2_fulfillment_scenario_run": (OPERATOR_SCOPE,),
+    "post_v2_ops_sla_policy": (OPERATOR_SCOPE,),
+    "post_v2_ops_incidents_evaluate": (OPERATOR_SCOPE,),
+    "post_v2_ops_incident_action": (OPERATOR_SCOPE,),
+    "post_v2_ops_notification_ack": (OPERATOR_SCOPE,),
 }
 
 # State-changing routes that deliberately need no scope: they only compute an answer.

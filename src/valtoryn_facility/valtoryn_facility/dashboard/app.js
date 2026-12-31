@@ -13,6 +13,11 @@
     facilityMap: null,
     live: null,
     intelligence: null,
+    opsOverview: null,
+    opsIncidents: [],
+    opsSla: null,
+    opsNotifications: [],
+    lastOpsFetchAt: 0,
     audit: [],
     auditError: null,
     orderFilter: "ALL",
@@ -231,6 +236,9 @@
         (state.activeTab === "operator" && state.activeSubtab === "audit" && now - state.lastAuditFetchAt > 1800)
       ) {
         await fetchAuditLog();
+      }
+      if (forceAudit || (state.activeTab === "operator" && now - state.lastOpsFetchAt > 1800)) {
+        await fetchEnterpriseOps();
       }
     } catch {
       $("conn-dot").className = "status-dot error";
@@ -2798,6 +2806,9 @@
     $("refresh-audit-btn").addEventListener("click", fetchAuditLog);
     $("events-search-input").addEventListener("input", renderOperatorPanel);
 
+    // Enterprise SLA & Incident Operations Controls
+    wireEnterpriseOps();
+
     // Auth Modal
     $("open-auth-btn").addEventListener("click", openAuthModal);
     $("banner-auth-btn").addEventListener("click", openAuthModal);
@@ -2858,6 +2869,152 @@
     startAnimationLoop();
     pollOnce(true);
     resetPollingTimer();
+  }
+
+  async function fetchEnterpriseOps() {
+    state.lastOpsFetchAt = Date.now();
+    const q = new URLSearchParams();
+    const sev = $("ops-severity-filter")?.value || "";
+    const cat = $("ops-category-filter")?.value || "";
+    const rid = ($("ops-robot-filter")?.value || "").trim();
+    const oid = ($("ops-order-filter")?.value || "").trim();
+    const zone = ($("ops-zone-filter")?.value || "").trim();
+    const fromT = ($("ops-from-t")?.value || "").trim();
+    const toT = ($("ops-to-t")?.value || "").trim();
+    if (sev) q.set("severity", sev);
+    if (cat) q.set("category", cat);
+    if (rid) q.set("robot_id", rid);
+    if (oid) q.set("order_id", oid);
+    if (zone) q.set("zone", zone);
+    if (fromT) q.set("from_t", fromT);
+    if (toT) q.set("to_t", toT);
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    try {
+      const [ovRes, incRes, slaRes, ntfRes] = await Promise.all([
+        apiFetch(`/v2/ops/overview${qs}`),
+        apiFetch(`/v2/ops/incidents${qs}`),
+        apiFetch(`/v2/ops/sla${zone || oid || fromT || toT ? qs : ""}`),
+        apiFetch(`/v2/ops/notifications${sev ? `?severity=${encodeURIComponent(sev === "MEDIUM" ? "WARNING" : sev)}` : ""}`),
+      ]);
+      if (ovRes.ok) state.opsOverview = ovRes.data;
+      if (incRes.ok) state.opsIncidents = incRes.data.incidents || [];
+      if (slaRes.ok) state.opsSla = slaRes.data;
+      if (ntfRes.ok) state.opsNotifications = ntfRes.data.notifications || [];
+      renderEnterpriseOps();
+    } catch {
+      // Keep dashboard responsive if ops endpoints are unavailable.
+    }
+  }
+
+  function renderEnterpriseOps() {
+    const kpiGrid = $("ops-kpi-grid");
+    const tbody = $("ops-incidents-tbody");
+    const slaList = $("ops-sla-list");
+    const ntfList = $("ops-notifications-list");
+    if (!kpiGrid || !tbody || !slaList || !ntfList) return;
+
+    const ov = state.opsOverview;
+    if (!ov) {
+      kpiGrid.innerHTML = `<div class="op-stat"><div class="op-stat-label">Ops Status</div><div class="op-stat-value">—</div></div>`;
+    } else {
+      const fmtVal = (v, suffix = "") => (v === null || v === undefined ? "—" : `${v}${suffix}`);
+      const cards = [
+        ["SLA Compliance", fmtVal(ov.sla?.compliance_pct, "%")],
+        ["Breaches", fmtVal(ov.sla?.counts?.BREACHED)],
+        ["At Risk", fmtVal(ov.sla?.counts?.AT_RISK)],
+        ["Active Incidents", fmtVal(ov.incidents?.active_count)],
+        ["Fleet Availability", fmtVal(ov.fleet?.availability_pct, "%")],
+        ["Downtime", fmtVal(ov.fleet?.total_downtime_s, "s")],
+        ["Recovery Rate", fmtVal(ov.recovery?.success_rate_pct, "%")],
+        ["Throughput/hr", fmtVal(ov.throughput?.completed_per_hour)],
+        ["Avg Task Time", fmtVal(ov.throughput?.avg_task_execution_s, "s")],
+      ];
+      kpiGrid.innerHTML = cards
+        .map(([lbl, val]) => `<div class="op-stat"><div class="op-stat-label">${escapeHtml(lbl)}</div><div class="op-stat-value mono">${escapeHtml(val)}</div></div>`)
+        .join("");
+    }
+
+    if (!state.opsIncidents.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="hint-text">No matching incidents.</td></tr>`;
+    } else {
+      tbody.innerHTML = state.opsIncidents
+        .slice(0, 40)
+        .map((inc) => {
+          const target = [inc.robot_id, inc.order_id, inc.zone].filter(Boolean).join(" / ") || "—";
+          const actions = inc.status === "RESOLVED"
+            ? `<span class="hint-text">closed</span>`
+            : `<button type="button" class="btn btn-xs btn-ghost" data-inc-action="acknowledge" data-inc-id="${escapeHtml(inc.incident_id)}">Ack</button> ` +
+              `<button type="button" class="btn btn-xs btn-ghost" data-inc-action="resolve" data-inc-id="${escapeHtml(inc.incident_id)}">Resolve</button> ` +
+              `<button type="button" class="btn btn-xs btn-ghost" data-inc-action="escalate" data-inc-id="${escapeHtml(inc.incident_id)}">Esc</button>`;
+          return `<tr><td>${escapeHtml(inc.incident_id)}</td><td>${escapeHtml(inc.category)}</td><td>${escapeHtml(inc.severity)}</td><td>${escapeHtml(inc.status)}</td><td>${escapeHtml(target)}</td><td>${escapeHtml(inc.description)}</td><td>${actions}</td></tr>`;
+        })
+        .join("");
+    }
+
+    const hotspots = (ov?.congestion_hotspots?.nodes || []).slice(0, 3);
+    const risky = ((state.opsSla && state.opsSla.records) || []).filter((r) => r.state === "AT_RISK" || r.state === "BREACHED").slice(0, 5);
+    const slaCards = risky.map((r) => `<div class="fault-card"><strong class="mono">${escapeHtml(r.order_id)}</strong> (${escapeHtml(r.priority)}) — ${escapeHtml(r.state)} · risk ${escapeHtml(r.risk_score)}</div>`);
+    const hotCards = hotspots.map((h) => `<div class="fault-card">Bottleneck node <strong class="mono">${escapeHtml(h.id)}</strong>: ${escapeHtml(h.wait_events)} waits</div>`);
+    slaList.innerHTML = [...slaCards, ...hotCards].join("") || `<div class="hint-text">No at-risk SLA tasks or congestion hotspots.</div>`;
+
+    ntfList.innerHTML = state.opsNotifications
+      .slice(0, 8)
+      .map((n) => {
+        const ackBtn = n.acknowledged
+          ? `<span class="hint-text">acked</span>`
+          : `<button type="button" class="btn btn-xs btn-ghost" data-ntf-ack="${escapeHtml(n.notification_id)}">Ack</button>`;
+        return `<div class="fault-card">[${escapeHtml(n.severity)}] ${escapeHtml(n.title)} — ${escapeHtml(n.message)} ${ackBtn}</div>`;
+      })
+      .join("") || `<div class="hint-text">No notifications.</div>`;
+  }
+
+  function wireEnterpriseOps() {
+    const ids = ["ops-severity-filter", "ops-category-filter", "ops-robot-filter", "ops-order-filter", "ops-zone-filter", "ops-from-t", "ops-to-t"];
+    ids.forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener("change", fetchEnterpriseOps);
+    });
+    const refreshBtn = $("ops-refresh-btn");
+    if (refreshBtn) refreshBtn.addEventListener("click", fetchEnterpriseOps);
+    const evalBtn = $("ops-evaluate-btn");
+    if (evalBtn) {
+      evalBtn.addEventListener("click", async () => {
+        const res = await apiFetch("/v2/ops/incidents/evaluate", { method: "POST", body: "{}" });
+        if (res.ok) {
+          showBanner("operator-feedback", "ok", `Detected ${res.data.detection.created.length} new incident(s), ${res.data.recovery.actions.length} recovery action(s).`);
+          await fetchEnterpriseOps();
+        } else {
+          showBanner("operator-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+        }
+      });
+    }
+    const panel = $("enterprise-ops-panel");
+    if (panel) {
+      panel.addEventListener("click", async (ev) => {
+        const incBtn = ev.target.closest("[data-inc-action]");
+        if (incBtn) {
+          const iid = incBtn.dataset.incId;
+          const action = incBtn.dataset.incAction;
+          const res = await apiFetch(`/v2/ops/incidents/${encodeURIComponent(iid)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action }),
+          });
+          if (res.ok) await fetchEnterpriseOps();
+          else showBanner("operator-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+          return;
+        }
+        const ntfBtn = ev.target.closest("[data-ntf-ack]");
+        if (ntfBtn) {
+          const nid = ntfBtn.dataset.ntfAck;
+          const res = await apiFetch(`/v2/ops/notifications/${encodeURIComponent(nid)}/ack`, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
+          if (res.ok) await fetchEnterpriseOps();
+          else showBanner("operator-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+        }
+      });
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);

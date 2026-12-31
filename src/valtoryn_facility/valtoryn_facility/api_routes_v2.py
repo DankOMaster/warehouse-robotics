@@ -6,20 +6,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from . import api_routes_v2_ops as _ops_routes
 from . import api_routes_v2_platform as _platform_routes
-from .api_common import (
-    ROBOT_NOT_FOUND,
-    ApiError,
-    _bool_value,
-    _float_value,
-    _int_value,
-    _optional_id,
-    _optional_text,
-    _query_bool,
-    _query_choice,
-    _query_int,
-    _required_text,
-)
+from .api_common import (ROBOT_NOT_FOUND, ApiError, _bool_value, _float_value, _int_value,
+    _optional_id, _optional_text, _query_bool, _query_choice, _query_int, _required_text)
 from .inventory import DuplicateSkuError
 from .orders_oms import CUSTOMER_ORDER_STATUSES, PRIORITY_MAP
 from .warehouse_events import EVENT_TYPES
@@ -590,7 +580,16 @@ class V2RoutesMixin(_Host):
             raise ApiError(404, "NOT_FOUND", str(exc)) from exc
 
     def get_v2_fulfillment_zones(self, match, body, query) -> dict[str, Any]:
-        return {
-            "zones": self.service.twin.fulfillment.zone_occupancy(),
-            "inventory_heatmap": self.service.twin.fulfillment.reservations.heatmap_by_node(),
-        }
+        return {"zones": self.service.twin.fulfillment.zone_occupancy(),
+                "inventory_heatmap": self.service.twin.fulfillment.reservations.heatmap_by_node()}
+
+    def get_v2_ops_overview(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_overview(self, m, b, q)
+    def get_v2_ops_sla(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_sla(self, m, b, q)
+    def post_v2_ops_sla_policy(self, m, b, q) -> dict[str, Any]: return _ops_routes.post_v2_ops_sla_policy(self, m, b, q)
+    def get_v2_ops_incidents(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_incidents(self, m, b, q)
+    def get_v2_ops_incident(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_incident(self, m, b, q)
+    def post_v2_ops_incidents_evaluate(self, m, b, q) -> dict[str, Any]: return _ops_routes.post_v2_ops_incidents_evaluate(self, m, b, q)
+    def post_v2_ops_incident_action(self, m, b, q) -> dict[str, Any]: return _ops_routes.post_v2_ops_incident_action(self, m, b, q)
+    def get_v2_ops_priorities(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_priorities(self, m, b, q)
+    def get_v2_ops_notifications(self, m, b, q) -> dict[str, Any]: return _ops_routes.get_v2_ops_notifications(self, m, b, q)
+    def post_v2_ops_notification_ack(self, m, b, q) -> dict[str, Any]: return _ops_routes.post_v2_ops_notification_ack(self, m, b, q)
