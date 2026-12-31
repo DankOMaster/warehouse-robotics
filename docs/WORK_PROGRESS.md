@@ -7,6 +7,8 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 ## 2026-12-31: contributor changes and reviews
 
 - kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. The filters of the fulfillment routes and the layout export followed in [#594](https://github.com/valtoryn/warehouse-robotics/pull/594).
+- blazze-dev corrected the handling of CANopen error reset messages ([#438](https://github.com/valtoryn/warehouse-robotics/pull/438)), which fixes audit finding `DRV-04`. Virtual bus only.
+- xxyy2024 added tests for the end of the task executor when it waits for its start ([#597](https://github.com/valtoryn/warehouse-robotics/pull/597)). In separate builds with ROS 2 Jazzy the tests failed when the shutdown call was missing or came too early.
 
 ## 2026-12-31: audit of the new fleet code
 
