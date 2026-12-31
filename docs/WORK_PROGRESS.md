@@ -4,6 +4,16 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2026-12-31: audit of the new fleet code
+
+The fleet software, its API and the web pages were checked again after the many changes of December. The ROS 2 and C++ code was not part of this audit, and nothing was tested on hardware.
+
+- How: nearly all API handlers were called with wrong values (about 3,500 calls), 87 random sequences of fleet operations ran in the simulator, and every tab of the three web pages was opened in a browser.
+- What held up: the 87 sequences ended without a violation or a stuck order, almost all older API routes refused wrong values in a request body, and the pages loaded without errors.
+- Found: 22 new issues, [#567](https://github.com/valtoryn/warehouse-robotics/issues/567) to [#588](https://github.com/valtoryn/warehouse-robotics/issues/588), in steps 1.1 to 1.5 of the roadmap. The most important are a simulation that stops without a message ([#567](https://github.com/valtoryn/warehouse-robotics/issues/567)), a robot that uses lanes it no longer holds ([#568](https://github.com/valtoryn/warehouse-robotics/issues/568)) and a reservation that makes the state unreadable for the control page ([#570](https://github.com/valtoryn/warehouse-robotics/issues/570)). Further targeted runs found the second one, not the 87 sequences.
+- [#405](https://github.com/valtoryn/warehouse-robotics/issues/405), [#318](https://github.com/valtoryn/warehouse-robotics/issues/318) and [#527](https://github.com/valtoryn/warehouse-robotics/issues/527) were extended instead of repeated in new issues.
+- [#588](https://github.com/valtoryn/warehouse-robotics/issues/588) asks for a decision about the robot choice formula that was compared in [#553](https://github.com/valtoryn/warehouse-robotics/pull/553).
+
 ## 2026-12-29: plan for research tools
 
 - The [roadmap](../ROADMAP.md#research-tools) now says how the project plans to use Exa to find sources and to notice when they change. The decision is proposed in [ADR-018](architecture/ARCHITECTURE_DECISION_RECORDS.md#adr-018--exa-for-finding-and-watching-sources). Three requests were tried by hand; nothing in the repository uses it yet.
