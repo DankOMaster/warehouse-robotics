@@ -111,6 +111,61 @@ class MissionCheckpointTests(unittest.TestCase):
         with self.assertRaises(CheckpointError):
             store.advance("t-2", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=1.0, version=1)
 
+    def test_reconcile_only_for_stages_needing_confirmation(self) -> None:
+        steps = [
+            MissionStage.EN_ROUTE_TO_PICKUP,
+            MissionStage.AT_PICKUP,
+            MissionStage.PICKED_UP,
+            MissionStage.EN_ROUTE_TO_DROPOFF,
+            MissionStage.AT_DROPOFF,
+            MissionStage.DROPPED_OFF,
+            MissionStage.COMPLETED,
+        ]
+        reconcilable = {
+            MissionStage.AT_PICKUP,
+            MissionStage.PICKED_UP,
+            MissionStage.EN_ROUTE_TO_DROPOFF,
+            MissionStage.AT_DROPOFF,
+            MissionStage.RECONCILIATION_REQUIRED,
+        }
+        for target in list(steps) + [MissionStage.FAILED, MissionStage.RECONCILIATION_REQUIRED]:
+            with self.subTest(stage=target.value):
+                store = CheckpointStore()
+                store.create("t-3", "r1", "pick_1", "drop_1", now=0.0)
+                now = 1.0
+                if target is MissionStage.FAILED:
+                    store.advance("t-3", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=now)
+                    now += 1.0
+                    store.advance("t-3", "r1", MissionStage.FAILED, now=now)
+                elif target is MissionStage.RECONCILIATION_REQUIRED:
+                    store.advance("t-3", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=now)
+                    now += 1.0
+                    store.record_interruption("t-3", "r1", "TASK_EXECUTION_TIMEOUT", now=now, is_timeout=True)
+                else:
+                    for step in steps[: steps.index(target) + 1]:
+                        store.advance("t-3", "r1", step, now=now)
+                        now += 1.0
+                cp = store.get("t-3")
+                assert cp is not None
+                self.assertEqual(cp.stage, target)
+                before = cp.to_dict()
+                if target in reconcilable:
+                    resolved = store.reconcile(
+                        "t-3", 99.0,
+                        pickup_confirmed=True, dropoff_confirmed=False, confirmed_node="pick_1",
+                    )
+                    self.assertFalse(resolved.requires_reconciliation)
+                    self.assertGreater(resolved.version, before["version"])
+                else:
+                    with self.assertRaises(CheckpointError) as ctx:
+                        store.reconcile(
+                            "t-3", 99.0,
+                            pickup_confirmed=True, dropoff_confirmed=False, confirmed_node="pick_1",
+                        )
+                    if target in (MissionStage.COMPLETED, MissionStage.FAILED):
+                        self.assertIn(target.value, str(ctx.exception))
+                    self.assertEqual(store.get("t-3").to_dict(), before)
+
 
 class RecoveryPolicyTests(unittest.TestCase):
     def test_all_five_recovery_strategies(self) -> None:

@@ -109,6 +109,11 @@ UNCERTAIN_PAYLOAD_STAGES: frozenset[MissionStage] = frozenset(
     }
 )
 
+# Stages where physical/sensor confirmation is needed before continuing a mission.
+RECONCILIABLE_STAGES: frozenset[MissionStage] = UNCERTAIN_PAYLOAD_STAGES | frozenset(
+    {MissionStage.RECONCILIATION_REQUIRED}
+)
+
 
 class CheckpointError(ValueError):
     """Raised on invalid checkpoint transition, stale version, or unverified resume."""
@@ -297,6 +302,14 @@ class CheckpointStore:
             cp = self._checkpoints.get(task_id)
             if cp is None:
                 raise CheckpointError(f"unknown task checkpoint {task_id!r}")
+            if cp.stage in (MissionStage.COMPLETED, MissionStage.FAILED):
+                raise CheckpointError(
+                    f"cannot reconcile {task_id!r}: task is already {cp.stage.value}"
+                )
+            if cp.stage not in RECONCILIABLE_STAGES and not cp.payload_uncertain:
+                raise CheckpointError(
+                    f"cannot reconcile {task_id!r}: stage {cp.stage.value} does not require confirmation"
+                )
             if not confirmed_node:
                 raise CheckpointError("confirmed_node is required for reconciliation")
             cp.pickup_confirmed = bool(pickup_confirmed)
