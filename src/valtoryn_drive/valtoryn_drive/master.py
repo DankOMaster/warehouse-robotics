@@ -146,7 +146,10 @@ class PhysicalCiA402Drive:
     def _on_emcy(self, frame: CanFrame) -> None:
         if len(frame.data) >= 2:
             self._error_code = int.from_bytes(frame.data[:2], "little")
-            self._fault = True
+            # 0x00xx is "error reset". It does not clear the fault here: the last statusword
+            # can be older than the error, so the next one decides (_on_tpdo2).
+            if self._error_code >> 8:
+                self._fault = True
 
     # -- liveness --------------------------------------------------------------
     @property
