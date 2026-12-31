@@ -20,7 +20,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import shutil
 import sys
@@ -38,6 +37,7 @@ from valtoryn_facility.hardware_driver import (
     DriveDaemonTcpDriver,
     SimulatedDriverBackend,
     discover_robot_capabilities,
+    probe_runtime_dependencies,
 )
 from valtoryn_facility.hardware_hal import (
     CommandStatus,
@@ -51,12 +51,8 @@ from valtoryn_facility.hardware_hal import (
     SensorReading,
 )
 from valtoryn_safety.safety_gate import Verdict, verdict_from_gate_message
-try:
-    from valtoryn_tooling._common import load_yaml
-    from valtoryn_tooling.check_hardware_profile import ROBOT_SCHEMA_PATH, validate_robot_profile
-except ModuleNotFoundError:
-    from _common import load_yaml  # type: ignore[no-redef]
-    from check_hardware_profile import ROBOT_SCHEMA_PATH, validate_robot_profile  # type: ignore[no-redef]
+from valtoryn_tooling._common import load_yaml
+from valtoryn_tooling.check_hardware_profile import ROBOT_SCHEMA_PATH, validate_robot_profile
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ROBOT = ROOT / "config" / "robots" / "ref-amr-diff-v1-hil.yaml"
@@ -205,7 +201,7 @@ def _run_virtual_drive_tier() -> list[dict[str, str]]:
 
 
 def _run_ros_control_tier() -> list[dict[str, str]]:
-    if shutil.which("ros2") is None or importlib.util.find_spec("rclpy") is None:
+    if shutil.which("ros2") is None or not probe_runtime_dependencies().get("rclpy", False):
         return [
             _rec(
                 "ros_control",
@@ -234,7 +230,7 @@ def _run_physical_hardware_tier(bus_spec: str | None, allow_hw: bool) -> list[di
                 "Physical CAN drive, real EDS file, hardwired E-stop/STO, and explicit --bus/--allow-unvalidated-physical-bus required",
             )
         ]
-    if importlib.util.find_spec("can") is None:
+    if not probe_runtime_dependencies().get("can", False):
         return [
             _rec(
                 "physical_hardware",

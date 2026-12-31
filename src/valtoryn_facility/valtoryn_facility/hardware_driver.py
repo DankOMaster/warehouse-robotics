@@ -417,10 +417,18 @@ class SimulatedDriverBackend:
         return self._estop_active
 
 
+def _module_available(pkg: str) -> bool:
+    """Return True if ``pkg`` has a valid import spec (ignores spec-less stubs)."""
+    try:
+        return importlib.util.find_spec(pkg) is not None
+    except (ValueError, ModuleNotFoundError):
+        return False
+
+
 def probe_runtime_dependencies() -> dict[str, bool]:
     """Check optional runtime packages without importing them."""
     return {
-        pkg: importlib.util.find_spec(pkg) is not None
+        pkg: _module_available(pkg)
         for pkg in ("yaml", "jsonschema", "can", "paho", "rclpy")
     }
 

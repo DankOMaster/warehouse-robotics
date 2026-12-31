@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from valtoryn_drive.daemon import DriveDaemon, JointSpec
 from valtoryn_facility.deployment_config import evaluate_deployment
@@ -16,6 +18,7 @@ from valtoryn_facility.hardware_driver import (
     SimulatedDriverBackend,
     discover_robot_capabilities,
     interface_catalog,
+    probe_runtime_dependencies,
 )
 from valtoryn_tooling._common import load_yaml
 
@@ -112,6 +115,12 @@ class HardwareDriverTests(unittest.TestCase):
         names = {item["name"] for item in catalog}
         for required in ("lidar_2d", "imu", "wheel_encoders", "motor_controllers", "battery_telemetry", "emergency_stop", "odometry", "camera", "localization"):
             self.assertIn(required, names)
+
+    def test_probe_runtime_dependencies_handles_specless_stub(self) -> None:
+        stub = types.ModuleType("rclpy")
+        with mock.patch.dict("sys.modules", {"rclpy": stub}):
+            deps = probe_runtime_dependencies()
+        self.assertFalse(deps["rclpy"])
 
     def test_vda_vehicle_state_reports_estop_and_rejects_invalid_enum(self) -> None:
         fac = load_facility(ROOT / "facilities" / "warehouse_ref.yaml")

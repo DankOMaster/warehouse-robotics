@@ -92,7 +92,7 @@ def validate_robot_profile(
     errors: list[str] = []
     warnings: list[str] = []
     validator = Draft202012Validator(schema)
-    for err in sorted(validator.iter_errors(config), key=lambda e: list(e.absolute_path)):
+    for err in sorted(validator.iter_errors(config), key=lambda e: [str(p) for p in e.absolute_path]):
         loc = "/".join(str(p) for p in err.absolute_path) or "<root>"
         errors.append(f"{label}: {loc}: {err.message}")
     if errors:

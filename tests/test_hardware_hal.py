@@ -16,11 +16,7 @@ from valtoryn_facility.hardware_hal import (
     SensorReading,
 )
 from valtoryn_facility.hardware_driver import SimulatedDriverBackend
-
-try:
-    from valtoryn_tooling.run_hal_hil_check import run_simulated_hil
-except ModuleNotFoundError:
-    from run_hal_hil_check import run_simulated_hil  # type: ignore[no-redef]
+from valtoryn_tooling.run_hal_hil_check import run_simulated_hil
 
 
 class HardwareHalTests(unittest.TestCase):
