@@ -64,6 +64,23 @@ matrix:
       physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
       safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "deck_adapter marked unvalidated; payload BT stubs fail-closed"}
 
+  - subject: "config_hil:ref-amr-diff-v1-hil"
+    kind: "robot_config"
+    cells:
+      config_schema_c1_c2: {status: "tested", evidence: "E0", artifact: "tools/check_hardware_profile.py"}
+      urdf_generation_mock_gazebo_physical: {status: "untested", evidence: "NONE", artifact: "docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md", note: "HIL profile validated against robot schema; joint names still differ from URDF"}
+      launch_and_nav2_params_generation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md"}
+      gazebo_single_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md"}
+      gazebo_multi_robot_sim: {status: "untested", evidence: "NONE", artifact: "docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md"}
+      multi_site_config_partition: {status: "untested", evidence: "NONE", artifact: "tools/gen_multi_site.py"}
+      multi_site_physical_deploy: {status: "untested", evidence: "NONE", artifact: "docs/engineering/FLEET_SCALE_AND_MULTI_SITE.md"}
+      software_fleet_scale_sim: {status: "simulated-only", evidence: "E1", artifact: "tools/run_hil_suite.py", note: "Offline HAL and VirtualCanBus daemon HIL checks only; no physical hardware"}
+      vda5050_mosquitto_broker: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      vda5050_live_fleet_master: {status: "untested", evidence: "NONE", artifact: "docs/engineering/VDA5050_LIVE_INTEROP.md"}
+      cia402_physical_can_bench: {status: "untested", evidence: "NONE", artifact: "docs/engineering/CAN_BENCH_VALIDATION.md", note: "VirtualCanBus only; real drive EDS unconfigured"}
+      physical_e3_e4_validation: {status: "untested", evidence: "NONE", artifact: "docs/engineering/SITE_PILOT.md"}
+      safety_evidence: {status: "untested", evidence: "NONE", artifact: "config/safety/l0-l4-mapping.yaml", note: "Simulated HIL only; no independent physical safety channel"}
+
   - subject: "module:com.valtoryn.payload.deck_adapter"
     kind: "module_manifest"
     cells:

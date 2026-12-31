@@ -50,11 +50,23 @@ struct Value
   {
     return is_bool() ? std::get<bool>(data) : fallback;
   }
+  bool as_bool_strict(bool & out) const
+  {
+    if (!is_bool()) return false;
+    out = std::get<bool>(data);
+    return true;
+  }
   double as_number(double fallback = 0.0) const
   {
     if (is_number()) return std::get<double>(data);
     if (is_bool()) return std::get<bool>(data) ? 1.0 : 0.0;
     return fallback;
+  }
+  bool as_number_strict(double & out) const
+  {
+    if (!is_number()) return false;
+    out = std::get<double>(data);
+    return true;
   }
   const std::string & as_string() const
   {

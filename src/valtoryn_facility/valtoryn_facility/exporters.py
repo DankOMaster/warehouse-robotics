@@ -361,6 +361,8 @@ def vehicle_state(
     timestamp: str = VDA5050_TIMESTAMP,
     manufacturer: str = "valtoryn",
     serial_number: str = "",
+    emergency_stop: str = "NONE",
+    field_violation: bool = False,
 ) -> dict[str, Any]:
     """Build a VDA 5050 v3 vehicleState document for one robot.
 
@@ -369,6 +371,9 @@ def vehicle_state(
     fraction and is reported as stateOfCharge percent per the schema.
     Validates against ``schemas/vda5050/state.schema.json``.
     """
+    allowed_estops = ("MANUAL", "REMOTE", "NONE")
+    if emergency_stop not in allowed_estops:
+        raise ValueError(f"invalid emergency_stop {emergency_stop!r}; expected {allowed_estops}")
     state = _vda_envelope(header_id, timestamp, manufacturer, serial_number)
     state.update(
         {
@@ -396,8 +401,8 @@ def vehicle_state(
             "operatingMode": operating_mode,
             "errors": [],
             "safetyState": {
-                "activeEmergencyStop": "NONE",
-                "fieldViolation": False,
+                "activeEmergencyStop": emergency_stop,
+                "fieldViolation": bool(field_violation),
             },
         }
     )

@@ -31,7 +31,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 - **Fleet software:** a versioned facility graph, route planning, capability-based dispatch, lane and node reservations, failure-aware dynamic task reassignment, wait-for deadlock detection with time-aware traffic reservations and congestion-aware recovery, predictive fleet health scoring and maintenance recommendations, intelligent battery monitoring and charging station scheduling, order lifecycle, and a deterministic software fleet simulator.
 - **Order API and web pages:** a standard-library HTTP API with idempotency, bearer-token scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting and audit logging; a control room, a WMS dispatcher and a 3D fleet view. See [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md).
 - **External fleet integration:** VDA 5050 v3 exporters and an MQTT gateway with inbound orders and instant actions, tested against an embedded broker and a Mosquitto container. No live fleet master has been tested.
-- **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon and a C++ ROS hardware client, exercised only against the virtual bus.
+- **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon, a C++ ROS hardware client, a bounded connection manager, a TCP `DriveDaemonTcpDriver`, capability discovery, robot hardware profiles, and a tiered HIL test runner (`tools/run_hil_suite.py`), exercised only against the virtual bus.
 
 ## Quick start
 
@@ -119,6 +119,7 @@ Robot geometry, drivetrain parameters, and component choices include estimates a
 | [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md) | The three web pages and the `/api/v1/v2` endpoints |
 | [Language and runtime strategy](docs/architecture/LANGUAGE_AND_RUNTIME_STRATEGY.md) | Languages, runtimes and migrations under consideration (proposed, ADR-017) |
 | [Hardware abstraction](docs/architecture/HARDWARE_ABSTRACTION.md) | ROS 2 hardware boundary and backend status |
+| [Hardware integration and HIL](docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md) | Supported interfaces, robot profiles, HIL test tiers, and troubleshooting |
 | [Validation strategy](docs/engineering/VALIDATION_STRATEGY.md) | E0 to E4 engineering evidence and separate L0 to L4 safety evidence |
 | [Fault-reaction matrix](docs/engineering/FAULT_REACTION_MATRIX.md) | What software does on each fault today, and the hardware reactions still undefined |
 | [Site pilot protocol](docs/engineering/SITE_PILOT.md) | Requirements and evidence gate for a future E4 site pilot |

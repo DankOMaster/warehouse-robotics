@@ -11,22 +11,29 @@ Templates live under `config/deployments/`:
 
 - `config/deployments/dev.env.example` — local development (`127.0.0.1:8080`, in-memory replay).
 - `config/deployments/sim.env.example` — reproducible simulation (`VALTORYN_PROFILE=sim`, optional SQLite replay DB).
+- `config/deployments/hil.env.example` — hardware-in-the-loop template (`VALTORYN_PROFILE=hil`, defaults to virtual CAN bus `virtual:hil0`).
 - `config/deployments/prod.env.example` — hardened template requiring `VALTORYN_API_TOKEN` or `VALTORYN_CREDENTIALS_FILE` and TLS (either direct or reverse proxy termination).
+- `config/deployments/hardware.env.example` — supervised physical-hardware bench template (`VALTORYN_PROFILE=hardware`, requires credentials, robot/drive configs, non-virtual CAN bus, and explicit `VALTORYN_ALLOW_UNVALIDATED_HARDWARE=true` opt-in).
 
 ### Key Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
-| `VALTORYN_PROFILE` | `sim` | One of `dev`, `sim`, `prod`. |
+| `VALTORYN_PROFILE` | `sim` | One of `dev`, `sim`, `hil`, `prod`, `hardware`. |
 | `VALTORYN_HOST` | `127.0.0.1` | Bind host (`0.0.0.0` without auth is rejected in `prod`). |
 | `VALTORYN_PORT` | `8080` | TCP port (`1`–`65535`). |
 | `VALTORYN_SYNC_HZ` | `4.0` | Digital-twin sync sampling frequency (`0.25`–`60.0` Hz). |
 | `VALTORYN_STALE_AFTER_S` | `5.0` | Seconds without state update before marking `STALE`. |
 | `VALTORYN_REPLAY_DB` | unset (`:memory:`) | Path to SQLite replay database file (WAL mode enabled on disk). |
 | `VALTORYN_MAX_SESSIONS` | `50` | Max retained replay sessions per warehouse. |
-| `VALTORYN_API_TOKEN` | unset | Bearer token for API authentication (required in `prod` if no credentials file). |
+| `VALTORYN_API_TOKEN` | unset | Bearer token for API authentication (required in `prod`/`hardware` if no credentials file). |
 | `VALTORYN_CREDENTIALS_FILE` | unset | Path to scoped credentials file for RBAC. |
 | `VALTORYN_TLS_CERT` / `VALTORYN_TLS_KEY` | unset | Optional TLS cert/key paths (warning issued in `prod` if unset). |
+| `VALTORYN_ROBOT_CONFIG` | unset | Robot configuration YAML path (required in `hardware`). |
+| `VALTORYN_DRIVE_CONFIG` | unset | Drive EDS configuration YAML path (required in `hardware`). |
+| `VALTORYN_DRIVE_DAEMON_URL` | unset | Loopback/configured TCP endpoint for `DriveDaemon`. |
+| `VALTORYN_CAN_BUS` | unset | CAN bus spec (`virtual:*` rejected in `hardware`; `socketcan:*` requires opt-in in `hil`). |
+| `VALTORYN_ALLOW_UNVALIDATED_HARDWARE` | `false` | Explicit opt-in required for `hardware` profile or `socketcan:` under `hil`. |
 
 ## Configuration Validation & Health Checks
 

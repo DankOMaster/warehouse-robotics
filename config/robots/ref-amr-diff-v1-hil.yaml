@@ -1,0 +1,109 @@
+# Reference robot configuration — hardware-in-the-loop (HIL) profile.
+# Runs against the mock backend or VirtualCanBus drive daemon unless a
+# supervised bench explicitly overrides the bus with real hardware flags.
+# All physical values remain estimates [EST] or recommendations [REC] pending
+# physical robot measurement.
+
+schema_version: "1.0.0"
+
+robot:
+  id: "valtoryn-ref-amr-hil"
+  serial: "HIL-VIRTUAL-001"
+  variant: "diff-v1-hil"
+
+modules:
+  - type: "com.valtoryn.chassis.differential"
+    version: "^1.0.0"
+    instance: "base"
+    parent_frame: "base_link"
+    pose:
+      xyz: [0.0, 0.0, 0.0]
+      rpy: [0.0, 0.0, 0.0]
+    parameters:
+      wheel_radius: 0.075        # m [EST]
+      wheel_separation: 0.60     # m [EST]
+      wheel_width: 0.05          # m [EST]
+      max_linear_velocity: 1.2   # m/s [EST]
+      max_angular_velocity: 1.5  # rad/s [EST]
+    safety_evidence: []
+    mount:
+      mount_type: "chassis_base"
+      occupied_mounts: ["deck_primary", "deck_secondary"]
+
+  - type: "com.valtoryn.compute.jetson_orin"
+    version: "^1.0.0"
+    instance: "compute_primary"
+    parent_frame: "base_link"
+    parameters:
+      ros_distro_target: "jazzy"
+    mount:
+      mount_type: "compute_tray"
+      occupied_mounts: ["compute_bay_1"]
+
+  - type: "com.valtoryn.sensor.lidar_2d"
+    version: "^1.0.0"
+    instance: "nav_lidar"
+    parent_frame: "base_link"
+    pose:
+      xyz: [0.38, 0.0, 0.42]
+      rpy: [0.0, 0.0, 0.0]
+    parameters:
+      topic: "/scan"
+      frame_id: "laser_link"
+      update_rate: 10.0
+      min_range: 0.12
+      max_range: 12.0
+      samples: 360
+      min_angle: -3.14159265
+      max_angle: 3.14159265
+    safety_evidence: []
+    mount:
+      mount_type: "sensor_deck"
+      occupied_mounts: ["lidar_mount_front"]
+
+target:
+  profile: "hil"
+  backend: "mock"
+  ros_distro: "jazzy"
+  rmw: "rmw_fastrtps_cpp"
+
+dimensions:
+  length_m: 0.85               # m [EST]
+  width_m: 0.65                # m [EST]
+  height_m: 0.48               # m [EST]
+  payload_capacity_kg: 50.0    # kg [EST]
+
+kinematics:
+  type: "differential"
+  wheel_radius_m: 0.075        # m [EST]
+  wheel_separation_m: 0.60     # m [EST]
+  max_linear_velocity_mps: 1.2 # m/s [EST]
+  max_angular_velocity_rps: 1.5 # rad/s [EST]
+  max_linear_accel_mps2: 0.5   # m/s^2 [REC]
+  max_angular_accel_rps2: 1.5  # rad/s^2 [REC]
+
+battery:
+  chemistry: "LiFePO4"         # [REC]
+  capacity_wh: 1200.0          # Wh [EST]
+  nominal_voltage_v: 25.6      # V [EST] (8S LiFePO4 nominal)
+  critical_soc: 0.15           # [REC]
+  min_soc: 0.25                # [REC] aligned with dispatch DEFAULT_MIN_BATTERY
+  charge_resume_soc: 0.80      # [REC]
+
+hardware:
+  drive_config: "config/drives/ref-amr-diff-v1.yaml"
+  daemon_url: "tcp://127.0.0.1:7700"
+  can_interface: "virtual:hil0"
+  estop_topic: "/safety_status"
+  battery_topic: "/battery_state"
+  odometry_topic: "/diff_drive_controller/odom"
+  imu_topic: "/imu/data"
+  localization_topic: "/amcl_pose"
+
+navigation:
+  global_frame: "map"
+  odom_frame: "odom"
+  base_frame: "base_link"
+  controller_frequency_hz: 20.0
+  xy_goal_tolerance_m: 0.40
+  yaw_goal_tolerance_rad: 0.45
