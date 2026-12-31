@@ -113,15 +113,17 @@ class AuditTests(unittest.TestCase):
         )
         # The log line also says where it happened, with the request id,
         # so an operator can report the file and line (issue #587).
-        self.assertTrue(
-            any(
-                headers["X-Request-Id"] in line
-                and "Traceback" in line
-                and "test_api_audit.py" in line
-                for line in self.logged
-            ),
-            self.logged,
-        )
+        # Every traceback line carries the request id, so the lines stay
+        # tied to this request if a collector splits them on newlines.
+        tb_lines = [
+            line
+            for message in self.logged
+            for line in message.splitlines()
+            if "Traceback" in line or "test_api_audit.py" in line
+        ]
+        self.assertTrue(tb_lines, self.logged)
+        for line in tb_lines:
+            self.assertIn(headers["X-Request-Id"], line)
 
 
 class RateLimitAuditTests(unittest.TestCase):
