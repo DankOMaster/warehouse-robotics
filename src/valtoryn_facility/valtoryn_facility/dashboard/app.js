@@ -18,6 +18,9 @@
     opsSla: null,
     opsNotifications: [],
     lastOpsFetchAt: 0,
+    predOverview: null,
+    predWarehouses: null,
+    lastPredFetchAt: 0,
     audit: [],
     auditError: null,
     orderFilter: "ALL",
@@ -239,6 +242,9 @@
       }
       if (forceAudit || (state.activeTab === "operator" && now - state.lastOpsFetchAt > 1800)) {
         await fetchEnterpriseOps();
+      }
+      if (forceAudit || (state.activeTab === "intelligence" && now - state.lastPredFetchAt > 2500)) {
+        await fetchPredictiveIntelligence();
       }
     } catch {
       $("conn-dot").className = "status-dot error";
@@ -2470,6 +2476,7 @@
         if (tab === "analytics") renderAnalyticsPanel();
         if (tab === "health") renderHealthPanel();
         if (tab === "charging") renderChargingPanel();
+        if (tab === "intelligence") fetchPredictiveIntelligence();
       });
     });
 
@@ -2808,6 +2815,7 @@
 
     // Enterprise SLA & Incident Operations Controls
     wireEnterpriseOps();
+    wirePredictiveIntelligence();
 
     // Auth Modal
     $("open-auth-btn").addEventListener("click", openAuthModal);
@@ -2979,7 +2987,7 @@
     const evalBtn = $("ops-evaluate-btn");
     if (evalBtn) {
       evalBtn.addEventListener("click", async () => {
-        const res = await apiFetch("/v2/ops/incidents/evaluate", { method: "POST", body: "{}" });
+        const res = await apiFetch("/v2/ops/incidents/evaluate", { method: "POST", body: {} });
         if (res.ok) {
           showBanner("operator-feedback", "ok", `Detected ${res.data.detection.created.length} new incident(s), ${res.data.recovery.actions.length} recovery action(s).`);
           await fetchEnterpriseOps();
@@ -2997,7 +3005,7 @@
           const action = incBtn.dataset.incAction;
           const res = await apiFetch(`/v2/ops/incidents/${encodeURIComponent(iid)}/action`, {
             method: "POST",
-            body: JSON.stringify({ action }),
+            body: { action },
           });
           if (res.ok) await fetchEnterpriseOps();
           else showBanner("operator-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
@@ -3008,11 +3016,193 @@
           const nid = ntfBtn.dataset.ntfAck;
           const res = await apiFetch(`/v2/ops/notifications/${encodeURIComponent(nid)}/ack`, {
             method: "POST",
-            body: JSON.stringify({}),
+            body: {},
           });
           if (res.ok) await fetchEnterpriseOps();
           else showBanner("operator-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
         }
+      });
+    }
+  }
+
+  function predQueryParams() {
+    const params = new URLSearchParams();
+    const wid = ($("pred-warehouse-filter")?.value || "").trim();
+    const horizon = $("pred-horizon-filter")?.value || "daily";
+    const category = $("pred-category-filter")?.value || "";
+    const severity = $("pred-severity-filter")?.value || "";
+    const robot = ($("pred-robot-filter")?.value || "").trim();
+    const fromT = ($("pred-from-t")?.value || "").trim();
+    const toT = ($("pred-to-t")?.value || "").trim();
+    if (wid) params.set("warehouse_id", wid);
+    if (horizon) params.set("horizon", horizon);
+    if (category) params.set("category", category);
+    if (severity) params.set("severity", severity);
+    if (robot) params.set("robot_id", robot);
+    if (fromT) params.set("from_t", fromT);
+    if (toT) params.set("to_t", toT);
+    return { params, wid, horizon };
+  }
+
+  async function fetchPredictiveIntelligence() {
+    state.lastPredFetchAt = Date.now();
+    const { params, horizon } = predQueryParams();
+    const [ovRes, whRes] = await Promise.all([
+      apiFetch(`/v2/predictive/overview?${params.toString()}`),
+      apiFetch(`/v2/predictive/warehouses/compare?horizon=${encodeURIComponent(horizon)}`),
+    ]);
+    if (ovRes.ok) state.predOverview = ovRes.data;
+    else showBanner("pred-feedback", "err", ovRes.data?.error?.detail || `HTTP ${ovRes.status}`);
+    if (whRes.ok) state.predWarehouses = whRes.data;
+    renderPredictiveIntelligence();
+  }
+
+  function renderForecastSvg(fc) {
+    const pts = fc?.points || [];
+    if (!pts.length) return `<div class="hint-text">No forecast points available.</div>`;
+    const w = 420;
+    const h = 120;
+    const pad = 20;
+    const maxVal = Math.max(1, ...pts.map((p) => Number(p.upper || p.predicted || 0)));
+    const stepW = (w - pad * 2) / pts.length;
+    const bars = pts
+      .map((p, i) => {
+        const x = pad + i * stepW + 2;
+        const bw = Math.max(4, stepW - 4);
+        const yPred = h - pad - ((Number(p.predicted || 0) / maxVal) * (h - pad * 2));
+        const yUp = h - pad - ((Number(p.upper || 0) / maxVal) * (h - pad * 2));
+        const yLo = h - pad - ((Number(p.lower || 0) / maxVal) * (h - pad * 2));
+        const bh = Math.max(1, h - pad - yPred);
+        return (
+          `<rect x="${x.toFixed(1)}" y="${yUp.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, yLo - yUp).toFixed(1)}" fill="#38bdf8" fill-opacity="0.22"></rect>` +
+          `<rect x="${x.toFixed(1)}" y="${yPred.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="#38bdf8"></rect>`
+        );
+      })
+      .join("");
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Task volume forecast">${bars}</svg>`;
+  }
+
+  function renderPredictiveIntelligence() {
+    const ov = state.predOverview;
+    if (!ov) return;
+    const tv = ov.forecasts?.task_volume || {};
+    const cap = ov.capacity || {};
+    const peak = tv.summary?.peak_period;
+    $("pred-kpi-grid").innerHTML = [
+      ["Forecast Tasks", tv.summary?.total_expected ?? "—"],
+      ["Peak Bucket", peak ? `${peak.predicted} (step ${peak.step})` : "—"],
+      ["Robots Req / Avail", `${cap.required_robots_peak ?? "—"} / ${cap.available_robots ?? "—"}`],
+      ["SLA At-Risk", ov.sla_at_risk_count ?? 0],
+      ["Anomalies", (ov.anomalies || []).length],
+      ["Open Recs", (ov.recommendations || []).length],
+    ]
+      .map(([k, v]) => `<div class="kpi-card"><div class="kpi-label">${escapeHtml(k)}</div><div class="kpi-value">${escapeHtml(v)}</div></div>`)
+      .join("");
+
+    $("pred-model-meta").textContent = `${tv.model || "—"} (${tv.model_version || "—"}) conf=${tv.confidence_score ?? "—"}`;
+    $("pred-forecast-chart").innerHTML = renderForecastSvg(tv);
+    const exp = tv.explainability || {};
+    $("pred-explain-box").textContent = `${exp.why || ""} ${(exp.limitations || []).join(" ")}`.trim();
+
+    const capFindings = (cap.findings || [])
+      .map((f) => `<div class="fault-card">[${escapeHtml(f.severity)}] ${escapeHtml(f.message)}</div>`)
+      .join("");
+    $("pred-capacity-panel").innerHTML = capFindings || `<div class="hint-text">No capacity findings.</div>`;
+
+    $("pred-bottlenecks-panel").innerHTML = (ov.bottlenecks || [])
+      .map((b) => `<div class="fault-card">[${escapeHtml(b.severity)} ${escapeHtml(b.risk_score)}] ${escapeHtml(b.type)} (${escapeHtml(b.target)}) — ${escapeHtml(b.summary)} Action: ${escapeHtml(b.recommended_mitigation)}</div>`)
+      .join("") || `<div class="hint-text">No predictive bottlenecks above threshold.</div>`;
+
+    $("pred-anomalies-panel").innerHTML = (ov.anomalies || [])
+      .map((a) => `<div class="fault-card">[${escapeHtml(a.severity)}] ${escapeHtml(a.metric)}: ${escapeHtml(a.explanation)}</div>`)
+      .join("") || `<div class="hint-text">No anomalies recorded.</div>`;
+
+    $("pred-recommendations-panel").innerHTML = (ov.recommendations || [])
+      .map((r) => {
+        const nextMap = {
+          GENERATED: ["REVIEWED", "ACCEPTED", "REJECTED"],
+          REVIEWED: ["ACCEPTED", "REJECTED"],
+          ACCEPTED: ["APPLIED", "COMPLETED", "REJECTED"],
+          APPLIED: ["COMPLETED"],
+        };
+        const btns = (nextMap[r.status] || [])
+          .map((st) => `<button type="button" class="btn btn-xs btn-ghost" data-rec-id="${escapeHtml(r.recommendation_id)}" data-rec-status="${escapeHtml(st)}">${escapeHtml(st)}</button>`)
+          .join(" ");
+        return `<div class="fault-card"><div><strong>[${escapeHtml(r.priority)} | ${escapeHtml(r.status)}] ${escapeHtml(r.title)}</strong> (${escapeHtml(r.category)}, conf=${escapeHtml(r.confidence_score)})</div><div>${escapeHtml(r.explanation)}</div><div class="hint-text">Impact: ${escapeHtml(r.expected_impact)}</div><div>${btns}</div></div>`;
+      })
+      .join("") || `<div class="hint-text">No recommendations generated yet.</div>`;
+
+    $("pred-evaluations-panel").innerHTML = (ov.evaluations || [])
+      .map((e) => {
+        const m = e.metrics || {};
+        return `<div class="fault-card">${escapeHtml(e.metric)} [${escapeHtml(e.horizon)}] ${escapeHtml(e.model)} — MAE=${escapeHtml(m.mae ?? "n/a")} RMSE=${escapeHtml(m.rmse ?? "n/a")} sMAPE=${escapeHtml(m.smape_pct ?? "n/a")}% MAPE=${escapeHtml(m.mape_pct ?? "omitted")}</div>`;
+      })
+      .join("") || `<div class="hint-text">No evaluations recorded yet.</div>`;
+
+    const wh = state.predWarehouses;
+    if (wh && Array.isArray(wh.warehouses)) {
+      const rows = wh.warehouses
+        .map((w) => `<div class="fault-card"><strong>${escapeHtml(w.warehouse_id)}</strong>: tasks=${escapeHtml(w.forecast_tasks_total)} inv=${escapeHtml(w.forecast_inventory_demand)} req/avail=${escapeHtml(w.required_robots_peak)}/${escapeHtml(w.available_robots)} util=${escapeHtml(w.fleet_utilization_pct)}%</div>`)
+        .join("");
+      const notes = (wh.cross_warehouse_recommendations || []).map((n) => `<div class="hint-text">${escapeHtml(n)}</div>`).join("");
+      $("pred-warehouses-panel").innerHTML = rows + notes;
+    } else {
+      $("pred-warehouses-panel").innerHTML = `<div class="hint-text">No multi-warehouse data available.</div>`;
+    }
+  }
+
+  function wirePredictiveIntelligence() {
+    ["pred-warehouse-filter", "pred-horizon-filter", "pred-category-filter", "pred-severity-filter", "pred-robot-filter", "pred-from-t", "pred-to-t"].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener("change", fetchPredictiveIntelligence);
+    });
+    const refreshBtn = $("pred-refresh-btn");
+    if (refreshBtn) refreshBtn.addEventListener("click", fetchPredictiveIntelligence);
+    const runFcBtn = $("pred-run-forecast-btn");
+    if (runFcBtn) {
+      runFcBtn.addEventListener("click", async () => {
+        const { wid, horizon } = predQueryParams();
+        const res = await apiFetch("/v2/predictive/forecasts/run", { method: "POST", body: { warehouse_id: wid || undefined, horizon } });
+        if (res.ok) {
+          showBanner("pred-feedback", "ok", `Generated ${res.data.count} forecast(s) (${horizon}).`);
+          await fetchPredictiveIntelligence();
+        } else showBanner("pred-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+      });
+    }
+    const anomBtn = $("pred-detect-anom-btn");
+    if (anomBtn) {
+      anomBtn.addEventListener("click", async () => {
+        const { wid } = predQueryParams();
+        const res = await apiFetch("/v2/predictive/anomalies/detect", { method: "POST", body: { warehouse_id: wid || undefined } });
+        if (res.ok) {
+          showBanner("pred-feedback", "ok", `Detected ${res.data.count} new anomaly alert(s).`);
+          await fetchPredictiveIntelligence();
+        } else showBanner("pred-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+      });
+    }
+    const genBtn = $("pred-gen-recs-btn");
+    if (genBtn) {
+      genBtn.addEventListener("click", async () => {
+        const { wid, horizon } = predQueryParams();
+        const res = await apiFetch("/v2/predictive/recommendations/generate", { method: "POST", body: { warehouse_id: wid || undefined, horizon } });
+        if (res.ok) {
+          showBanner("pred-feedback", "ok", `Generated ${res.data.count} recommendation(s).`);
+          await fetchPredictiveIntelligence();
+        } else showBanner("pred-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
+      });
+    }
+    const recPanel = $("pred-recommendations-panel");
+    if (recPanel) {
+      recPanel.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-rec-id]");
+        if (!btn) return;
+        const { wid } = predQueryParams();
+        const res = await apiFetch(`/v2/predictive/recommendations/${encodeURIComponent(btn.dataset.recId)}/transition`, {
+          method: "POST",
+          body: { warehouse_id: wid || undefined, status: btn.dataset.recStatus },
+        });
+        if (res.ok) await fetchPredictiveIntelligence();
+        else showBanner("pred-feedback", "err", res.data?.error?.detail || `HTTP ${res.status}`);
       });
     }
   }
