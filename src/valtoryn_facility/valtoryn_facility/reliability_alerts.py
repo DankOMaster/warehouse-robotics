@@ -60,6 +60,15 @@ class PredictiveAlert:
         return data
 
 
+_SEVERITY_RANK = {
+    AlertSeverity.NORMAL: 0,
+    AlertSeverity.LOW: 1,
+    AlertSeverity.MEDIUM: 2,
+    AlertSeverity.HIGH: 3,
+    AlertSeverity.CRITICAL: 4,
+}
+
+
 class PredictiveAlertManager:
     """Thread-safe alert manager preventing excessive duplicate alerts."""
 
@@ -99,7 +108,7 @@ class PredictiveAlertManager:
                 existing.occurrences += 1
                 existing.updated_at = float(now)
                 existing.evidence = dict(evidence or existing.evidence)
-                if severity != existing.severity:
+                if _SEVERITY_RANK[severity] > _SEVERITY_RANK[existing.severity]:
                     existing.severity = severity
                 self._suppressed_count += 1
                 return existing, False
@@ -119,6 +128,10 @@ class PredictiveAlertManager:
                 created_at=float(now),
                 updated_at=float(now),
             )
+            if self._history.maxlen is not None and len(self._history) >= self._history.maxlen:
+                evicted = self._history[0]
+                if evicted.alert_id not in {a.alert_id for a in self._active_by_key.values()}:
+                    self._by_id.pop(evicted.alert_id, None)
             self._active_by_key[key] = alert
             self._by_id[alert.alert_id] = alert
             self._history.append(alert)
@@ -150,6 +163,8 @@ class PredictiveAlertManager:
             alert = self._by_id.get(alert_id)
             if alert is None:
                 raise KeyError(f"unknown alert {alert_id!r}")
+            if alert.status is AlertStatus.RESOLVED:
+                return alert
             alert.status = AlertStatus.RESOLVED
             alert.resolved_at = float(now)
             alert.updated_at = float(now)
@@ -176,7 +191,7 @@ class PredictiveAlertManager:
             return {
                 "open_count": len(open_list),
                 "acknowledged_count": sum(1 for a in open_list if a.status is AlertStatus.ACKNOWLEDGED),
-                "total_raised": len(self._history),
+                "total_raised": self._seq,
                 "suppressed_duplicates": self._suppressed_count,
                 "by_severity": by_sev,
             }

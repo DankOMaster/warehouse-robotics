@@ -490,6 +490,61 @@
               <div id="reassignment-panel" class="fault-list"></div>
             </div>
 
+            <div class="override-block" id="enterprise-ops-panel">
+              <div class="section-bar">
+                <h3>Enterprise SLA &amp; Incident Operations</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="ops-evaluate-btn">Run Detection &amp; Recovery</button>
+              </div>
+              <div class="operator-summary" id="ops-kpi-grid"></div>
+              <div class="audit-toolbar">
+                <select id="ops-severity-filter" class="select-sm mono" aria-label="Incident severity filter">
+                  <option value="">All Severity</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+                <select id="ops-category-filter" class="select-sm mono" aria-label="Incident category filter">
+                  <option value="">All Categories</option>
+                  <option value="SLA_BREACH">SLA_BREACH</option>
+                  <option value="ORDER_DELAY">ORDER_DELAY</option>
+                  <option value="ROBOT_UNAVAILABLE">ROBOT_UNAVAILABLE</option>
+                  <option value="COMMUNICATION_FAILURE">COMMUNICATION_FAILURE</option>
+                  <option value="TASK_TIMEOUT">TASK_TIMEOUT</option>
+                  <option value="REPEATED_NAV_FAILURE">REPEATED_NAV_FAILURE</option>
+                  <option value="FLEET_CONGESTION">FLEET_CONGESTION</option>
+                  <option value="DEADLOCK">DEADLOCK</option>
+                  <option value="CHARGING_DELAY">CHARGING_DELAY</option>
+                  <option value="INVENTORY_MISMATCH">INVENTORY_MISMATCH</option>
+                  <option value="LOW_THROUGHPUT">LOW_THROUGHPUT</option>
+                </select>
+                <input type="text" id="ops-robot-filter" class="mono input-sm" placeholder="Robot ID" aria-label="Robot filter" />
+                <input type="text" id="ops-order-filter" class="mono input-sm" placeholder="Task/Order ID" aria-label="Task or order filter" />
+                <input type="text" id="ops-zone-filter" class="mono input-sm" placeholder="Zone" aria-label="Zone filter" />
+                <input type="text" id="ops-from-t" class="mono input-sm" placeholder="From t (s)" aria-label="Start time filter" />
+                <input type="text" id="ops-to-t" class="mono input-sm" placeholder="To t (s)" aria-label="End time filter" />
+                <button type="button" class="btn btn-xs btn-ghost" id="ops-refresh-btn">Refresh</button>
+              </div>
+              <div class="audit-table-wrap">
+                <table class="audit-table mono">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Category</th>
+                      <th>Sev</th>
+                      <th>Status</th>
+                      <th>Target</th>
+                      <th>Summary</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ops-incidents-tbody"></tbody>
+                </table>
+              </div>
+              <div id="ops-sla-list" class="fault-list"></div>
+              <div id="ops-notifications-list" class="fault-list"></div>
+            </div>
+
             <div class="override-block logs-block">
               <div class="subtab-bar">
                 <button type="button" class="subtab-btn active" data-subtab="audit">HTTP Audit Log</button>

@@ -62,3 +62,5 @@ Result: **5/5 passed** in `0.294s`.
 - Simulation-only evidence (`E1`); no physical robot, CAN drive, or ROS 2/Gazebo live recovery run was executed on Windows.
 - `comms_interruption`, `battery_depletion`, and `coordinator_interruption` scan-detected faults report `mttd_s: None` because `scan_coordinator` does not carry an explicit fault injection timestamp unless stamped directly.
 - Recommended next phase: wire `FaultDetector` and `AutonomousRecoveryEngine` into a `/api/v1/v2/resilience` REST endpoint and the 2D Control Room dashboard, and validate Nav2 abort recovery inside the weekly Gazebo workflow.
+
+See also [ENTERPRISE_OPERATIONS_AND_SLA.md](ENTERPRISE_OPERATIONS_AND_SLA.md) for the unified SLA, incident lifecycle, bounded recovery, notification, and `/api/v1/v2/ops/*` control-room layer built on top of this engine.

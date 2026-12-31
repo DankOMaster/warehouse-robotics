@@ -6,6 +6,7 @@ existing ``OrderService`` lock, ``FleetCoordinator``, ``FaultDetector``,
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from .api_common import ApiError
@@ -76,6 +77,13 @@ def update_recovery_policy(service: Any, body: dict[str, Any]) -> dict[str, Any]
         except (TypeError, ValueError) as exc:
             raise ApiError(400, "INVALID_REQUEST", f"invalid recovery policy: {exc}") from exc
         engine.update_policy_config(config)
+        engine.detector.thresholds = replace(
+            engine.detector.thresholds,
+            heartbeat_timeout_s=config.heartbeat_timeout_s,
+            comms_loss_timeout_s=config.comms_loss_timeout_s,
+            task_timeout_s=config.task_timeout_s,
+            stuck_duration_s=config.stuck_duration_s,
+        )
         service.coordinator.heartbeat_timeout = config.heartbeat_timeout_s
         return {"policy": config.to_dict(), "updated": True}
 

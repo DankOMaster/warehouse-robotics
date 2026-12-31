@@ -262,18 +262,19 @@ class AutonomousRecoveryEngine:
             )
 
         # Apply coordinator containment outside lock where appropriate
+        _failure_kind_map = {
+            FaultCategory.COMMUNICATION_LOSS: "COMMS_LOSS",
+            FaultCategory.HEARTBEAT_TIMEOUT: "HEARTBEAT_TIMEOUT",
+            FaultCategory.NAVIGATION_FAILURE: "NAV_FAILURE",
+            FaultCategory.ROBOT_STUCK: "STUCK_DETECTED",
+        }
         if rid in coord.robots:
             lc = coord.robot_lifecycle_state(rid)
-            if fault.category in (
-                FaultCategory.COMMUNICATION_LOSS,
-                FaultCategory.HEARTBEAT_TIMEOUT,
-                FaultCategory.NAVIGATION_FAILURE,
-                FaultCategory.ROBOT_STUCK,
-            ):
+            if fault.category in _failure_kind_map:
                 if lc is not RobotLifecycleState.UNAVAILABLE and lc is not RobotLifecycleState.RECOVERING:
                     res = coord.mark_robot_unavailable(
                         rid,
-                        fault.category.value,
+                        _failure_kind_map[fault.category],
                         now,
                         detail=fault.detail,
                         release_reservations=release_reservations,

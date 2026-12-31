@@ -95,6 +95,8 @@ check "Single-lane stall acceptance scenario (unit, simulated)" \
 check "ROS interface and BT XML static checks" python tools/check_interfaces.py
 check "Facility model checks" python tools/check_facility.py
 check "Fleet coordination simulation" python tools/run_fleet_sim.py
+check "Enterprise SLA, incident detection, and recovery smoke check" \
+  python tools/run_ops_check.py --out "$out/ops_check_report.json"
 check "Order API smoke test" python tools/serve_fleet_api.py --self-check --port 0 --quiet
 check "Coordinator throughput benchmark (smoke)" \
   python tools/benchmark_fleet.py --quick --report "$out/benchmark_report.json"
