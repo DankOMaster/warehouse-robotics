@@ -337,9 +337,14 @@ class FleetApiHandler(V1RoutesMixin, V2RoutesMixin, V2BenchmarkRoutesMixin, Flee
                 if log is not None:
                     # Prefix every traceback line with the request id, so the
                     # lines stay tied to this request even if a log collector
-                    # splits the message on newlines.
+                    # splits the message on newlines. chain=False: the outer
+                    # error was already logged before, but a chained cause was
+                    # not, and its text can carry values nobody meant to log.
+                    # The file and line of the failure are still there.
                     tb = "".join(
-                        traceback.format_exception(type(exc), exc, exc.__traceback__)
+                        traceback.format_exception(
+                            type(exc), exc, exc.__traceback__, chain=False
+                        )
                     )
                     log(
                         f"request {self._request_id} failed: "
