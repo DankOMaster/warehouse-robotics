@@ -26,6 +26,15 @@ class BatchTask:
     pickup_xy: tuple[float, float] = (0.0, 0.0)
     dropoff_xy: tuple[float, float] = (0.0, 0.0)
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.payload_kg, bool)
+            or not isinstance(self.payload_kg, (int, float))
+            or not math.isfinite(self.payload_kg)
+            or self.payload_kg < 0.0
+        ):
+            raise ValueError(f"payload_kg must be a finite number >= 0, got {self.payload_kg!r}")
+
 
 @dataclass(frozen=True)
 class BatchPolicyConfig:
@@ -42,8 +51,13 @@ class BatchPolicyConfig:
     def __post_init__(self) -> None:
         if self.max_batch_size < 1:
             raise ValueError("max_batch_size must be >= 1")
-        if self.max_payload_kg <= 0.0:
-            raise ValueError("max_payload_kg must be > 0")
+        if (
+            isinstance(self.max_payload_kg, bool)
+            or not isinstance(self.max_payload_kg, (int, float))
+            or not math.isfinite(self.max_payload_kg)
+            or self.max_payload_kg <= 0.0
+        ):
+            raise ValueError("max_payload_kg must be a finite number > 0")
         if self.max_pickup_radius_m < 0.0 or self.max_dropoff_radius_m < 0.0:
             raise ValueError("radius limits must be >= 0")
 
@@ -109,12 +123,53 @@ def is_batch_compatible(
     return True, "compatible"
 
 
-def form_order_batches(
+@dataclass(frozen=True)
+class UnbatchableTask:
+    """A task that cannot be placed in any batch under the active policy."""
+
+    task_id: str
+    payload_kg: float
+    status: str = "not_possible"
+    reason: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "task_id": self.task_id,
+            "payload_kg": round(self.payload_kg, 2),
+            "status": self.status,
+            "reason": self.reason,
+        }
+
+
+@dataclass
+class BatchPlan:
+    """Result of order batching, separating valid batches from infeasible tasks."""
+
+    batches: list[OrderBatch] = field(default_factory=list)
+    unbatchable: list[UnbatchableTask] = field(default_factory=list)
+
+
+def _validate_task_payload(task: BatchTask) -> None:
+    if (
+        isinstance(task.payload_kg, bool)
+        or not isinstance(task.payload_kg, (int, float))
+        or not math.isfinite(task.payload_kg)
+        or task.payload_kg < 0.0
+    ):
+        raise ValueError(
+            f"task {task.task_id!r} has invalid payload_kg {task.payload_kg!r}: must be a finite number >= 0"
+        )
+
+
+def plan_order_batches(
     tasks: list[BatchTask],
     policy: BatchPolicyConfig | None = None,
-) -> list[OrderBatch]:
-    """Deterministically group compatible tasks; urgent tasks stay singleton batches."""
+) -> BatchPlan:
+    """Deterministically group compatible tasks and separate overweight infeasible tasks."""
     cfg = policy or BatchPolicyConfig()
+    for task in tasks:
+        _validate_task_payload(task)
+
     # Urgent tasks first as solo batches so they are never delayed for batching.
     ordered = sorted(
         tasks,
@@ -126,9 +181,20 @@ def form_order_batches(
         ),
     )
     batches: list[OrderBatch] = []
+    unbatchable: list[UnbatchableTask] = []
     seq = 0
 
     for task in ordered:
+        if task.payload_kg > cfg.max_payload_kg:
+            unbatchable.append(
+                UnbatchableTask(
+                    task_id=task.task_id,
+                    payload_kg=task.payload_kg,
+                    status="not_possible",
+                    reason=f"payload_kg ({task.payload_kg:g}) exceeds max_payload_kg ({cfg.max_payload_kg:g})",
+                )
+            )
+            continue
         if task.priority >= cfg.urgent_priority_threshold:
             seq += 1
             batches.append(
@@ -175,7 +241,24 @@ def form_order_batches(
                     reason="new batch seed",
                 )
             )
-    return batches
+    return BatchPlan(batches=batches, unbatchable=unbatchable)
+
+
+def form_order_batches(
+    tasks: list[BatchTask],
+    policy: BatchPolicyConfig | None = None,
+    *,
+    infeasible: list[UnbatchableTask] | None = None,
+) -> list[OrderBatch]:
+    """Deterministically group compatible tasks; urgent tasks stay singleton batches.
+
+    Tasks exceeding ``policy.max_payload_kg`` are excluded from batches and, when
+    ``infeasible`` is supplied, appended there with ``status="not_possible"`` and reason.
+    """
+    plan = plan_order_batches(tasks, policy)
+    if infeasible is not None:
+        infeasible.extend(plan.unbatchable)
+    return plan.batches
 
 
 def split_batch(

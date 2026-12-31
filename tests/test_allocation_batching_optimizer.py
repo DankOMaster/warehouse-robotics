@@ -24,7 +24,9 @@ from valtoryn_facility.facility_model import load_facility
 from valtoryn_facility.order_batching import (
     BatchPolicyConfig,
     BatchTask,
+    UnbatchableTask,
     form_order_batches,
+    plan_order_batches,
     split_batch,
 )
 from valtoryn_facility.twin_core import DEFAULT_ROBOT_CAPS
@@ -59,6 +61,32 @@ class OrderBatchingTests(unittest.TestCase):
         batch = form_order_batches(tasks, BatchPolicyConfig(max_batch_size=5))[0]
         parts = split_batch(batch, remove_task_ids={"b"}, max_size=1)
         self.assertEqual([p.task_ids for p in parts], [("a",), ("c",)])
+
+    def test_refuses_negative_and_non_finite_weights(self) -> None:
+        for bad_weight in (-80.0, -0.1, float("nan"), float("inf"), float("-inf"), True):
+            with self.assertRaises(ValueError):
+                BatchTask("bad", "p1", "d1", payload_kg=bad_weight)  # type: ignore[arg-type]
+
+    def test_overweight_task_is_not_batched_and_exact_limit_is_accepted(self) -> None:
+        policy = BatchPolicyConfig(max_payload_kg=100.0)
+        tasks = [
+            BatchTask("heavy", "p1", "d1", payload_kg=900.0, priority=1),
+            BatchTask("heavy_urgent", "p1", "d1", payload_kg=150.0, priority=5),
+            BatchTask("exact", "p1", "d1", payload_kg=100.0, priority=1),
+        ]
+        plan = plan_order_batches(tasks, policy)
+        self.assertEqual(len(plan.batches), 1)
+        self.assertEqual(plan.batches[0].task_ids, ("exact",))
+        self.assertEqual(plan.batches[0].total_payload_kg, 100.0)
+        self.assertEqual([u.task_id for u in plan.unbatchable], ["heavy_urgent", "heavy"])
+        for u in plan.unbatchable:
+            self.assertEqual(u.status, "not_possible")
+            self.assertIn("exceeds max_payload_kg", u.reason)
+
+        infeasible: list[UnbatchableTask] = []
+        batches = form_order_batches(tasks, policy, infeasible=infeasible)
+        self.assertEqual(len(batches), 1)
+        self.assertEqual(len(infeasible), 2)
 
 
 class HungarianAndFairnessTests(unittest.TestCase):
@@ -144,6 +172,37 @@ class AllocationApiTests(unittest.TestCase):
             )
             self.assertEqual(st, 200)
             self.assertEqual(batched["batch_count"], 1)
+            self.assertEqual(batched["unbatchable_count"], 0)
+            self.assertEqual(batched["unbatchable"], [])
+
+            st, mixed = self._req(
+                base, "POST", "/api/v1/allocation/batch", "op-tok",
+                {
+                    "policy": {"max_payload_kg": 100},
+                    "tasks": [
+                        {"task_id": "exact", "pickup_node": "pick_1", "dropoff_node": "drop_1", "payload_kg": 100},
+                        {"task_id": "too_heavy", "pickup_node": "pick_1", "dropoff_node": "drop_1", "payload_kg": 900},
+                    ],
+                },
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(mixed["batch_count"], 1)
+            self.assertEqual(mixed["batches"][0]["task_ids"], ["exact"])
+            self.assertEqual(mixed["unbatchable_count"], 1)
+            self.assertEqual(mixed["unbatchable"][0]["task_id"], "too_heavy")
+            self.assertEqual(mixed["unbatchable"][0]["status"], "not_possible")
+            self.assertIn("exceeds max_payload_kg", mixed["unbatchable"][0]["reason"])
+
+            st, bad_weight = self._req(
+                base, "POST", "/api/v1/allocation/batch", "op-tok",
+                {
+                    "tasks": [
+                        {"task_id": "neg", "pickup_node": "pick_1", "dropoff_node": "drop_1", "payload_kg": -80},
+                    ],
+                },
+            )
+            self.assertEqual(st, 400)
+            self.assertEqual(bad_weight["error"]["code"], "INVALID_REQUEST")
 
             st, opt = self._req(
                 base, "POST", "/api/v1/allocation/optimize", "op-tok",

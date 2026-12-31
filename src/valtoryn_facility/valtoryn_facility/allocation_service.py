@@ -6,7 +6,7 @@ from typing import Any
 from .api_common import ApiError
 from .assignment_optimizer import benchmark_assignment_strategies, optimize_task_assignments
 from .fleet_optimizer import CANONICAL_STRATEGIES, STRATEGY_ALIASES
-from .order_batching import BatchPolicyConfig, BatchTask, form_order_batches, policy_to_dict
+from .order_batching import BatchPolicyConfig, BatchTask, plan_order_batches, policy_to_dict
 
 
 def list_allocation_strategies(service: Any) -> dict[str, Any]:
@@ -22,39 +22,48 @@ def create_order_batches(service: Any, body: dict[str, Any]) -> dict[str, Any]:
         raise ApiError(400, "INVALID_REQUEST", "'tasks' must be a list")
     raw_policy = body.get("policy") or {}
     try:
+        raw_max_payload = raw_policy.get("max_payload_kg", 100.0)
+        if isinstance(raw_max_payload, bool):
+            raise ValueError("max_payload_kg must be a number, not bool")
         policy = BatchPolicyConfig(
             max_batch_size=int(raw_policy.get("max_batch_size", 3)),
-            max_payload_kg=float(raw_policy.get("max_payload_kg", 100.0)),
+            max_payload_kg=float(raw_max_payload),
             max_pickup_radius_m=float(raw_policy.get("max_pickup_radius_m", 12.0)),
             max_dropoff_radius_m=float(raw_policy.get("max_dropoff_radius_m", 15.0)),
             urgent_priority_threshold=int(raw_policy.get("urgent_priority_threshold", 4)),
             allow_mixed_capabilities=bool(raw_policy.get("allow_mixed_capabilities", False)),
         )
-        tasks = [
-            BatchTask(
-                task_id=str(item["task_id"]),
-                pickup_node=str(item["pickup_node"]),
-                dropoff_node=str(item["dropoff_node"]),
-                payload_kg=float(item.get("payload_kg", 0.0)),
-                priority=int(item.get("priority", 1)),
-                required_capabilities=tuple(
-                    item.get("required_capabilities", ("navigation.autonomous", "traffic.route_following"))
-                ),
-                deadline_t=None if item.get("deadline_t") is None else float(item["deadline_t"]),
-                created_at=float(item.get("created_at", 0.0)),
-                pickup_xy=(float(item.get("pickup_x", 0.0)), float(item.get("pickup_y", 0.0))),
-                dropoff_xy=(float(item.get("dropoff_x", 0.0)), float(item.get("dropoff_y", 0.0))),
+        tasks = []
+        for item in raw_tasks:
+            raw_payload = item.get("payload_kg", 0.0)
+            if isinstance(raw_payload, bool):
+                raise ValueError("payload_kg must be a number, not bool")
+            tasks.append(
+                BatchTask(
+                    task_id=str(item["task_id"]),
+                    pickup_node=str(item["pickup_node"]),
+                    dropoff_node=str(item["dropoff_node"]),
+                    payload_kg=float(raw_payload),
+                    priority=int(item.get("priority", 1)),
+                    required_capabilities=tuple(
+                        item.get("required_capabilities", ("navigation.autonomous", "traffic.route_following"))
+                    ),
+                    deadline_t=None if item.get("deadline_t") is None else float(item["deadline_t"]),
+                    created_at=float(item.get("created_at", 0.0)),
+                    pickup_xy=(float(item.get("pickup_x", 0.0)), float(item.get("pickup_y", 0.0))),
+                    dropoff_xy=(float(item.get("dropoff_x", 0.0)), float(item.get("dropoff_y", 0.0))),
+                )
             )
-            for item in raw_tasks
-        ]
     except (KeyError, TypeError, ValueError) as exc:
         raise ApiError(400, "INVALID_REQUEST", f"invalid batch request: {exc}") from exc
 
-    batches = form_order_batches(tasks, policy)
+    plan = plan_order_batches(tasks, policy)
     return {
         "policy": policy_to_dict(policy),
-        "batch_count": len(batches),
-        "batches": [b.to_dict() for b in batches],
+        "batch_count": len(plan.batches),
+        "batches": [b.to_dict() for b in plan.batches],
+        "unbatchable_count": len(plan.unbatchable),
+        "unbatchable": [u.to_dict() for u in plan.unbatchable],
     }
 
 
