@@ -64,9 +64,9 @@ These three additions have open defects, see [known gaps](#known-gaps). Do not r
 
 ### Fixed
 
-- **Operations panel:** the severity `LOW` shows a message instead of an old list of notifications, and a failed request is shown with its name. The forecast tab is now called "Forecasts". (evgeniia-dev, [#631](https://github.com/valtoryn/warehouse-robotics/pull/631))
 Orders and fleet
 
+- A task for an unknown robot or an unknown SKU returns 400 and creates no order. A customer order is checked completely before its first task is created, and a custom scenario with an unknown SKU no longer resets the running simulation. (Djekia, [#458](https://github.com/valtoryn/warehouse-robotics/pull/458))
 - **Paused robots and maintenance:** a robot that was paused before its maintenance stays paused afterwards, and releasing an emergency stop no longer lets a robot leave during maintenance. The Maintenance panel shows the message of a refused request. (DankOMaster, [#422](https://github.com/valtoryn/warehouse-robotics/pull/422))
 - A cancelled order stays cancelled. Clearing tasks or cancelling a customer order used to leave it in the queue, and it was dispatched later. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - The total distance of a robot and of the fleet counts every trip. Before, it held only the last trip of each robot, so the 3D fleet view and the fulfillment benchmark showed too little. (h55n, [#485](https://github.com/valtoryn/warehouse-robotics/pull/485))
@@ -81,6 +81,7 @@ Orders and fleet
 
 Fleet modules that the running fleet does not use yet
 
+- **Mission checkpoints:** a completed or failed mission can no longer be confirmed again, which sent it back to the pickup. Only an interrupted mission or an uncertain load can be confirmed. (Djekia, [#606](https://github.com/valtoryn/warehouse-robotics/pull/606))
 - **Recovery:** a robot becomes available only when its health, its communication and its position are confirmed. Before, missing answers counted as good. (Anand0295, [#532](https://github.com/valtoryn/warehouse-robotics/pull/532))
 - **Charging decision:** a station out of reach is not recommended, the reserve counts, and driving time and waiting time are compared together. The speed for this is an estimate, `travel_speed_mps`. (Anand0295, [#539](https://github.com/valtoryn/warehouse-robotics/pull/539))
 - **Customer orders:** a cancelled order cannot become fulfilled, and a fulfilled one cannot be cancelled. (Anand0295, [#531](https://github.com/valtoryn/warehouse-robotics/pull/531))
@@ -94,8 +95,10 @@ Fleet modules that the running fleet does not use yet
 - **CANopen error reset:** an emergency message that means "error reset" (code `0x00xx`) no longer sets a fault. It does not clear one either: the next status word of the drive decides. Tested on the virtual bus only. (blazze-dev, [#438](https://github.com/valtoryn/warehouse-robotics/pull/438))
 - **C++ drive client:** connecting to a drive daemon that does not answer stops after the configured time. A wrong address or port gives an error with the original text, and `tcp://[::1]:7700` is accepted. An IPv6 address without brackets is refused. The time for the name lookup is not limited. Tested without a real drive. (xxyy2024, [#551](https://github.com/valtoryn/warehouse-robotics/pull/551))
 
-HTTP API and server
+HTTP API, server and web pages
 
+- **Operations panel:** the severity `LOW` shows a message instead of an old list of notifications, and a failed request is shown with its name. The forecast tab is now called "Forecasts". (evgeniia-dev, [#631](https://github.com/valtoryn/warehouse-robotics/pull/631))
+- **Stock panel of the 3D view:** the Replenish button shows how many units fit and is disabled when the shelf is full, and the message reports what was really added. (evgeniia-dev, [#633](https://github.com/valtoryn/warehouse-robotics/pull/633))
 - A request with a robot id, start node or SKU that is not text is refused before anything changes. Before, such a robot id could make later requests fail with 500. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
 - A maintenance fault or service job for an unknown robot returns 404, and an id that is not text returns 400. Before, both were recorded. (tsomoore, [#364](https://github.com/valtoryn/warehouse-robotics/pull/364))
 - Adding an SKU that already exists returns 409 and leaves the stored item unchanged. Before, it replaced the name and the quantity. (xxyy2024, [#456](https://github.com/valtoryn/warehouse-robotics/pull/456))
