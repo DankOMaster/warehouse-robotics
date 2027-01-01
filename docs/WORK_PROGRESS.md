@@ -4,6 +4,15 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2027-01-01: review of the hardware adapter, the operations panel and the forecasts
+
+The three large changes of panditbhavik15 ([#601](https://github.com/valtoryn/warehouse-robotics/pull/601), [#602](https://github.com/valtoryn/warehouse-robotics/pull/602), [#603](https://github.com/valtoryn/warehouse-robotics/pull/603)) were reviewed after their merge. No hardware was used.
+
+- How: the new modules were read, then used with a real order service, the HTTP server, the simulated driver and a small test server. The comments of the review bot were checked one by one, and only what could be reproduced on `main` was filed.
+- What held up: roles and filters of the new routes are checked, the new panels escape their text, and the earlier CANopen corrections are intact.
+- Found: 21 new issues, [#609](https://github.com/valtoryn/warehouse-robotics/issues/609) to [#629](https://github.com/valtoryn/warehouse-robotics/issues/629), in steps 1.1 to 1.7 and 6.5 of the roadmap. The most important are a stop that does not reach the driver ([#610](https://github.com/valtoryn/warehouse-robotics/issues/610)), a motion gate that accepts an old message ([#609](https://github.com/valtoryn/warehouse-robotics/issues/609)), and pages that answer 500 in normal use ([#616](https://github.com/valtoryn/warehouse-robotics/issues/616), [#617](https://github.com/valtoryn/warehouse-robotics/issues/617)).
+- [#527](https://github.com/valtoryn/warehouse-robotics/issues/527) now also lists the parts of these changes that the running fleet does not use.
+
 ## 2026-12-31: contributor changes and reviews
 
 - kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. The filters of the fulfillment routes and the layout export followed in [#594](https://github.com/valtoryn/warehouse-robotics/pull/594).
