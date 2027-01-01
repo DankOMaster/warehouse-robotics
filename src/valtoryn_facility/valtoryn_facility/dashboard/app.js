@@ -104,6 +104,7 @@
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
+      signal: options.signal,
     });
     const text = await resp.text();
     let data = {};
@@ -2879,6 +2880,8 @@
     resetPollingTimer();
   }
 
+  let opsRequestId = 0;
+
   async function fetchEnterpriseOps() {
     state.lastOpsFetchAt = Date.now();
     const q = new URLSearchParams();
@@ -2897,20 +2900,41 @@
     if (fromT) q.set("from_t", fromT);
     if (toT) q.set("to_t", toT);
     const qs = q.toString() ? `?${q.toString()}` : "";
-    try {
-      const [ovRes, incRes, slaRes, ntfRes] = await Promise.all([
-        apiFetch(`/v2/ops/overview${qs}`),
-        apiFetch(`/v2/ops/incidents${qs}`),
-        apiFetch(`/v2/ops/sla${zone || oid || fromT || toT ? qs : ""}`),
-        apiFetch(`/v2/ops/notifications${sev ? `?severity=${encodeURIComponent(sev === "MEDIUM" ? "WARNING" : sev)}` : ""}`),
-      ]);
-      if (ovRes.ok) state.opsOverview = ovRes.data;
-      if (incRes.ok) state.opsIncidents = incRes.data.incidents || [];
-      if (slaRes.ok) state.opsSla = slaRes.data;
-      if (ntfRes.ok) state.opsNotifications = ntfRes.data.notifications || [];
-      renderEnterpriseOps();
-    } catch {
-      // Keep dashboard responsive if ops endpoints are unavailable.
+    const requestId = ++opsRequestId;
+    const level = sev === "MEDIUM" ? "WARNING" : sev;
+    const supported = !level || ["INFO", "WARNING", "HIGH", "CRITICAL"].includes(level);
+    const fetchOps = (path) =>
+      apiFetch(path, { signal: AbortSignal.timeout(5000) });
+    const results = await Promise.allSettled([
+      fetchOps(`/v2/ops/overview${qs}`),
+      fetchOps(`/v2/ops/incidents${qs}`),
+      fetchOps(`/v2/ops/sla${zone || oid || fromT || toT ? qs : ""}`),
+      supported ? fetchOps(`/v2/ops/notifications${level ? `?severity=${level}` : ""}`) : null,
+    ]);
+    if (requestId !== opsRequestId) return;
+
+    const failed = [];
+    function readResult(result, label) {
+      if (result.status === "fulfilled" && result.value?.ok) return result.value.data;
+      failed.push(label);
+      return null;
+    }
+
+    state.opsOverview = readResult(results[0], "overview");
+    state.opsIncidents = readResult(results[1], "incidents")?.incidents || [];
+    state.opsSla = readResult(results[2], "SLA");
+    state.opsNotifications = supported
+      ? readResult(results[3], "notifications")?.notifications || []
+      : [];
+    renderEnterpriseOps();
+
+    if (!supported) {
+      $("ops-notifications-list").textContent = "Notifications do not support this severity.";
+    }
+    if (failed.length) {
+      showBanner("ops-feedback", "err", `Could not load: ${failed.join(", ")}. Try Refresh.`);
+    } else {
+      hideBanner("ops-feedback");
     }
   }
 

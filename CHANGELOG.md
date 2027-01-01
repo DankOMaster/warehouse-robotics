@@ -25,6 +25,14 @@ No physical hardware has been validated by these changes; the E3 and E4 evidence
 
 All of this was tested in software and in the fleet simulator only.
 
+### Added: hardware adapter, operations panel and forecasts (panditbhavik15)
+
+These three additions have open defects, see [known gaps](#known-gaps). Do not rely on them yet.
+
+- **Hardware adapter:** drivers can be exchanged behind one interface, with a simulated driver and a client for the drive daemon, a connection manager, two checks (`tools/check_hardware_profile.py` and `tools/run_hil_suite.py`) and a robot configuration for tests. See [hardware integration](docs/engineering/HARDWARE_INTEGRATION_AND_HIL.md). Tested with simulated and virtual drives only. ([#601](https://github.com/valtoryn/warehouse-robotics/pull/601))
+- **Operations panel:** target times per priority, incidents with a history, notifications and attempts to solve an incident, on the Operator tab and under `/api/v1/v2/ops/`. See [operations and SLA](docs/engineering/ENTERPRISE_OPERATIONS_AND_SLA.md). ([#602](https://github.com/valtoryn/warehouse-robotics/pull/602))
+- **Forecasts:** simple statistical forecasts of orders and work, a capacity estimate, a check for unusual values and recommendations, on a new tab and under `/api/v1/v2/predictive/`. Nothing was compared with data of a real warehouse. See [predictive intelligence](docs/engineering/PREDICTIVE_WAREHOUSE_INTELLIGENCE.md). ([#603](https://github.com/valtoryn/warehouse-robotics/pull/603))
+
 ### Changed: check these if you use the API, the gateway or the tools
 
 - **Simulated battery:** a robot that carries a load uses 1.35 times more energy per metre, so simulated robots charge more often. (panditbhavik15, [#463](https://github.com/valtoryn/warehouse-robotics/pull/463))
@@ -58,6 +66,7 @@ All of this was tested in software and in the fleet simulator only.
 
 Orders and fleet
 
+- A task for an unknown robot or an unknown SKU returns 400 and creates no order. A customer order is checked completely before its first task is created, and a custom scenario with an unknown SKU no longer resets the running simulation. (Djekia, [#458](https://github.com/valtoryn/warehouse-robotics/pull/458))
 - **Paused robots and maintenance:** a robot that was paused before its maintenance stays paused afterwards, and releasing an emergency stop no longer lets a robot leave during maintenance. The Maintenance panel shows the message of a refused request. (DankOMaster, [#422](https://github.com/valtoryn/warehouse-robotics/pull/422))
 - A cancelled order stays cancelled. Clearing tasks or cancelling a customer order used to leave it in the queue, and it was dispatched later. ([#276](https://github.com/valtoryn/warehouse-robotics/pull/276))
 - The total distance of a robot and of the fleet counts every trip. Before, it held only the last trip of each robot, so the 3D fleet view and the fulfillment benchmark showed too little. (h55n, [#485](https://github.com/valtoryn/warehouse-robotics/pull/485))
@@ -72,6 +81,7 @@ Orders and fleet
 
 Fleet modules that the running fleet does not use yet
 
+- **Mission checkpoints:** a completed or failed mission can no longer be confirmed again, which sent it back to the pickup. Only an interrupted mission or an uncertain load can be confirmed. (Djekia, [#606](https://github.com/valtoryn/warehouse-robotics/pull/606))
 - **Recovery:** a robot becomes available only when its health, its communication and its position are confirmed. Before, missing answers counted as good. (Anand0295, [#532](https://github.com/valtoryn/warehouse-robotics/pull/532))
 - **Charging decision:** a station out of reach is not recommended, the reserve counts, and driving time and waiting time are compared together. The speed for this is an estimate, `travel_speed_mps`. (Anand0295, [#539](https://github.com/valtoryn/warehouse-robotics/pull/539))
 - **Customer orders:** a cancelled order cannot become fulfilled, and a fulfilled one cannot be cancelled. (Anand0295, [#531](https://github.com/valtoryn/warehouse-robotics/pull/531))
@@ -85,8 +95,10 @@ Fleet modules that the running fleet does not use yet
 - **CANopen error reset:** an emergency message that means "error reset" (code `0x00xx`) no longer sets a fault. It does not clear one either: the next status word of the drive decides. Tested on the virtual bus only. (blazze-dev, [#438](https://github.com/valtoryn/warehouse-robotics/pull/438))
 - **C++ drive client:** connecting to a drive daemon that does not answer stops after the configured time. A wrong address or port gives an error with the original text, and `tcp://[::1]:7700` is accepted. An IPv6 address without brackets is refused. The time for the name lookup is not limited. Tested without a real drive. (xxyy2024, [#551](https://github.com/valtoryn/warehouse-robotics/pull/551))
 
-HTTP API and server
+HTTP API, server and web pages
 
+- **Operations panel:** the severity `LOW` shows a message instead of an old list of notifications, and a failed request is shown with its name. The forecast tab is now called "Forecasts". (evgeniia-dev, [#631](https://github.com/valtoryn/warehouse-robotics/pull/631))
+- **Stock panel of the 3D view:** the Replenish button shows how many units fit and is disabled when the shelf is full, and the message reports what was really added. (evgeniia-dev, [#633](https://github.com/valtoryn/warehouse-robotics/pull/633))
 - A request with a robot id, start node or SKU that is not text is refused before anything changes. Before, such a robot id could make later requests fail with 500. ([#356](https://github.com/valtoryn/warehouse-robotics/pull/356))
 - A maintenance fault or service job for an unknown robot returns 404, and an id that is not text returns 400. Before, both were recorded. (tsomoore, [#364](https://github.com/valtoryn/warehouse-robotics/pull/364))
 - Adding an SKU that already exists returns 409 and leaves the stored item unchanged. Before, it replaced the name and the quantity. (xxyy2024, [#456](https://github.com/valtoryn/warehouse-robotics/pull/456))
@@ -98,6 +110,7 @@ HTTP API and server
 - The API server lets more connections wait when many arrive at once. On macOS, some of them were reset before. (xxyy2024, [#360](https://github.com/valtoryn/warehouse-robotics/pull/360))
 - A number that is too large for a decimal field returns 400 for more fields, for example `battery`, `eta_seconds` and `time`. Before, it returned 500 there. A number with more than 4,300 digits still returns 500 ([#564](https://github.com/valtoryn/warehouse-robotics/issues/564)). (Nandanaaaah, [#561](https://github.com/valtoryn/warehouse-robotics/pull/561))
 - Wrong query parameters return 400 with the name of the parameter. Before, some were ignored and some returned 500. A `limit` outside its range is refused instead of changed, for example `/v2/inventory/movements?limit=201` and `/v2/replay/frames?limit=361`. `low_stock` accepts only `true`, `false`, `1` and `0`. An unknown `status`, `priority` or `type` filter of the fulfillment routes and an unknown `format` of the layout export are refused too. (kragent66-glitch, [#590](https://github.com/valtoryn/warehouse-robotics/pull/590), [#594](https://github.com/valtoryn/warehouse-robotics/pull/594))
+- **Server log:** when a request fails with 500, the log also shows the file and line of the error. Every line of it starts with the request id. The answer to the client is unchanged. (Saksham576, [#599](https://github.com/valtoryn/warehouse-robotics/pull/599))
 - An empty, missing or unreadable token file stops the server with one clear line. (osamaPY, [#355](https://github.com/valtoryn/warehouse-robotics/pull/355))
 
 ROS 2 and simulation
@@ -134,7 +147,9 @@ Tools
 - A lane reservation with an infinite end time makes the state unreadable for the control page ([#570](https://github.com/valtoryn/warehouse-robotics/issues/570)).
 - A robot that goes offline in the simulator while it makes way for another robot drives on through lanes that were already released ([#568](https://github.com/valtoryn/warehouse-robotics/issues/568)).
 - The additions from [#555](https://github.com/valtoryn/warehouse-robotics/pull/555) to [#560](https://github.com/valtoryn/warehouse-robotics/pull/560) (recovery and traffic routes, battery profiles, order batches, layout comparison, incident analysis) are new and have open defects ([#569](https://github.com/valtoryn/warehouse-robotics/issues/569) to [#585](https://github.com/valtoryn/warehouse-robotics/issues/585)). Reported traffic incidents do not change the routes of the robots ([#575](https://github.com/valtoryn/warehouse-robotics/issues/575)). `POST /api/v1/recovery/trigger` treats a missing confirmation as given, so send `health_ok`, `comms_ok` and `position_confirmed` as `true` or `false` every time ([#569](https://github.com/valtoryn/warehouse-robotics/issues/569)).
-- The hardware layer `hardware_hal.py` is not connected either. Its hardware adapter confirms a move command although nothing is connected ([#586](https://github.com/valtoryn/warehouse-robotics/issues/586)).
+- The hardware layer `hardware_hal.py` is not connected either. Its hardware adapter confirms a move command although nothing is connected ([#586](https://github.com/valtoryn/warehouse-robotics/issues/586)). With a driver, a stop or a pause does not reach it ([#610](https://github.com/valtoryn/warehouse-robotics/issues/610)), and moves that are too fast or never sent are confirmed ([#611](https://github.com/valtoryn/warehouse-robotics/issues/611)).
+- The motion gate for simulation accepts an old message whose time was in the future, for up to one second around that time ([#609](https://github.com/valtoryn/warehouse-robotics/issues/609)).
+- The operations routes answer 500 while one robot is stopped on its own ([#616](https://github.com/valtoryn/warehouse-robotics/issues/616)), and most predictive routes answer 500 after the first order ([#617](https://github.com/valtoryn/warehouse-robotics/issues/617)). Failed orders count as delivered in time ([#619](https://github.com/valtoryn/warehouse-robotics/issues/619)), the reported throughput is always 0 ([#618](https://github.com/valtoryn/warehouse-robotics/issues/618)), and the forecasts use an unfinished hour ([#626](https://github.com/valtoryn/warehouse-robotics/issues/626)). The other defects are [#620](https://github.com/valtoryn/warehouse-robotics/issues/620) to [#628](https://github.com/valtoryn/warehouse-robotics/issues/628).
 - A robot that waits at an obstacle and is then paused or sent to maintenance drives on in the simulator when the obstacle is removed ([#472](https://github.com/valtoryn/warehouse-robotics/issues/472)).
 - With a database file, new stock movements overwrite old ones when more than 200 were stored before a restart ([#471](https://github.com/valtoryn/warehouse-robotics/issues/471)).
 - The gateway does not follow the route of a VDA 5050 order. It plans its own way from the first to the last node, and reports an order that returns to its start as completed without driving ([#363](https://github.com/valtoryn/warehouse-robotics/issues/363)).

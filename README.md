@@ -32,7 +32,7 @@ _2D control room (`/`). Same setup at 4x speed; the "SIMULATION" badge shows tha
 - **Order API and web pages:** a standard-library HTTP API with idempotency, bearer-token scopes (`wms`, `operator`, `gateway:<robot_id>`, `admin`), TLS, rate limiting and audit logging; a control room, a WMS dispatcher and a 3D fleet view. See [Web interfaces and API](docs/architecture/WEB_INTERFACES_AND_API.md).
 - **External fleet integration:** VDA 5050 v3 exporters and an MQTT gateway with inbound orders and instant actions, tested against an embedded broker and a Mosquitto container. No live fleet master has been tested.
 - **Drive development:** a CiA 402 codec, virtual CAN bus and drive model, a TCP drive daemon, a C++ ROS hardware client, a bounded connection manager, a TCP `DriveDaemonTcpDriver`, capability discovery, robot hardware profiles, and a tiered HIL test runner (`tools/run_hil_suite.py`), exercised only against the virtual bus.
-- **Predictive warehouse intelligence:** warehouse-scoped SQLite data pipeline, multi-horizon statistical demand forecasting with chronological holdout evaluation and confidence intervals, advisory fleet capacity planning, 8-category bottleneck risk scoring, 9-signal robust anomaly detection, 9-category recommendation lifecycle, multi-warehouse comparison, `/api/v1/v2/predictive/*` APIs, and an **AI Intelligence** dashboard tab (software simulation baselines only; no physical dataset validation).
+- **Predictive warehouse intelligence:** statistical forecasts of orders and work, a capacity estimate, a check for unusual values and recommendations. New, with [known defects](CHANGELOG.md#known-gaps), and not compared with data of a real warehouse.
 
 ## Quick start
 

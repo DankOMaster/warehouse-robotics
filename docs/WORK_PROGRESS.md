@@ -4,11 +4,29 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2027-01-01: contributor changes
+
+- evgeniia-dev renamed the forecast tab to "Forecasts" and made the operations panel show failed requests ([#631](https://github.com/valtoryn/warehouse-robotics/pull/631)). Checked in a browser with the simulator and with one request that was made to fail. The Node test of this change now runs with the Python tests.
+- evgeniia-dev corrected the Replenish button of the 3D view ([#633](https://github.com/valtoryn/warehouse-robotics/pull/633)). Checked in a browser with the simulator: 20 units, then 18, then a full shelf.
+- Djekia added checks for unknown robots and stock items to new tasks, customer orders and custom scenarios ([#458](https://github.com/valtoryn/warehouse-robotics/pull/458)), and a finished mission can no longer be confirmed again ([#606](https://github.com/valtoryn/warehouse-robotics/pull/606)).
+- After #458, a restored task whose stock item no longer exists took the item of its pickup place. The first correction ([#634](https://github.com/valtoryn/warehouse-robotics/pull/634)) removed the item from the task, but the pickup then still took the stock of the other item. Now the task keeps the name of its old item, and a simulated delivery in the tests changes no stock.
+- The Node test of the Replenish button is not part of the automatic checks yet.
+
+## 2027-01-01: review of the hardware adapter, the operations panel and the forecasts
+
+The three large changes of panditbhavik15 ([#601](https://github.com/valtoryn/warehouse-robotics/pull/601), [#602](https://github.com/valtoryn/warehouse-robotics/pull/602), [#603](https://github.com/valtoryn/warehouse-robotics/pull/603)) were reviewed after their merge. No hardware was used.
+
+- How: the new modules were read, then used with a real order service, the HTTP server, the simulated driver and a small test server. The comments of the review bot were checked one by one, and only what could be reproduced on `main` was filed.
+- What held up: roles and filters of the new routes are checked, the new panels escape their text, and the earlier CANopen corrections are intact.
+- Found: 21 new issues, [#609](https://github.com/valtoryn/warehouse-robotics/issues/609) to [#629](https://github.com/valtoryn/warehouse-robotics/issues/629), in steps 1.1 to 1.7 and 6.5 of the roadmap. The most important are a stop that does not reach the driver ([#610](https://github.com/valtoryn/warehouse-robotics/issues/610)), a motion gate that accepts an old message ([#609](https://github.com/valtoryn/warehouse-robotics/issues/609)), and pages that answer 500 in normal use ([#616](https://github.com/valtoryn/warehouse-robotics/issues/616), [#617](https://github.com/valtoryn/warehouse-robotics/issues/617)).
+- [#527](https://github.com/valtoryn/warehouse-robotics/issues/527) now also lists the parts of these changes that the running fleet does not use.
+
 ## 2026-12-31: contributor changes and reviews
 
 - kragent66-glitch made the API refuse wrong query parameters with 400 ([#590](https://github.com/valtoryn/warehouse-robotics/pull/590)). A review with 26 more unusual values found no server error. The filters of the fulfillment routes and the layout export followed in [#594](https://github.com/valtoryn/warehouse-robotics/pull/594).
 - blazze-dev corrected the handling of CANopen error reset messages ([#438](https://github.com/valtoryn/warehouse-robotics/pull/438)), which fixes audit finding `DRV-04`. Virtual bus only.
 - xxyy2024 added tests for the end of the task executor when it waits for its start ([#597](https://github.com/valtoryn/warehouse-robotics/pull/597)). In separate builds with ROS 2 Jazzy the tests failed when the shutdown call was missing or came too early.
+- Saksham576 added the place of an unexpected error to the server log ([#599](https://github.com/valtoryn/warehouse-robotics/pull/599)).
 
 ## 2026-12-31: audit of the new fleet code
 

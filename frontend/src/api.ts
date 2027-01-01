@@ -110,7 +110,7 @@ export const api = {
     unit_weight_kg: number;
   }) => request('/v2/inventory/items', { method: 'POST', body: JSON.stringify(body) }),
   replenishItem: (sku: string, quantity = 20) =>
-    request('/v2/inventory/replenish', { method: 'POST', body: JSON.stringify({ sku, quantity }) }),
+    request<{ added: number }>('/v2/inventory/replenish', { method: 'POST', body: JSON.stringify({ sku, quantity }) }),
   sendAssistant: (prompt: string) =>
     request<{ ok: boolean; mode: string; intent: string; message: string; actions: string[]; data: unknown }>(
       '/v2/assistant',

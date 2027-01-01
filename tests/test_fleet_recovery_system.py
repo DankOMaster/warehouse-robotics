@@ -111,6 +111,106 @@ class MissionCheckpointTests(unittest.TestCase):
         with self.assertRaises(CheckpointError):
             store.advance("t-2", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=1.0, version=1)
 
+    def test_reconcile_refused_unless_checkpoint_requires_confirmation(self) -> None:
+        path_to_completed = [
+            MissionStage.EN_ROUTE_TO_PICKUP,
+            MissionStage.AT_PICKUP,
+            MissionStage.PICKED_UP,
+            MissionStage.EN_ROUTE_TO_DROPOFF,
+            MissionStage.AT_DROPOFF,
+            MissionStage.DROPPED_OFF,
+            MissionStage.COMPLETED,
+        ]
+
+        def checkpoint_at(target: MissionStage):
+            store = CheckpointStore()
+            store.create("t-3", "r1", "pick_1", "drop_1", now=0.0)
+            if target is MissionStage.ASSIGNED:
+                pass
+            elif target is MissionStage.FAILED:
+                store.advance("t-3", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=1.0)
+                store.advance("t-3", "r1", MissionStage.FAILED, now=2.0)
+            elif target is MissionStage.RECONCILIATION_REQUIRED:
+                store.advance("t-3", "r1", MissionStage.EN_ROUTE_TO_PICKUP, now=1.0)
+                store.record_interruption("t-3", "r1", "TASK_EXECUTION_TIMEOUT", now=2.0, is_timeout=True)
+            else:
+                for step in path_to_completed[: path_to_completed.index(target) + 1]:
+                    store.advance("t-3", "r1", step, now=1.0)
+            cp = store.get("t-3")
+            assert cp is not None
+            return store, cp
+
+        for stage in MissionStage:
+            with self.subTest(stage=stage.value):
+                store, cp = checkpoint_at(stage)
+                self.assertEqual(cp.stage, stage)
+                before = cp.to_dict()
+                if stage is MissionStage.RECONCILIATION_REQUIRED:
+                    resolved = store.reconcile(
+                        "t-3", 99.0,
+                        pickup_confirmed=True, dropoff_confirmed=False, confirmed_node="pick_1",
+                    )
+                    self.assertEqual(resolved.stage, MissionStage.EN_ROUTE_TO_DROPOFF)
+                    self.assertFalse(resolved.requires_reconciliation)
+                    self.assertGreater(resolved.version, before["version"])
+                else:
+                    with self.assertRaises(CheckpointError) as ctx:
+                        store.reconcile(
+                            "t-3", 99.0,
+                            pickup_confirmed=True, dropoff_confirmed=False, confirmed_node="pick_1",
+                        )
+                    if stage in (MissionStage.COMPLETED, MissionStage.FAILED):
+                        self.assertIn(stage.value, str(ctx.exception))
+                    self.assertEqual(store.get("t-3").to_dict(), before)
+
+    def test_reconcile_after_interruption_and_late_second_call(self) -> None:
+        paths = {
+            MissionStage.ASSIGNED: [],
+            MissionStage.EN_ROUTE_TO_PICKUP: [MissionStage.EN_ROUTE_TO_PICKUP],
+            MissionStage.AT_PICKUP: [MissionStage.EN_ROUTE_TO_PICKUP, MissionStage.AT_PICKUP],
+            MissionStage.PICKED_UP: [
+                MissionStage.EN_ROUTE_TO_PICKUP, MissionStage.AT_PICKUP, MissionStage.PICKED_UP,
+            ],
+            MissionStage.EN_ROUTE_TO_DROPOFF: [
+                MissionStage.EN_ROUTE_TO_PICKUP, MissionStage.AT_PICKUP,
+                MissionStage.PICKED_UP, MissionStage.EN_ROUTE_TO_DROPOFF,
+            ],
+            MissionStage.AT_DROPOFF: [
+                MissionStage.EN_ROUTE_TO_PICKUP, MissionStage.AT_PICKUP,
+                MissionStage.PICKED_UP, MissionStage.EN_ROUTE_TO_DROPOFF, MissionStage.AT_DROPOFF,
+            ],
+        }
+        outcomes = [
+            (True, False, MissionStage.EN_ROUTE_TO_DROPOFF),
+            (True, True, MissionStage.DROPPED_OFF),
+            (False, False, MissionStage.EN_ROUTE_TO_PICKUP),
+        ]
+        for interrupted_stage, path in paths.items():
+            for pickup_confirmed, dropoff_confirmed, expected in outcomes:
+                with self.subTest(stage=interrupted_stage.value, pickup=pickup_confirmed, dropoff=dropoff_confirmed):
+                    store = CheckpointStore()
+                    store.create("t-4", "r1", "pick_1", "drop_1", now=0.0)
+                    for step_index, step in enumerate(path, 1):
+                        store.advance("t-4", "r1", step, now=float(step_index))
+                    store.record_interruption("t-4", "r1", "TASK_EXECUTION_TIMEOUT", now=10.0, is_timeout=True)
+                    self.assertEqual(store.get("t-4").stage, MissionStage.RECONCILIATION_REQUIRED)
+                    cp = store.reconcile(
+                        "t-4", 11.0,
+                        pickup_confirmed=pickup_confirmed,
+                        dropoff_confirmed=dropoff_confirmed,
+                        confirmed_node="pick_1",
+                    )
+                    self.assertEqual(cp.stage, expected)
+                    self.assertFalse(cp.requires_reconciliation)
+                    before = cp.to_dict()
+                    with self.assertRaises(CheckpointError):
+                        store.reconcile(
+                            "t-4", 12.0,
+                            pickup_confirmed=not pickup_confirmed,
+                            dropoff_confirmed=False,
+                            confirmed_node="drop_1",
+                        )
+                    self.assertEqual(store.get("t-4").to_dict(), before)
 
 class RecoveryPolicyTests(unittest.TestCase):
     def test_all_five_recovery_strategies(self) -> None:
