@@ -88,6 +88,14 @@ class OrderBatchingTests(unittest.TestCase):
         self.assertEqual(len(batches), 1)
         self.assertEqual(len(infeasible), 2)
 
+        slight = plan_order_batches(
+            [BatchTask("slight", "p1", "d1", payload_kg=100.0004, priority=1)],
+            policy,
+        )
+        self.assertEqual(len(slight.unbatchable), 1)
+        self.assertIn("100.0004", slight.unbatchable[0].reason)
+        self.assertIn("100.0", slight.unbatchable[0].reason)
+
 
 class HungarianAndFairnessTests(unittest.TestCase):
     def test_hungarian_beats_greedy_on_classic_matrix(self) -> None:
@@ -203,6 +211,25 @@ class AllocationApiTests(unittest.TestCase):
             )
             self.assertEqual(st, 400)
             self.assertEqual(bad_weight["error"]["code"], "INVALID_REQUEST")
+
+            for malformed in ([None], [[]], ["x"]):
+                st, err_body = self._req(
+                    base, "POST", "/api/v1/allocation/batch", "op-tok",
+                    {"tasks": malformed},
+                )
+                self.assertEqual(st, 400)
+                self.assertEqual(err_body["error"]["code"], "INVALID_REQUEST")
+
+            st, huge_weight = self._req(
+                base, "POST", "/api/v1/allocation/batch", "op-tok",
+                {
+                    "tasks": [
+                        {"task_id": "huge", "pickup_node": "pick_1", "dropoff_node": "drop_1", "payload_kg": 10**400},
+                    ],
+                },
+            )
+            self.assertEqual(st, 400)
+            self.assertEqual(huge_weight["error"]["code"], "INVALID_REQUEST")
 
             st, opt = self._req(
                 base, "POST", "/api/v1/allocation/optimize", "op-tok",

@@ -149,26 +149,12 @@ class BatchPlan:
     unbatchable: list[UnbatchableTask] = field(default_factory=list)
 
 
-def _validate_task_payload(task: BatchTask) -> None:
-    if (
-        isinstance(task.payload_kg, bool)
-        or not isinstance(task.payload_kg, (int, float))
-        or not math.isfinite(task.payload_kg)
-        or task.payload_kg < 0.0
-    ):
-        raise ValueError(
-            f"task {task.task_id!r} has invalid payload_kg {task.payload_kg!r}: must be a finite number >= 0"
-        )
-
-
 def plan_order_batches(
     tasks: list[BatchTask],
     policy: BatchPolicyConfig | None = None,
 ) -> BatchPlan:
     """Deterministically group compatible tasks and separate overweight infeasible tasks."""
     cfg = policy or BatchPolicyConfig()
-    for task in tasks:
-        _validate_task_payload(task)
 
     # Urgent tasks first as solo batches so they are never delayed for batching.
     ordered = sorted(
@@ -191,7 +177,7 @@ def plan_order_batches(
                     task_id=task.task_id,
                     payload_kg=task.payload_kg,
                     status="not_possible",
-                    reason=f"payload_kg ({task.payload_kg:g}) exceeds max_payload_kg ({cfg.max_payload_kg:g})",
+                    reason=f"payload_kg ({task.payload_kg}) exceeds max_payload_kg ({cfg.max_payload_kg})",
                 )
             )
             continue

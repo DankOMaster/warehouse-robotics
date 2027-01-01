@@ -21,6 +21,8 @@ def create_order_batches(service: Any, body: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw_tasks, list):
         raise ApiError(400, "INVALID_REQUEST", "'tasks' must be a list")
     raw_policy = body.get("policy") or {}
+    if not isinstance(raw_policy, dict):
+        raise ApiError(400, "INVALID_REQUEST", "'policy' must be an object")
     try:
         raw_max_payload = raw_policy.get("max_payload_kg", 100.0)
         if isinstance(raw_max_payload, bool):
@@ -35,6 +37,8 @@ def create_order_batches(service: Any, body: dict[str, Any]) -> dict[str, Any]:
         )
         tasks = []
         for item in raw_tasks:
+            if not isinstance(item, dict):
+                raise ValueError("each task must be an object")
             raw_payload = item.get("payload_kg", 0.0)
             if isinstance(raw_payload, bool):
                 raise ValueError("payload_kg must be a number, not bool")
@@ -54,7 +58,7 @@ def create_order_batches(service: Any, body: dict[str, Any]) -> dict[str, Any]:
                     dropoff_xy=(float(item.get("dropoff_x", 0.0)), float(item.get("dropoff_y", 0.0))),
                 )
             )
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, OverflowError, TypeError, ValueError) as exc:
         raise ApiError(400, "INVALID_REQUEST", f"invalid batch request: {exc}") from exc
 
     plan = plan_order_batches(tasks, policy)
