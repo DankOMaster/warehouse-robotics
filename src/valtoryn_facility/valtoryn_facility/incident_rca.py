@@ -64,6 +64,11 @@ def validate_telemetry_sample(sample: RobotTelemetrySample) -> list[str]:
     return errors
 
 
+def _load_score(pct: float) -> float:
+    """100 up to 75 % load, then down to 0 at 95 %; a busy computer is not a fault."""
+    return round(max(0.0, min(100.0, (95.0 - pct) * 5.0)), 1)
+
+
 def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
     """Deterministically classify robot health with per-component explanations."""
     errors = validate_telemetry_sample(sample)
@@ -98,7 +103,7 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
             "reasons": ["insufficient telemetry data (no measurements)"],
         }
 
-    # Component scores in [0, 100] with documented weights (normalized over measured signals).
+    # Normalize weights over measured signals so absent optional telemetry does not penalize healthy robots.
     components: dict[str, float] = {}
     weights: dict[str, float] = {}
     reasons: list[str] = []
@@ -136,7 +141,7 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
             reasons.append(f"reduced task success rate ({sample.task_success_rate:.0%})")
 
     if sample.cpu_pct is not None:
-        components["cpu"] = round(100.0 - float(sample.cpu_pct), 1)
+        components["cpu"] = _load_score(sample.cpu_pct)
         weights["cpu"] = 0.10
         if sample.cpu_pct >= 95.0:
             reasons.append(f"critical CPU usage ({sample.cpu_pct:.1f}%)")
@@ -144,7 +149,7 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
             reasons.append(f"high CPU usage ({sample.cpu_pct:.1f}%)")
 
     if sample.memory_pct is not None:
-        components["memory"] = round(100.0 - float(sample.memory_pct), 1)
+        components["memory"] = _load_score(sample.memory_pct)
         weights["memory"] = 0.10
         if sample.memory_pct >= 95.0:
             reasons.append(f"critical memory usage ({sample.memory_pct:.1f}%)")
@@ -161,13 +166,13 @@ def evaluate_robot_health(sample: RobotTelemetrySample) -> dict[str, Any]:
     overall = sum(components[k] * weights[k] for k in components) / total_w
     overall = round(max(0.0, min(100.0, overall)), 1)
 
-    has_critical_reason = any("critical" in r.lower() for r in reasons)
     if (
         overall < 45.0
-        or has_critical_reason
         or (sample.battery_pct is not None and sample.battery_pct <= 15.0)
         or (sample.nav_failure_rate is not None and sample.nav_failure_rate >= 0.60)
         or (sample.task_success_rate is not None and sample.task_success_rate <= 0.25)
+        or (sample.cpu_pct is not None and sample.cpu_pct >= 95.0)
+        or (sample.memory_pct is not None and sample.memory_pct >= 95.0)
     ):
         state = UnifiedHealthState.CRITICAL
     elif overall < 65.0 or (sample.task_success_rate is not None and sample.task_success_rate < 0.50):
