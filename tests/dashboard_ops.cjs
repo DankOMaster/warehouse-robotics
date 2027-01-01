@@ -14,7 +14,13 @@ async function api(path) {
     if (failure === "network") throw Error("offline");
     if (failure === "slow") await new Promise(resolve => { release = resolve; });
   }
-  return {ok:true,data:{notifications:[path],incidents:[path]}};
+  return {
+    ok: true,
+    data: {
+      notifications: ["notification:" + path],
+      incidents: ["incident:" + path],
+    },
+  };
 }
 const run = Function("state","$","apiFetch","renderEnterpriseOps","showBanner","hideBanner",
   code+"\nreturn fetchEnterpriseOps;")(state,get,api,()=>{list.textContent=""},(id,kind,msg)=>{message=msg},()=>{message=""});
@@ -25,7 +31,11 @@ const run = Function("state","$","apiFetch","renderEnterpriseOps","showBanner","
     await run();
     const level=severity==="MEDIUM"?"WARNING":severity;
     assert.deepEqual(calls.filter(p=>p.includes("notifications")),severity==="LOW"?[]:["/v2/ops/notifications"+(level?"?severity="+level:"")]);
-    assert.deepEqual(state.opsIncidents,["/v2/ops/incidents"+(severity?"?severity="+severity:"")]);
+    assert.deepEqual(state.opsIncidents,["incident:/v2/ops/incidents"+(severity?"?severity="+severity:"")]);
+    if (severity !== "LOW") {
+      const expected = "/v2/ops/notifications" + (level ? "?severity=" + level : "");
+      assert.deepEqual(state.opsNotifications, ["notification:" + expected]);
+    }
     if (severity==="LOW") {
       assert.deepEqual(state.opsNotifications,[]);
       assert.match(list.textContent,/severity/);
@@ -36,7 +46,7 @@ const run = Function("state","$","apiFetch","renderEnterpriseOps","showBanner","
     failure="";
     await run();
     assert.equal(message,"");
-    assert.equal(state.opsNotifications.length,1);
+    assert.deepEqual(state.opsNotifications, ["notification:/v2/ops/notifications?severity=HIGH"]);
     failure=type;
     await run();
     assert.match(message,/notifications/);
