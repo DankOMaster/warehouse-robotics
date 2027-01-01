@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from unittest import mock
+import uuid
 
 import rclpy
 from rclpy.parameter_client import AsyncParameterClient
@@ -64,7 +65,8 @@ class TaskExecutorLoopRateTest(unittest.TestCase):
                 encoding="utf-8",
             )
             # Keep discovery on this host and use a unique node so parallel runs cannot cross-talk.
-            node_name = f"task_executor_{Path(directory).name}"
+            # A temporary directory name can contain "__", which ROS does not accept in a name.
+            node_name = f"task_executor_{uuid.uuid4().hex}"
             ros_environment = {
                 **os.environ,
                 "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
