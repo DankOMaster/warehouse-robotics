@@ -91,6 +91,14 @@ class DashboardApiTests(unittest.TestCase):
             finally:
                 exc.close()
 
+    def test_dashboard_forecast_tab_and_ops_feedback(self) -> None:
+        status, html = self.request("GET", self.origin + "/", full_url=True)
+        self.assertEqual(status, 200)
+        self.assertIsInstance(html, str)
+        self.assertRegex(html, r'data-tab="intelligence"[^>]*>\s*Forecasts\s*</button>')
+        self.assertNotIn("AI Intelligence", html)
+        self.assertIn('id="ops-feedback"', html)
+
     def test_dashboard_static_assets_load_when_auth_enabled(self) -> None:
         for path, marker in (
             ("/", "Valtoryn Fleet Control Room"),
