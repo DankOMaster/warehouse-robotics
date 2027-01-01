@@ -86,12 +86,15 @@ class OperationsMixin(_Host):
         for o in p.get("orders", []):
             # The reset removed items that were added later; such a task runs without stock.
             sku = o.get("sku") if o.get("sku") in self.inventory.items else None
-            self.create_v2_task(
+            order = self.create_v2_task(
                 pickup_node=o["pickup_node"],
                 dropoff_node=o["dropoff_node"],
                 priority=int(o.get("priority", 1)),
                 sku=sku,
             )
+            if o.get("sku") and sku is None:
+                # Without an item, the task got the item of its pickup place.
+                self._order_sku.pop(order["order_id"], None)
         if p.get("global_estop"):
             self.trigger_estop("Restored from snapshot")
         self._log("snapshot", f"Restored snapshot '{snap.name}'")
