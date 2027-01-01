@@ -74,6 +74,21 @@ class TaskInputTests(ScopeTestBase):
         self.assertEqual(sorted(self.service.coordinator.robots), robots)
         self.assertEqual([order.order_id for order in self.service.coordinator.orders], orders)
 
+    def test_custom_item_does_not_break_a_snapshot_or_a_scenario(self) -> None:
+        twin = self.service.twin
+        item = {"sku": "CUSTOM-1", "name": "x", "location_node": "pick_1"}
+        add = lambda: self.request("POST", "/v2/inventory/items", item, headers=bearer(OPERATOR.token))[0]
+        self.assertEqual(add(), 201)
+        twin.create_v2_task(**ROUTE, sku="CUSTOM-1", auto_dispatch=False)
+        snapshot = twin.save_snapshot("a")["snapshot_id"]
+        robots = sorted(self.service.coordinator.robots)
+        scenario = {"name": "mine", "robots": [{"robot_id": "r_x"}], "tasks": [{**ROUTE, "sku": "CUSTOM-1"}]}
+        with self.assertRaisesRegex(ValueError, r"tasks\[0\]\.sku"):
+            twin.run_custom_scenario(scenario)
+        self.assertEqual(sorted(self.service.coordinator.robots), robots)
+        twin.restore_snapshot(snapshot)
+        self.assertEqual(len(self.service.coordinator.orders), 1)
+
     def test_model_refuses_unknown_ids_and_non_text_task_type(self) -> None:
         twin = self.service.twin
         for kwargs in (

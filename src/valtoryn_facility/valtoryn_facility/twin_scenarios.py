@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from .coordinator import FleetCoordinator
 from .dispatch import RobotState
+from .inventory import default_catalog_for_nodes
 from .scenarios import get_scenario
 from .twin_core import (
     DEFAULT_ROBOT_CAPS,
@@ -162,8 +163,10 @@ class ScenarioMixin(_Host):
             valid_edges=self.facility.edges,
         )
         # Before the reset, so that a refused scenario leaves the running simulation as it is.
+        # The reset brings back the standard catalog, so items added later do not count.
+        known = {item.sku for item in default_catalog_for_nodes(set(self.facility.nodes))}
         for index, task in enumerate(spec["tasks"]):
-            if task["sku"] and task["sku"].strip().upper() not in self.inventory.items:
+            if task["sku"] and task["sku"].strip().upper() not in known:
                 raise ValueError(f"tasks[{index}].sku unknown sku {task['sku']!r}")
         with self.service._lock:
             with self._lock:
