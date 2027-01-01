@@ -104,6 +104,7 @@
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
+      signal: options.signal,
     });
     const text = await resp.text();
     let data = {};
@@ -2902,11 +2903,13 @@
     const requestId = ++opsRequestId;
     const level = sev === "MEDIUM" ? "WARNING" : sev;
     const supported = !level || ["INFO", "WARNING", "HIGH", "CRITICAL"].includes(level);
+    const fetchOps = (path) =>
+      apiFetch(path, { signal: AbortSignal.timeout(5000) });
     const results = await Promise.allSettled([
-      apiFetch(`/v2/ops/overview${qs}`),
-      apiFetch(`/v2/ops/incidents${qs}`),
-      apiFetch(`/v2/ops/sla${zone || oid || fromT || toT ? qs : ""}`),
-      supported ? apiFetch(`/v2/ops/notifications${level ? `?severity=${level}` : ""}`) : null,
+      fetchOps(`/v2/ops/overview${qs}`),
+      fetchOps(`/v2/ops/incidents${qs}`),
+      fetchOps(`/v2/ops/sla${zone || oid || fromT || toT ? qs : ""}`),
+      supported ? fetchOps(`/v2/ops/notifications${level ? `?severity=${level}` : ""}`) : null,
     ]);
     if (requestId !== opsRequestId) return;
 
