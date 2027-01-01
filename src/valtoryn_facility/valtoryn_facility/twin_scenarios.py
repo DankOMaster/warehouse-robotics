@@ -157,6 +157,10 @@ class ScenarioMixin(_Host):
             valid_nodes=self.facility.nodes,
             valid_edges=self.facility.edges,
         )
+        # Before the reset, so that a refused scenario leaves the running simulation as it is.
+        for index, task in enumerate(spec["tasks"]):
+            if task["sku"] and task["sku"].strip().upper() not in self.inventory.items:
+                raise ValueError(f"tasks[{index}].sku unknown sku {task['sku']!r}")
         with self.service._lock:
             with self._lock:
                 self.reset_simulation(robot_count=len(spec["robots"]))

@@ -39,6 +39,8 @@ class CustomerOrderMixin(_Host):
             if not sku:
                 raise ValueError(f"item {position}: sku is required")
             inv = self.inventory.items.get(sku)
+            if inv is None:
+                raise ValueError(f"item {position}: unknown sku {sku!r}")
             pickup = str(entry.get("pickup_node") or (inv.location_node if inv else "pick_1"))
             drop = str(entry.get("dropoff_node") or default_drop)
             for label, node in (("pickup_node", pickup), ("dropoff_node", drop)):

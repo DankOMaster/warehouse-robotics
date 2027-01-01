@@ -55,7 +55,8 @@ class TaskMixin(_Host):
         if sku is not None:
             if not isinstance(sku, str):
                 raise ValueError("'sku' must be text")
-            if sku.strip().upper() not in self.inventory.items:
+            sku = sku.strip().upper()
+            if sku not in self.inventory.items:
                 raise ValueError(f"unknown sku {sku!r}")
         with self.service._lock:
             with self._lock:

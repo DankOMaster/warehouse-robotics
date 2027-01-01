@@ -51,6 +51,29 @@ class TaskInputTests(ScopeTestBase):
                 self.assertEqual(status, 201, payload)
                 self.assertIn("order_id", payload["order"])
 
+    def test_sku_with_spaces_is_stored_without_them(self) -> None:
+        status, payload = self.call({**ROUTE, "sku": " sku-101 ", "auto_dispatch": False})
+        self.assertEqual(status, 201, payload)
+        self.assertEqual(payload["order"]["sku"], "SKU-101")
+
+    def test_customer_order_with_an_unknown_sku_creates_no_task(self) -> None:
+        body = {"items": [{"sku": "SKU-101"}, {"sku": "NOPE-1"}]}
+        status, payload = self.request("POST", "/v2/oms/orders", body, headers=bearer(OPERATOR.token))
+        self.assertEqual(status, 400, payload)
+        self.assertIn("item 2", payload["error"]["detail"])
+        self.assertEqual(self.service.coordinator.orders, [])
+
+    def test_scenario_with_an_unknown_sku_leaves_the_simulation_running(self) -> None:
+        twin = self.service.twin
+        twin.create_v2_task(**ROUTE)
+        orders = [order.order_id for order in self.service.coordinator.orders]
+        robots = sorted(self.service.coordinator.robots)
+        scenario = {"name": "mine", "robots": [{"robot_id": "r_x"}], "tasks": [{**ROUTE, "sku": "NOPE-1"}]}
+        with self.assertRaisesRegex(ValueError, r"tasks\[0\]\.sku"):
+            twin.run_custom_scenario(scenario)
+        self.assertEqual(sorted(self.service.coordinator.robots), robots)
+        self.assertEqual([order.order_id for order in self.service.coordinator.orders], orders)
+
     def test_model_refuses_unknown_ids_and_non_text_task_type(self) -> None:
         twin = self.service.twin
         for kwargs in (
