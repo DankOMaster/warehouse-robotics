@@ -109,12 +109,6 @@ UNCERTAIN_PAYLOAD_STAGES: frozenset[MissionStage] = frozenset(
     }
 )
 
-# Stages where physical/sensor confirmation is needed before continuing a mission.
-RECONCILIABLE_STAGES: frozenset[MissionStage] = UNCERTAIN_PAYLOAD_STAGES | frozenset(
-    {MissionStage.RECONCILIATION_REQUIRED}
-)
-
-
 class CheckpointError(ValueError):
     """Raised on invalid checkpoint transition, stale version, or unverified resume."""
 
@@ -306,7 +300,7 @@ class CheckpointStore:
                 raise CheckpointError(
                     f"cannot reconcile {task_id!r}: task is already {cp.stage.value}"
                 )
-            if cp.stage not in RECONCILIABLE_STAGES and not cp.payload_uncertain:
+            if not cp.requires_reconciliation:
                 raise CheckpointError(
                     f"cannot reconcile {task_id!r}: stage {cp.stage.value} does not require confirmation"
                 )
