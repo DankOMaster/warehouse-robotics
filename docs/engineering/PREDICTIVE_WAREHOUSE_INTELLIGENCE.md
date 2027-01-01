@@ -59,7 +59,7 @@ Defaults are labeled `[REC]`/`[EST]`:
 
 ## 5. Dashboard Usage
 
-Open the control room (`/`) and select the **AI Intelligence** tab. Operators can filter by warehouse, horizon, category, severity, robot ID, and time window; trigger forecast runs, anomaly scans, and recommendation generation; inspect SVG forecast bars with confidence intervals and explainability notes; review recommendation lifecycle transitions; inspect evaluation metrics; and view multi-warehouse comparisons. All outputs display the `SIMULATED / STATISTICAL BASELINE` label `[FACT]`.
+Open the control room (`/`) and select the **Forecasts** tab. Operators can filter by warehouse, horizon, category, severity, robot ID, and time window; trigger forecast runs, anomaly scans, and recommendation generation; inspect SVG forecast bars with confidence intervals and explainability notes; review recommendation lifecycle transitions; inspect evaluation metrics; and view multi-warehouse comparisons. All outputs display the `SIMULATED / STATISTICAL BASELINE` label `[FACT]`.
 
 ## 6. Testing & Verification
 

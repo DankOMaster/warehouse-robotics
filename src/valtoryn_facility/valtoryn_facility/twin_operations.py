@@ -84,12 +84,20 @@ class OperationsMixin(_Host):
                 if self.service._sim_controller is not None:
                     self.service._sim_controller.simulator.time = float(p.get("sim_time", 0.0))
         for o in p.get("orders", []):
-            self.create_v2_task(
-                pickup_node=o["pickup_node"],
-                dropoff_node=o["dropoff_node"],
-                priority=int(o.get("priority", 1)),
-                sku=o.get("sku") or None,
-            )
+            saved = o.get("sku") or ""
+            known = saved in self.inventory.items
+            # Under the locks, so that no tick runs before the item name is corrected.
+            with self.service._lock, self._lock:
+                order = self.create_v2_task(
+                    pickup_node=o["pickup_node"],
+                    dropoff_node=o["dropoff_node"],
+                    priority=int(o.get("priority", 1)),
+                    sku=saved if known else None,
+                )
+                if saved and not known:
+                    # The reset removed this item. The task keeps its name, because a task without
+                    # one takes the stock of the item at its pickup place.
+                    self._order_sku[order["order_id"]] = saved
         if p.get("global_estop"):
             self.trigger_estop("Restored from snapshot")
         self._log("snapshot", f"Restored snapshot '{snap.name}'")

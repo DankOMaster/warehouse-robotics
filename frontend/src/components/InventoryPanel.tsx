@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, PackagePlus, Plus, RefreshCw, Search } from 'lucide-react';
 import { api } from '../api';
+import { replenishmentMessage, replenishmentLabel, isShelfFull } from '../replenishment';
 import { useTwinStore } from '../store';
 
 export function InventoryPanel() {
@@ -56,8 +57,8 @@ export function InventoryPanel() {
   }, [refresh]);
 
   const replenish = async (sku: string) => {
-    await api.replenishItem(sku, 20);
-    showToast(`Replenished ${sku} (+20 units)`);
+    const result = await api.replenishItem(sku, 20);
+    showToast(replenishmentMessage(sku, result));
     refresh();
   };
 
@@ -229,10 +230,12 @@ export function InventoryPanel() {
                 <button
                   type="button"
                   onClick={() => replenish(item.sku)}
-                  className="flex shrink-0 items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/25"
-                  title="Replenish +20 units"
+                  disabled={isShelfFull(item)}
+                  className="flex shrink-0 items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-1 text-[10px] text-emerald-300 enabled:hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  title={isShelfFull(item) ? 'Shelf is full' : 'Replenish up to 20 units'}
                 >
-                  <PackagePlus className="h-3 w-3" /> +20
+                  <PackagePlus className="h-3 w-3" />
+                  {replenishmentLabel(item)}
                 </button>
               </div>
               <div className="mt-1.5 flex items-center gap-2">
