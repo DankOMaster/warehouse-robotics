@@ -84,11 +84,13 @@ class OperationsMixin(_Host):
                 if self.service._sim_controller is not None:
                     self.service._sim_controller.simulator.time = float(p.get("sim_time", 0.0))
         for o in p.get("orders", []):
+            # The reset removed items that were added later; such a task runs without stock.
+            sku = o.get("sku") if o.get("sku") in self.inventory.items else None
             self.create_v2_task(
                 pickup_node=o["pickup_node"],
                 dropoff_node=o["dropoff_node"],
                 priority=int(o.get("priority", 1)),
-                sku=o.get("sku") or None,
+                sku=sku,
             )
         if p.get("global_estop"):
             self.trigger_estop("Restored from snapshot")
