@@ -2929,7 +2929,7 @@
       $("ops-notifications-list").textContent = "Notifications do not support this severity.";
     }
     if (failed.length) {
-      showBanner("ops-feedback", "error", `Could not load: ${failed.join(", ")}. Try Refresh.`);
+      showBanner("ops-feedback", "err", `Could not load: ${failed.join(", ")}. Try Refresh.`);
     } else {
       hideBanner("ops-feedback");
     }
