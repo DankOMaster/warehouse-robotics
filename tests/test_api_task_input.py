@@ -90,7 +90,7 @@ class TaskInputTests(ScopeTestBase):
         self.assertEqual(len(self.service.coordinator.orders), 1)
         # The task must not take the stock of another item at the same pickup place.
         order_id = self.service.coordinator.orders[0].order_id
-        self.assertNotIn(order_id, twin._order_sku)
+        self.assertEqual(twin._order_sku[order_id], "CUSTOM-1")
 
     def test_model_refuses_unknown_ids_and_non_text_task_type(self) -> None:
         twin = self.service.twin

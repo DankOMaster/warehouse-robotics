@@ -9,7 +9,7 @@ Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRES
 - evgeniia-dev renamed the forecast tab to "Forecasts" and made the operations panel show failed requests ([#631](https://github.com/valtoryn/warehouse-robotics/pull/631)). Checked in a browser with the simulator and with one request that was made to fail. The Node test of this change now runs with the Python tests.
 - evgeniia-dev corrected the Replenish button of the 3D view ([#633](https://github.com/valtoryn/warehouse-robotics/pull/633)). Checked in a browser with the simulator: 20 units, then 18, then a full shelf.
 - Djekia added checks for unknown robots and stock items to new tasks, customer orders and custom scenarios ([#458](https://github.com/valtoryn/warehouse-robotics/pull/458)), and a finished mission can no longer be confirmed again ([#606](https://github.com/valtoryn/warehouse-robotics/pull/606)).
-- After #458, a restored task whose stock item no longer exists took the item of its pickup place. It now has no item, and a test covers it.
+- After #458, a restored task whose stock item no longer exists took the item of its pickup place. The first correction ([#634](https://github.com/valtoryn/warehouse-robotics/pull/634)) removed the item from the task, but the pickup then still took the stock of the other item. Now the task keeps the name of its old item, and a simulated delivery in the tests changes no stock.
 - The Node test of the Replenish button is not part of the automatic checks yet.
 
 ## 2027-01-01: review of the hardware adapter, the operations panel and the forecasts

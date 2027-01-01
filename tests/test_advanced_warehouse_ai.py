@@ -49,6 +49,21 @@ def _build_stack(num_robots: int = 6):
 
 
 class TestTwinFeatures(unittest.TestCase):
+    def test_restored_task_with_a_removed_item_leaves_other_stock_alone(self) -> None:
+        _, service, sim, twin = _build_stack(1)
+        twin.inventory.add_item(sku="CUSTOM-1", name="x", location_node="pick_1")
+        twin.create_v2_task(pickup_node="pick_1", dropoff_node="drop_1", sku="CUSTOM-1")
+        twin.restore_snapshot(twin.save_snapshot("a")["snapshot_id"])
+        before = {sku: item.quantity for sku, item in twin.inventory.items.items()}
+        order = service.coordinator.orders[0]
+        for _ in range(4000):
+            if order.state.value == "COMPLETED":
+                break
+            sim.step_once()
+        self.assertEqual(order.state.value, "COMPLETED")
+        self.assertEqual({sku: item.quantity for sku, item in twin.inventory.items.items()}, before)
+        self.assertEqual(twin.inventory.movements, [])
+
     def test_snapshots_and_replay_frames(self) -> None:
         _, _, sim, twin = _build_stack(4)
         twin.generate_tasks(3)
