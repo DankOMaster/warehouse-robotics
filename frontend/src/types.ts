@@ -368,6 +368,91 @@ export interface CustomerOrder {
     status: string;
   }[];
   history: string[];
+  packing_station?: string;
+  zone?: string;
+  failure_reason?: string;
+  fulfillment_time_s?: number | null;
+}
+
+export interface PackingStation {
+  station_id: string;
+  node_id: string;
+  capacity: number;
+  pack_time_per_unit_s: number;
+  available: boolean;
+  queue_depth: number;
+  active_count: number;
+  completed_count: number;
+  failed_count: number;
+  utilization_pct: number;
+  avg_wait_s: number;
+  avg_pack_s: number;
+  downtime_s: number;
+}
+
+export interface PackingStationSnapshot {
+  station_count: number;
+  online_count: number;
+  total_queue_depth: number;
+  total_active: number;
+  total_completed: number;
+  total_failed: number;
+  utilization_pct: number;
+  stations: PackingStation[];
+}
+
+export interface InventoryHeatmapEntry {
+  node_id: string;
+  zone: string;
+  sku_count: number;
+  total_qty: number;
+  reserved_qty: number;
+  available_qty: number;
+  max_capacity: number;
+  fill_pct: number;
+  low_stock_skus: string[];
+  pick_events: number;
+}
+
+export interface ZoneOccupancyEntry {
+  zone: string;
+  robots_present: number;
+  robots_active: number;
+  utilization_pct: number;
+}
+
+export interface FulfillmentMetrics {
+  sim_time: number;
+  total_orders: number;
+  pending_orders: number;
+  orders_in_fulfillment: number;
+  picking_orders: number;
+  packing_orders: number;
+  completed_orders: number;
+  failed_orders: number;
+  cancelled_orders: number;
+  avg_fulfillment_time_s: number;
+  avg_picking_time_s: number;
+  picking_efficiency_pct: number | null;
+  inventory_utilization_pct: number;
+  inventory_accuracy_pct: number;
+  packing_station_utilization_pct: number;
+  orders_per_hour: number;
+  robot_utilization_pct: number;
+  failed_order_rate_pct: number;
+  task_reassignment_count: number;
+  active_reservations: number;
+  consistency_ok: boolean;
+}
+
+export interface StockReservation {
+  reservation_id: string;
+  order_id: string;
+  sku: string;
+  quantity: number;
+  location_node: string;
+  status: string;
+  committed_qty: number;
 }
 
 export interface CustomScenarioConfig {
@@ -378,10 +463,107 @@ export interface CustomScenarioConfig {
   depth_m: number;
   algorithm: AlgorithmMode;
   sim_speed: number;
+  random_seed?: number;
+  traffic_density?: 'low' | 'medium' | 'high';
   robots: { robot_id: string; at_node: string; battery: number }[];
   shelves: { label: string; x: number; y: number }[];
   obstacles: { label: string; edge_ids: string[]; node_ids: string[] }[];
   tasks: { pickup_node: string; dropoff_node: string; priority: number; sku: string }[];
+}
+
+export interface TwinSyncHealth {
+  warehouse_id: string;
+  sync_state: 'SYNCED' | 'STALE' | 'DISCONNECTED' | 'REPLAY' | 'WAITING';
+  data_origin: 'simulated' | 'replayed' | 'physical';
+  is_live_physical: boolean;
+  stale: boolean;
+  update_hz: number;
+  stale_after_s: number;
+  disconnect_after_s: number;
+  sequence: number;
+  age_seconds: number | null;
+  last_sim_time: number | null;
+  state_checksum: string;
+  avg_ingest_ms: number;
+  p95_ingest_ms: number;
+  dropped_updates: number;
+  reconnect_count: number;
+  consistency_ok: boolean;
+  consistency_issues: string[];
+  recent_events: { ts: number; kind: string; detail: string }[];
+}
+
+export interface PlatformSyncSummary {
+  warehouse_id: string;
+  sync: TwinSyncHealth;
+  active_session_id: string | null;
+  warehouse_count: number;
+  session_count: number;
+  deployment: Record<string, unknown>;
+}
+
+export interface ReplaySessionMeta {
+  session_id: string;
+  warehouse_id: string;
+  name: string;
+  recorded_origin: string;
+  seed: number | null;
+  config: Record<string, unknown>;
+  status: 'RECORDING' | 'COMPLETED';
+  started_at: number;
+  ended_at: number | null;
+  frame_count: number;
+  event_count: number;
+}
+
+export interface WarehouseSummary {
+  warehouse_id: string;
+  name: string;
+  facility_ref: string;
+  data_origin: string;
+  is_primary: boolean;
+  robot_count: number;
+  active_robots: number;
+  idle_robots: number;
+  tasks_completed: number;
+  tasks_pending: number;
+  throughput_per_hour: number;
+  fleet_utilization_pct: number;
+  avg_delivery_time_s: number;
+  total_energy_wh: number;
+  avg_uptime_pct: number;
+  top_congestion_zone: string;
+  top_congestion_score: number;
+  inventory_units: number;
+  low_stock_count: number;
+  sim_time_s: number;
+}
+
+export interface CrossWarehouseReport {
+  evidence: string;
+  warehouse_count: number;
+  totals: {
+    total_robots: number;
+    total_tasks_completed: number;
+    avg_fleet_utilization_pct: number;
+    avg_equipment_availability_pct: number;
+    total_energy_wh: number;
+  };
+  warehouses: WarehouseSummary[];
+  recommendations: string[];
+}
+
+export interface LayoutValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  summary: {
+    name?: string;
+    nodes?: number;
+    edges?: number;
+    zones?: number;
+    assets?: number;
+  };
 }
 
 export interface TwinState {
@@ -433,9 +615,28 @@ export interface TwinState {
   warehouse_dims?: { width_m: number; depth_m: number };
   coordination?: CoordinationSnapshot;
   maintenance_summary?: MaintenanceSnapshot['summary'];
-  oms_summary?: { total: number; active: number; fulfilled: number; failed: number; cancelled: number; fulfillment_rate_pct: number; delivery_success_rate_pct: number };
+  oms_summary?: {
+    total: number;
+    active: number;
+    queued?: number;
+    picking?: number;
+    packing?: number;
+    fulfilled: number;
+    failed: number;
+    cancelled: number;
+    avg_fulfillment_time_s?: number | null;
+    fulfillment_rate_pct: number | null;
+    failed_rate_pct?: number;
+    delivery_success_rate_pct: number | null;
+  };
+  intelligence?: FleetIntelligenceSnapshot;
+  fulfillment_metrics?: FulfillmentMetrics;
+  packing_stations?: PackingStationSnapshot;
+  inventory_heatmap?: InventoryHeatmapEntry[];
+  zone_occupancy?: ZoneOccupancyEntry[];
   snapshots_count?: number;
   replay_frames_count?: number;
+  platform_sync?: TwinSyncHealth;
   assistant_mode: string;
   disclaimer: string;
 }
@@ -476,6 +677,139 @@ export interface AssistantMessage {
   mode?: string;
   actions?: string[];
   ts: number;
+}
+
+export interface CongestionZoneSnapshot {
+  zone: string;
+  current_score: number;
+  predicted_score: number;
+  ewma_score: number;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  robots_present: number;
+  avg_speed_mps: number;
+  incoming_robots: number;
+  wait_events_delta: number;
+  congestion_duration_s: number;
+}
+
+export interface FleetIntelligenceSnapshot {
+  congestion: {
+    model: string;
+    note: string;
+    lookahead_seconds: number;
+    samples: number;
+    total_high_congestion_s: number;
+    severity_counts: Record<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', number>;
+    zones: CongestionZoneSnapshot[];
+    hot_edges: { edge_id: string; score: number }[];
+    alternative_routes: {
+      zone: string;
+      severity: string;
+      predicted_score: number;
+      start: string;
+      goal: string;
+      rerouted: boolean;
+      baseline_time_s: number;
+      suggested_time_s: number;
+    }[];
+  };
+  allocator: {
+    strategy: string;
+    decisions_count: number;
+    reassignment_count: number;
+    recent_decisions: { order_id: string; robot_id: string; score: number; reason: string }[];
+  };
+  routing: {
+    reroute_count: number;
+    active_conflicts: number;
+  };
+  battery: {
+    avg_pct: number;
+    min_pct: number;
+    max_pct: number;
+    below_35_count: number;
+    below_25_count: number;
+  };
+  offline_robots: number;
+  failed_tasks: number;
+  delayed_tasks: { order_id: string; state: string; robot_id: string | null; priority: number; wait_s: number }[];
+  zone_occupancy: { zone: string; robots_present: number; severity: string; predicted_score: number }[];
+  zone_labels: string[];
+  assistant_mode: string;
+}
+
+export interface BenchmarkBottleneck {
+  kind: string;
+  severity: 'high' | 'medium' | 'low';
+  target: string;
+  metric_value: number;
+  threshold: number;
+  explanation: string;
+  improvement: string;
+}
+
+export interface BenchmarkReport {
+  report_id: string;
+  name: string;
+  algorithm: string;
+  total_sim_duration_s: number;
+  wall_time_ms: number;
+  robot_count: number;
+  task_count: number;
+  completed_tasks: number;
+  completion_rate_pct: number;
+  avg_task_completion_time_s: number;
+  total_throughput_per_hr: number;
+  avg_energy_consumption_wh: number;
+  robot_utilization_pct: number;
+  failure_count: number;
+  avg_travel_distance_m: number;
+  robot_idle_time_s: number;
+  charging_time_s: number;
+  waiting_time_s: number;
+  congestion_events: number;
+  bottleneck_count: number;
+  bottlenecks: BenchmarkBottleneck[];
+}
+
+export interface BenchmarkComparisonRow {
+  rank: number;
+  report_id: string;
+  name: string;
+  algorithm: string;
+  robot_count: number;
+  completed_tasks: number;
+  completion_rate_pct: number;
+  throughput_per_hr: number;
+  throughput_delta_vs_baseline: number;
+  avg_completion_time_s: number;
+  avg_energy_wh: number;
+  utilization_pct: number;
+  failure_count: number;
+  bottleneck_count: number;
+}
+
+export interface BenchmarkLiveAnalytics {
+  metrics: {
+    sim_duration_s: number;
+    robot_count: number;
+    total_tasks: number;
+    tasks_completed: number;
+    task_completion_rate_pct: number;
+    avg_task_completion_time_s: number;
+    robot_utilization_pct: number;
+    avg_travel_distance_m: number | null;
+    fleet_throughput_per_hr: number;
+    robot_idle_time_s: number;
+    charging_time_s: number;
+    total_energy_wh: number;
+    avg_energy_wh: number;
+    failed_or_delayed_tasks: number;
+    congestion_events: number;
+    waiting_time_s: number;
+  };
+  bottlenecks: BenchmarkBottleneck[];
+  bottleneck_count: number;
 }
 
 export const STATUS_COLORS: Record<RobotStatus, string> = {

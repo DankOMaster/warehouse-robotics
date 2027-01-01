@@ -57,6 +57,14 @@ class IssueFormTests(unittest.TestCase):
                 self.assertEqual(len(ids), len(set(ids)), "form ids must be unique")
                 self.assertTrue(any(i.get("validations", {}).get("required") for i in doc["body"]))
 
+    def test_the_task_template_has_a_header_that_github_reads(self):
+        _, header, body = text(".github/ISSUE_TEMPLATE/task.md").split("---\n", 2)
+        meta = yaml.safe_load(header)
+        self.assertTrue(meta["name"] and meta["about"])
+        for heading in ("## Problem", "## What to do", "## Done when", "## How to check"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, body)
+
     def test_blank_issues_are_off_and_questions_go_to_discussions(self):
         config = yaml.safe_load(text(".github/ISSUE_TEMPLATE/config.yml"))
         self.assertIs(config["blank_issues_enabled"], False)
@@ -102,6 +110,19 @@ class AgentGuidanceTests(unittest.TestCase):
         self.assertIn("disclose AI assistance", text("AGENTS.md"))
         # Disclosure goes in the description; commits stay free of AI trailers.
         self.assertIn("do not add AI tools as commit co-authors", text("CONTRIBUTING.md"))
+
+    def test_the_confirmation_of_the_author_is_its_own_checkbox(self):
+        self.assertRegex(text(".github/PULL_REQUEST_TEMPLATE.md"), r"(?m)^- \[ \] I reviewed every line, ran the checks")
+
+    def test_the_documents_agree_on_the_review_times(self):
+        self.assertIn("## Review times", text("CONTRIBUTING.md"))
+        for name in ("CONTRIBUTING.md", "README.md"):
+            for needle in ("within 12 hours", "within 24 hours", "7 days"):
+                with self.subTest(document=name, needle=needle):
+                    self.assertIn(needle, text(name))
+        for name in ("SUPPORT.md", "MAINTAINERS.md"):
+            with self.subTest(document=name):
+                self.assertIn("CONTRIBUTING.md#review-times", text(name))
 
     def test_project_documents_are_left_to_the_maintainers(self):
         self.assertIn("leave the project documents out of your pull request", text("CONTRIBUTING.md"))

@@ -16,6 +16,8 @@ from .assistant import WarehouseAssistant
 from .coordination import FleetCoordinationEngine
 from .coordinator import ChargeTask, FleetCoordinator, Order
 from .dispatch import Capability, RobotState
+from .fleet_intelligence import FleetIntelligence
+from .fulfillment_pipeline import FulfillmentPipeline
 from .inventory import InventoryManager
 from .maintenance import MaintenanceManager
 from .orders_oms import OrderManagementSystem
@@ -25,6 +27,7 @@ from .pathfinding import (
 )
 from .scenario_builder import ScenarioBuilderStore
 from .snapshots import SnapshotManager
+from .twin_platform import TwinPlatformHub
 
 
 DEFAULT_ROBOT_CAPS: dict[str, Capability] = {
@@ -85,12 +88,19 @@ class TwinEngineBase:
         self.maintenance = MaintenanceManager()
         self.oms = OrderManagementSystem()
         self.builder = ScenarioBuilderStore()
+        self.platform = TwinPlatformHub(self)
+        self.intelligence = FleetIntelligence(self)
+        self.fulfillment = FulfillmentPipeline(self)
         self.custom_shelves: list[dict[str, Any]] = []
         self.warehouse_dims: dict[str, float] = {"width_m": 32.0, "depth_m": 22.0}
 
         # Per-robot extended telemetry
         self._trails: dict[str, deque[tuple[float, float]]] = {}
         self._prev_dist: dict[str, float] = {}
+        # Distance driven since the simulation started, summed over every
+        # trip. The simulator's own counter restarts with each mission, so
+        # _prev_dist holds only the current trip (issue #473).
+        self._total_dist: dict[str, float] = {}
         self._energy_wh: dict[str, float] = {}
         self._idle_energy_wh: dict[str, float] = {}
         self._charged_wh: dict[str, float] = {}
@@ -152,6 +162,7 @@ class TwinEngineBase:
     def _ensure_robot_meta(self, rid: str, battery: float = 1.0) -> None:
         self._trails.setdefault(rid, deque(maxlen=40))
         self._prev_dist.setdefault(rid, 0.0)
+        self._total_dist.setdefault(rid, 0.0)
         self._energy_wh.setdefault(rid, 0.0)
         self._idle_energy_wh.setdefault(rid, 0.0)
         self._charged_wh.setdefault(rid, 0.0)

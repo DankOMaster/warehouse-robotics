@@ -20,6 +20,10 @@ from pathlib import Path
 from typing import Any
 
 
+class DuplicateSkuError(ValueError):
+    """Raised when a SKU that is already in the inventory is registered again."""
+
+
 @dataclass
 class InventoryItem:
     sku: str
@@ -300,6 +304,10 @@ class InventoryManager:
             raise ValueError("unit_weight_kg must be greater than 0")
         ts = round(time.time() if timestamp is None else timestamp, 3)
         with self._lock:
+            if sku_clean in self.items:
+                raise DuplicateSkuError(
+                    f"SKU {sku_clean!r} already exists; use replenish to change its quantity"
+                )
             if barcode is not None:
                 bc = barcode.strip().upper()
                 if not bc:

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <functional>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -131,6 +132,21 @@ class DriveDaemonClientTest : public ::testing::Test
 {
 protected:
   std::vector<std::string> names() const {return {"left", "right"};}
+
+  ~DriveDaemonClientTest() override
+  {
+    for (int fd : sockets_) ::close(fd);
+  }
+
+  int open_socket(int family)
+  {
+    const int fd = ::socket(family, SOCK_STREAM, 0);
+    if (fd >= 0) sockets_.push_back(fd);
+    return fd;
+  }
+
+private:
+  std::vector<int> sockets_;
 };
 
 TEST_F(DriveDaemonClientTest, enable_returns_true_when_the_daemon_reports_enabled)
@@ -301,6 +317,102 @@ TEST_F(DriveDaemonClientTest, connecting_to_a_closed_port_throws)
   valtoryn_diff_drive::DriveDaemonClient client;
   EXPECT_THROW(client.connect("tcp://127.0.0.1:" + std::to_string(port), 200), std::exception);
 }
+
+TEST_F(DriveDaemonClientTest, invalid_ports_report_the_original_address)
+{
+  valtoryn_diff_drive::DriveDaemonClient client;
+  for (const char * address : {
+      "tcp://localhost:abc", "tcp://localhost:65536", "tcp://localhost:0",
+      "tcp://localhost:12x", "tcp://localhost:", "tcp://[::1]:"})
+  {
+    try {
+      client.connect(address, 100);
+      ADD_FAILURE() << "Accepted invalid port in " << address;
+    } catch (const std::runtime_error & error) {
+      const std::string message = error.what();
+      EXPECT_NE(message.find("invalid drive daemon port"), std::string::npos);
+      EXPECT_NE(message.find(address), std::string::npos);
+    }
+    EXPECT_FALSE(client.is_connected());
+  }
+}
+
+TEST_F(DriveDaemonClientTest, address_lookup_failure_reports_the_original_address)
+{
+  valtoryn_diff_drive::DriveDaemonClient client;
+  const std::string address = "tcp://bad host:7700";
+  try {
+    client.connect(address, 100);
+    ADD_FAILURE() << "Accepted invalid host in " << address;
+  } catch (const std::runtime_error & error) {
+    EXPECT_NE(std::string(error.what()).find(address), std::string::npos);
+  }
+  EXPECT_FALSE(client.is_connected());
+}
+
+TEST_F(DriveDaemonClientTest, invalid_bracketed_hosts_report_the_original_address)
+{
+  valtoryn_diff_drive::DriveDaemonClient client;
+  for (const char * address : {"tcp://[localhost]:7700", "tcp://[::1:7700", "tcp://[::1]x"})
+  {
+    try {
+      client.connect(address, 100);
+      ADD_FAILURE() << "Accepted invalid address " << address;
+    } catch (const std::runtime_error & error) {
+      const std::string message = error.what();
+      EXPECT_EQ(message.find("invalid "), 0u);
+      EXPECT_NE(message.find(address), std::string::npos);
+    }
+    EXPECT_FALSE(client.is_connected());
+  }
+}
+
+TEST_F(DriveDaemonClientTest, connects_to_a_bracketed_ipv6_loopback_address)
+{
+  const int listener = open_socket(AF_INET6);
+  ASSERT_GE(listener, 0);
+  sockaddr_in6 address{};
+  address.sin6_family = AF_INET6;
+  address.sin6_addr = in6addr_loopback;
+  ASSERT_EQ(::bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)), 0);
+  ASSERT_EQ(::listen(listener, 1), 0);
+  socklen_t length = sizeof(address);
+  ASSERT_EQ(::getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length), 0);
+
+  valtoryn_diff_drive::DriveDaemonClient client;
+  ASSERT_NO_THROW(client.connect("tcp://[::1]:" + std::to_string(ntohs(address.sin6_port)), 500));
+  EXPECT_TRUE(client.is_connected());
+}
+
+#ifdef __linux__
+TEST_F(DriveDaemonClientTest, an_unanswered_connection_times_out)
+{
+  const int listener = open_socket(AF_INET);
+  ASSERT_GE(listener, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  ASSERT_EQ(::bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)), 0);
+  ASSERT_EQ(::listen(listener, 1), 0);
+  socklen_t length = sizeof(address);
+  ASSERT_EQ(::getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length), 0);
+
+  // Linux queues one more connection than the backlog; leave both unaccepted.
+  const std::string url = "tcp://127.0.0.1:" + std::to_string(ntohs(address.sin_port));
+  valtoryn_diff_drive::DriveDaemonClient first;
+  valtoryn_diff_drive::DriveDaemonClient second;
+  ASSERT_NO_THROW(first.connect(url, 500));
+  ASSERT_NO_THROW(second.connect(url, 500));
+
+  valtoryn_diff_drive::DriveDaemonClient client;
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_THROW(client.connect(url, 100), std::runtime_error);
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_GE(elapsed, std::chrono::milliseconds(80));
+  EXPECT_LT(elapsed, std::chrono::milliseconds(900));
+  EXPECT_FALSE(client.is_connected());
+}
+#endif
 
 TEST_F(DriveDaemonClientTest, a_dropped_connection_fails_the_next_request)
 {

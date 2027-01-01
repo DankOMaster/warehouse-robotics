@@ -25,6 +25,14 @@ Maintainer status describes project responsibilities. It does not, by itself,
 assign or transfer copyright, grant trademark rights, or make a maintainer the
 author of every individual file.
 
+### Reviewing a pull request
+
+1. Give every pull request from outside a first review within 12 hours, or within 24 hours on a busy day. The [review times](CONTRIBUTING.md#review-times) allow 7 days for rare cases.
+2. Read the change before you approve its workflow run.
+3. Test it merged with the current `main`, and check that a new test fails without the change.
+4. Say exactly what is missing, and use "Request changes" when something must change before the merge.
+5. Check that the author disclosed AI use and confirmed the review of the change.
+
 ### After merging a pull request
 
 1. Add a line to [CHANGELOG.md](CHANGELOG.md) if a user can notice the change. Name an outside author and link the pull request.

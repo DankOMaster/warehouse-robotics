@@ -192,6 +192,27 @@ class TestTwinEngineAndScenarios(unittest.TestCase):
         self.assertGreater(st["analytics"]["total_energy_wh"], 0.0)
         self.assertEqual(st["inventory_summary"]["verified_deliveries"], 1)
 
+    def test_total_distance_adds_up_over_several_trips(self) -> None:
+        _, service, sim, twin = _build_stack(1)
+        trip_distances: list[float] = []
+        rid = ""
+        for trip in range(2):
+            order = twin.create_v2_task(pickup_node="pick_1", dropoff_node="drop_1", priority=2)
+            rid = order["robot_id"] or rid
+            self.assertTrue(rid)
+            for _ in range(400):
+                sim.step_once()
+                if service.coordinator.orders[trip].state == OrderState.COMPLETED:
+                    break
+            self.assertEqual(service.coordinator.orders[trip].state, OrderState.COMPLETED)
+            trip_distances.append(sim.simulator.movers[rid].distance)
+        # The simulator counter restarts with every mission, so the second
+        # trip alone is what the old total_distance_m reported.
+        self.assertGreater(trip_distances[1], 0.0)
+        total = twin.v2_state()["analytics"]["total_distance_m"]
+        self.assertAlmostEqual(total, sum(trip_distances), delta=1.0)
+        self.assertGreater(total, trip_distances[1])
+
     def test_dynamic_obstacle_reroutes_active_robot(self) -> None:
         _, service, sim, twin = _build_stack(2)
         order = twin.create_v2_task(pickup_node="pick_1", dropoff_node="drop_1", priority=2)

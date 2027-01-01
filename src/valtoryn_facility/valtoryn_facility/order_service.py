@@ -6,7 +6,6 @@ helpers) is here; the read side is in ``order_queries`` and the command side in
 """
 from __future__ import annotations
 
-import math
 import threading
 import time
 from pathlib import Path
@@ -16,7 +15,7 @@ from .coordinator import FleetCoordinator, Order
 from .dispatch import RobotState
 from .facility_model import FacilityMap
 from .telemetry_store import ShiftRecorder
-from .api_common import ORDER_NOT_FOUND, ROBOT_NOT_FOUND, ApiError, _is_number
+from .api_common import ORDER_NOT_FOUND, ROBOT_NOT_FOUND, ApiError, _is_finite_number
 from .order_commands import OrderCommandsMixin
 from .order_queries import OrderQueriesMixin
 
@@ -90,7 +89,7 @@ class OrderServiceBase:
                 "'time' is not accepted; timestamps come from the server clock",
             )
         value = body["time"]
-        if not _is_number(value) or not math.isfinite(value):
+        if not _is_finite_number(value):
             raise ApiError(
                 400, "INVALID_REQUEST", "'time' must be a finite number"
             )

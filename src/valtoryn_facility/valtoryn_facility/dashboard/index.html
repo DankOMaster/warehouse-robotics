@@ -209,9 +209,18 @@
             <button type="button" class="tab-btn" data-tab="analytics" role="tab" aria-selected="false">
               KPIs &amp; Bottlenecks
             </button>
+            <button type="button" class="tab-btn" data-tab="health" role="tab" aria-selected="false">
+              Fleet Health
+            </button>
+            <button type="button" class="tab-btn" data-tab="charging" role="tab" aria-selected="false">
+              Battery &amp; Charging
+            </button>
             <button type="button" class="tab-btn" data-tab="operator" role="tab" aria-selected="false">
               Operator Override
               <span class="tab-badge" id="operator-fault-badge" hidden>0</span>
+            </button>
+            <button type="button" class="tab-btn" data-tab="intelligence" role="tab" aria-selected="false">
+              Forecasts
             </button>
           </div>
 
@@ -360,9 +369,102 @@
               </div>
               <div id="chart-bottlenecks" class="chart-box"></div>
             </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Deadlocks, Reservations &amp; Traffic Recovery</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="resolve-deadlocks-btn">Resolve Deadlocks</button>
+              </div>
+              <div id="traffic-panel" class="fault-list"></div>
+            </div>
           </div>
 
-          <!-- TAB 3: Operator Override & Audit -->
+          <!-- TAB 3: Predictive Fleet Health & Maintenance -->
+          <div class="tab-pane" id="tab-health" role="tabpanel">
+            <div class="kpi-grid" id="health-kpi-grid"></div>
+            <div class="hint-text" id="health-disclaimer">Simulated telemetry models are labeled explicitly and are not certified hardware diagnostics.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Health Scores, Battery &amp; Availability</h3>
+                <span class="hint-text mono" id="health-summary-meta">—</span>
+              </div>
+              <div id="health-robot-list" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Health Score Trend</h3>
+                <span class="hint-text">Recent normalized samples (0–100)</span>
+              </div>
+              <div id="chart-health-trend" class="chart-box"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Anomaly Alerts</h3>
+                <span class="hint-text">Evidence-backed detections</span>
+              </div>
+              <div id="health-anomalies" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Maintenance Recommendations</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="health-recommendations" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Scheduled &amp; Maintenance History</h3>
+                <span class="hint-text">Audit trail</span>
+              </div>
+              <div id="health-maintenance-history" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Intelligent Battery & Charging Scheduling -->
+          <div class="tab-pane" id="tab-charging" role="tabpanel">
+            <div class="kpi-grid" id="charging-kpi-grid"></div>
+            <div class="hint-text" id="charging-disclaimer">Deterministic simulated battery/energy model; not certified BMS predictions.</div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Battery Alerts</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="charging-schedule-btn">Run Scheduler</button>
+              </div>
+              <div id="charging-alerts" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Robot Battery Levels &amp; Charge ETA</h3>
+                <span class="hint-text">SoC, state, energy totals</span>
+              </div>
+              <div id="charging-robots" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Charging Stations &amp; Queues</h3>
+                <span class="hint-text">Scope: operator / admin</span>
+              </div>
+              <div id="charging-stations" class="fault-list"></div>
+            </div>
+
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Energy Analytics &amp; Charging History</h3>
+                <span class="hint-text" id="energy-telemetry-source">SIMULATED</span>
+              </div>
+              <div class="kpi-grid" id="energy-analytics-kpis"></div>
+              <div id="charging-history" class="fault-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 5: Operator Override & Audit -->
           <div class="tab-pane" id="tab-operator" role="tabpanel">
             <div class="operator-summary" id="operator-summary"></div>
             <div class="feedback-banner" id="operator-feedback" hidden></div>
@@ -373,6 +475,78 @@
                 <span class="hint-text">Scope: operator / admin</span>
               </div>
               <div id="fault-inspector-list" class="fault-list"></div>
+            </div>
+
+            <div class="override-block">
+              <div class="section-bar">
+                <h3>Fleet Intelligence &amp; Congested Paths</h3>
+                <span class="hint-text" id="intelligence-strategy-badge">strategy: —</span>
+              </div>
+              <div id="intelligence-panel" class="fault-list"></div>
+            </div>
+
+            <div class="override-block">
+              <div class="section-bar">
+                <h3>Task Reassignment &amp; Recovery</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="reconcile-reassignments-btn">Reconcile Now</button>
+              </div>
+              <div id="reassignment-panel" class="fault-list"></div>
+            </div>
+
+            <div class="override-block" id="enterprise-ops-panel">
+              <div class="section-bar">
+                <h3>Enterprise SLA &amp; Incident Operations</h3>
+                <button type="button" class="btn btn-xs btn-secondary" id="ops-evaluate-btn">Run Detection &amp; Recovery</button>
+              </div>
+              <div class="feedback-banner" id="ops-feedback" role="alert" hidden></div>
+              <div class="operator-summary" id="ops-kpi-grid"></div>
+              <div class="audit-toolbar">
+                <select id="ops-severity-filter" class="select-sm mono" aria-label="Incident severity filter">
+                  <option value="">All Severity</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+                <select id="ops-category-filter" class="select-sm mono" aria-label="Incident category filter">
+                  <option value="">All Categories</option>
+                  <option value="SLA_BREACH">SLA_BREACH</option>
+                  <option value="ORDER_DELAY">ORDER_DELAY</option>
+                  <option value="ROBOT_UNAVAILABLE">ROBOT_UNAVAILABLE</option>
+                  <option value="COMMUNICATION_FAILURE">COMMUNICATION_FAILURE</option>
+                  <option value="TASK_TIMEOUT">TASK_TIMEOUT</option>
+                  <option value="REPEATED_NAV_FAILURE">REPEATED_NAV_FAILURE</option>
+                  <option value="FLEET_CONGESTION">FLEET_CONGESTION</option>
+                  <option value="DEADLOCK">DEADLOCK</option>
+                  <option value="CHARGING_DELAY">CHARGING_DELAY</option>
+                  <option value="INVENTORY_MISMATCH">INVENTORY_MISMATCH</option>
+                  <option value="LOW_THROUGHPUT">LOW_THROUGHPUT</option>
+                </select>
+                <input type="text" id="ops-robot-filter" class="mono input-sm" placeholder="Robot ID" aria-label="Robot filter" />
+                <input type="text" id="ops-order-filter" class="mono input-sm" placeholder="Task/Order ID" aria-label="Task or order filter" />
+                <input type="text" id="ops-zone-filter" class="mono input-sm" placeholder="Zone" aria-label="Zone filter" />
+                <input type="text" id="ops-from-t" class="mono input-sm" placeholder="From t (s)" aria-label="Start time filter" />
+                <input type="text" id="ops-to-t" class="mono input-sm" placeholder="To t (s)" aria-label="End time filter" />
+                <button type="button" class="btn btn-xs btn-ghost" id="ops-refresh-btn">Refresh</button>
+              </div>
+              <div class="audit-table-wrap">
+                <table class="audit-table mono">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Category</th>
+                      <th>Sev</th>
+                      <th>Status</th>
+                      <th>Target</th>
+                      <th>Summary</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ops-incidents-tbody"></tbody>
+                </table>
+              </div>
+              <div id="ops-sla-list" class="fault-list"></div>
+              <div id="ops-notifications-list" class="fault-list"></div>
             </div>
 
             <div class="override-block logs-block">
@@ -425,6 +599,84 @@
                 </div>
                 <div class="events-log mono" id="events-log"></div>
               </div>
+            </div>
+          </div>
+
+          <!-- TAB 6: AI Predictive Intelligence -->
+          <div class="tab-pane" id="tab-intelligence" role="tabpanel">
+            <div class="section-bar">
+              <h3>Predictive Warehouse Intelligence</h3>
+              <span class="hint-text">SIMULATED / STATISTICAL BASELINE</span>
+            </div>
+            <div class="feedback-banner" id="pred-feedback" hidden></div>
+            <div class="filter-row" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              <input type="text" id="pred-warehouse-filter" placeholder="Warehouse (default primary)" style="width:140px;" />
+              <select id="pred-horizon-filter">
+                <option value="short_term">Short-Term</option>
+                <option value="daily" selected>Daily</option>
+                <option value="weekly">Weekly</option>
+              </select>
+              <select id="pred-category-filter">
+                <option value="">All Categories</option>
+                <option value="adjust_task_priority">Adjust Task Priority</option>
+                <option value="rebalance_workload">Rebalance Workload</option>
+                <option value="improve_charging_schedule">Charging Schedule</option>
+                <option value="reduce_zone_congestion">Zone Congestion</option>
+                <option value="reassign_tasks">Reassign Tasks</option>
+                <option value="increase_replenishment">Replenishment</option>
+                <option value="adjust_capacity_plan">Capacity Plan</option>
+                <option value="review_repeated_failures">Repeated Failures</option>
+                <option value="prepare_demand_spike">Demand Spike</option>
+              </select>
+              <select id="pred-severity-filter">
+                <option value="">All Severities</option>
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="HIGH">HIGH</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="LOW">LOW</option>
+              </select>
+              <input type="text" id="pred-robot-filter" placeholder="Robot ID" style="width:95px;" />
+              <input type="number" id="pred-from-t" placeholder="from t" style="width:72px;" />
+              <input type="number" id="pred-to-t" placeholder="to t" style="width:72px;" />
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+              <button type="button" class="btn btn-xs btn-secondary" id="pred-refresh-btn">Refresh</button>
+              <button type="button" class="btn btn-xs btn-primary" id="pred-run-forecast-btn">Run Forecast</button>
+              <button type="button" class="btn btn-xs btn-secondary" id="pred-detect-anom-btn">Detect Anomalies</button>
+              <button type="button" class="btn btn-xs btn-secondary" id="pred-gen-recs-btn">Generate Recommendations</button>
+            </div>
+            <div class="kpi-grid" id="pred-kpi-grid"></div>
+            <div class="analytics-card">
+              <div class="section-bar">
+                <h3>Task Volume Forecast &amp; Confidence Intervals</h3>
+                <span class="hint-text mono" id="pred-model-meta">model —</span>
+              </div>
+              <div id="pred-forecast-chart" class="chart-box"></div>
+              <div id="pred-explain-box" class="hint-text" style="margin-top:6px;"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>Fleet Capacity Projection</h3></div>
+              <div id="pred-capacity-panel" class="fault-list"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>Predictive Bottlenecks</h3></div>
+              <div id="pred-bottlenecks-panel" class="fault-list"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>Operational Anomalies</h3></div>
+              <div id="pred-anomalies-panel" class="fault-list"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>AI Recommendations</h3></div>
+              <div id="pred-recommendations-panel" class="fault-list"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>Historical Forecast Accuracy</h3></div>
+              <div id="pred-evaluations-panel" class="fault-list"></div>
+            </div>
+            <div class="analytics-card">
+              <div class="section-bar"><h3>Multi-Warehouse Comparison</h3></div>
+              <div id="pred-warehouses-panel" class="fault-list"></div>
             </div>
           </div>
         </div>

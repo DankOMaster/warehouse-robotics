@@ -22,6 +22,7 @@ const SPEEDS = [1, 2, 5, 10];
 export function TopBar() {
   const state = useTwinStore((s) => s.state);
   const connected = useTwinStore((s) => s.connected);
+  const replayMode = useTwinStore((s) => s.replayMode);
   const cameraMode = useTwinStore((s) => s.cameraMode);
   const showRoutes = useTwinStore((s) => s.showRoutes);
   const showLabels = useTwinStore((s) => s.showLabels);
@@ -38,6 +39,16 @@ export function TopBar() {
   const running = state?.sim.running ?? false;
   const speed = state?.sim.speed ?? 1;
   const estop = state?.global_estop ?? false;
+  const syncState = replayMode ? 'REPLAY' : state?.platform_sync?.sync_state ?? (connected ? 'SYNCED' : 'DISCONNECTED');
+  const originLabel = replayMode ? 'REPLAYED' : (state?.platform_sync?.data_origin ?? 'simulated').toUpperCase();
+  const syncTone =
+    syncState === 'SYNCED'
+      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+      : syncState === 'REPLAY' || syncState === 'STALE'
+        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+        : syncState === 'DISCONNECTED'
+          ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+          : 'border-slate-600/50 bg-slate-800/60 text-slate-300';
 
   const act = async (fn: () => Promise<unknown>, okMsg: string) => {
     try {
@@ -62,6 +73,9 @@ export function TopBar() {
           <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
             <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-rose-500'}`} />
             <span>{state ? `${state.facility.name} · t=${state.sim.sim_time.toFixed(1)}s` : 'CONNECTING…'}</span>
+            <span className={`rounded border px-1 py-0 text-[9px] font-semibold ${syncTone}`} title={`Data origin: ${originLabel}`}>
+              {syncState} · {originLabel}
+            </span>
           </div>
         </div>
       </div>

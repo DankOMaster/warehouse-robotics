@@ -8,7 +8,8 @@ import functools
 import math
 import re
 import sys
-from typing import Any, TypeGuard
+from collections.abc import Mapping
+from typing import Any, TypeGuard, overload
 
 from .state_io import coordinator_from_dict, coordinator_to_dict
 
@@ -64,6 +65,8 @@ def _float_value(value: Any, name: str) -> float:
         number = float(value)
     except (TypeError, ValueError):
         raise _bad_request(f"'{name}' must be a number") from None
+    except OverflowError:
+        raise _bad_request(f"'{name}' must be a finite number") from None
     if not math.isfinite(number):
         raise _bad_request(f"'{name}' must be a finite number")
     return number
@@ -81,6 +84,92 @@ def _optional_text(value: Any, name: str) -> str | None:
         raise _bad_request(f"'{name}' must be a string")
     return value
 
+# Query-string values arrive as text, so they are parsed from the URL rather than
+# coerced from JSON. ``str.isdigit()`` is not a validity check here: it is true for
+# characters such as '²' that ``int()`` refuses, and a long enough run of digits makes
+# ``int()`` raise at the interpreter's conversion limit. Both used to escape the
+# handler as an uncaught error and become a 500 instead of a 400.
+_ASCII_DIGITS = re.compile(r"[0-9]+")
+
+
+@overload
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: int,
+    low: int | None = None,
+    high: int | None = None,
+) -> int: ...
+
+
+@overload
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: None = None,
+    low: int | None = None,
+    high: int | None = None,
+) -> int | None: ...
+
+
+def _query_int(
+    query: Mapping[str, list[str]],
+    name: str,
+    *,
+    default: int | None = None,
+    low: int | None = None,
+    high: int | None = None,
+) -> int | None:
+    """Read an optional whole-number query parameter, refusing a wrong value with a 400."""
+    if name not in query:
+        return default
+    raw = query[name][0]
+    if not _ASCII_DIGITS.fullmatch(raw):
+        raise _bad_request(f"'{name}' must be a whole number")
+    try:
+        number = int(raw)
+    except ValueError:
+        raise _bad_request(f"'{name}' must be a whole number") from None
+    if low is not None and high is not None and not low <= number <= high:
+        raise _bad_request(f"'{name}' must be between {low} and {high}")
+    if low is not None and number < low:
+        raise _bad_request(f"'{name}' must be at least {low}")
+    if high is not None and number > high:
+        raise _bad_request(f"'{name}' must be at most {high}")
+    return number
+
+
+def _query_bool(query: Mapping[str, list[str]], name: str, *, default: bool = False) -> bool:
+    """Read a true/false query parameter, refusing any other text with a 400."""
+    if name not in query:
+        return default
+    raw = query[name][0].strip().lower()
+    if raw in ("true", "1"):
+        return True
+    if raw in ("false", "0"):
+        return False
+    raise _bad_request(f"'{name}' must be 'true' or 'false'")
+
+
+def _query_choice(query: Mapping[str, list[str]], name: str, allowed: frozenset[str]) -> str:
+    """Read an optional query value that must be one of ``allowed``, or raise a 400.
+
+    Matching ignores case and returns the spelling from ``allowed``, so the handler
+    compares against the canonical token. A missing or empty value means no filter.
+    """
+    if name not in query:
+        return ""
+    raw = query[name][0].strip()
+    if not raw:
+        return ""
+    folded = raw.casefold()
+    for choice in sorted(allowed):
+        if choice.casefold() == folded:
+            return choice
+    raise _bad_request(f"'{name}' must be one of: {', '.join(sorted(allowed))}")
+
 def _optional_id(value: Any, name: str) -> str | None:
     """Like ``_optional_text``, for an id that the caller chooses and that appears in URLs."""
     text = _optional_text(value, name)
@@ -97,6 +186,15 @@ def _required_text(value: Any, name: str) -> str:
 
 def _is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+def _is_finite_number(value: Any) -> TypeGuard[int | float]:
+    """Check numeric JSON values without overflowing on very large integers."""
+    if not _is_number(value):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 class PersistenceFailed(Exception):
     """Writing the state file failed after the in-memory state changed."""

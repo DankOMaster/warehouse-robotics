@@ -25,6 +25,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 
 import jsonschema
 import yaml
+from .facility_finite import non_finite_errors
 
 SCHEMA_RELPATH = Path("schemas") / "facility-map.schema.json"
 DEFAULT_FACILITY_RELPATH = Path("facilities") / "warehouse_ref.yaml"
@@ -590,7 +591,7 @@ class FacilityMap:
         errors: list[str] = []
         warnings: list[str] = []
         raw = self.raw or self.to_dict()
-
+        errors.extend(non_finite_errors(raw))
         if not self.name:
             errors.append("facility name is empty")
         if self.facility_map_version < 1:
@@ -702,6 +703,7 @@ def schema_errors(document: dict[str, Any], schema: dict[str, Any] | None = None
     for error in sorted(validator.iter_errors(document), key=lambda e: list(e.path)):
         location = "/".join(str(p) for p in error.path) or "<document>"
         errors.append(f"schema: {location}: {error.message}")
+    errors.extend(non_finite_errors(document))
     return errors
 
 
@@ -715,9 +717,10 @@ def load_facility(
         raise FacilityValidationError(facility_path, ["document is not a mapping"])
 
     errors = schema_errors(document, schema)
-    facility = FacilityMap.from_dict(document)
-    structural_errors, _warnings = facility.validate()
-    errors.extend(structural_errors)
     if errors:
         raise FacilityValidationError(facility_path, errors)
+    facility = FacilityMap.from_dict(document)
+    structural_errors, _warnings = facility.validate()
+    if structural_errors:
+        raise FacilityValidationError(facility_path, structural_errors)
     return facility

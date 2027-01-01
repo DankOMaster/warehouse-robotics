@@ -844,6 +844,72 @@ export function WarehouseScene3D() {
       }
     }
 
+    // 4b. Predicted congestion overlay on forecasted hot edges
+    if (showHeatmap && state.intelligence?.congestion.hot_edges.length) {
+      const nodeMap = new Map(state.facility.nodes.map((n) => [n.id, n]));
+      const edgeMap = new Map(state.facility.edges.map((e) => [e.id, e]));
+      for (const he of state.intelligence.congestion.hot_edges) {
+        const edge = edgeMap.get(he.edge_id);
+        if (!edge) continue;
+        const a = nodeMap.get(edge.start_node);
+        const b = nodeMap.get(edge.end_node);
+        if (!a || !b) continue;
+        const color = he.score >= 4.5 ? 0xef4444 : he.score >= 2.5 ? 0xf59e0b : 0x38bdf8;
+        const dx = b.pose.x - a.pose.x;
+        const dy = b.pose.y - a.pose.y;
+        const strip = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.hypot(dx, dy), 0.9),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14 })
+        );
+        strip.rotation.x = -Math.PI / 2;
+        strip.rotation.z = Math.atan2(dy, dx);
+        strip.position.set((a.pose.x + b.pose.x) / 2, 0.024, -(a.pose.y + b.pose.y) / 2);
+        r.heatGroup.add(strip);
+      }
+    }
+
+    // 4c. Inventory node fill heatmap & live packing-station indicators
+    if (showHeatmap && state.inventory_heatmap && state.inventory_heatmap.length > 0) {
+      const nodeMap = new Map(state.facility.nodes.map((n) => [n.id, n]));
+      for (const cell of state.inventory_heatmap) {
+        const node = nodeMap.get(cell.node_id);
+        if (!node) continue;
+        const color =
+          cell.low_stock_skus.length > 0
+            ? 0xef4444
+            : cell.reserved_qty > 0
+              ? 0xf59e0b
+              : 0x0ea5e9;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.9, 1.12, 24),
+          new THREE.MeshBasicMaterial({
+            color,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.25 + Math.min(0.45, cell.fill_pct / 200),
+          })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(node.pose.x, 0.025, -node.pose.y);
+        r.heatGroup.add(ring);
+      }
+    }
+
+    if (state.packing_stations && state.packing_stations.stations.length > 0) {
+      const nodeMap = new Map(state.facility.nodes.map((n) => [n.id, n]));
+      for (const st of state.packing_stations.stations) {
+        const node = nodeMap.get(st.node_id);
+        if (!node) continue;
+        const color = !st.available ? 0xef4444 : st.queue_depth > 0 ? 0xf59e0b : st.active_count > 0 ? 0x06b6d4 : 0x10b981;
+        const beacon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.2, 0.24, 0.4 + Math.min(1.2, st.queue_depth * 0.25), 14),
+          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 })
+        );
+        beacon.position.set(node.pose.x + 1.05, 0.25, -node.pose.y);
+        r.heatGroup.add(beacon);
+      }
+    }
+
     // 5. Collision / near-miss markers
     r.collisionGroup.clear();
     if (showCollisions) {

@@ -36,7 +36,10 @@ Environment (operating system, Python, ROS and Gazebo if used):
 - [ ] I did not use an AI tool to write, change or review any part of this pull request.
 - [ ] I used an AI tool. Tool and model:
   What it did (code, tests, documentation, review, other):
-  I reviewed every line, ran the checks above myself, and can explain and defend the change.
+
+Every author, with or without an AI tool, confirms this personally. We cannot merge without it:
+
+- [ ] I reviewed every line, ran the checks above myself, and can explain and defend the change.
 
 ## Checklist
 

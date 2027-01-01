@@ -16,12 +16,40 @@ by Gauss-Newton least squares over all runs.
 
 Observability
 -------------
-- Kx (forward scale) and A (angular scale) are observable on any path.
+Only the final pose of a run is measured, so a factor can be found only
+if it changes that pose. Before the fit, the tool estimates the error
+that a measuring error of POSITION_ERROR_M would cause in each factor,
+from the driven path. If that is more than MAX_FACTOR_ERROR, the
+runs do not determine the factor: it is reported as null, with
+``kx_observable`` or ``a_observable`` false, and the other factors are
+fitted with it held at the ideal value 1.0. The check is repeated at the
+fitted factors, because a path can be open in the encoder data and closed
+in reality. It then allows RECHECK_MARGIN times the limit, so the error of
+a reported factor can be a little above the limit.
+
+- Kx (forward scale) needs a run that ends away from its start, such as
+  a straight run of 2 m. A closed path, such as the UMBmark square, ends
+  at its start for every Kx, and turning on the spot does not move.
+- A (angular scale) needs turning: about 3 rad on the spot, or a square.
+  A straight run says nothing about it.
+- A straight run together with a turning run or a square determines both.
+- Kx and A can also change the final poses in the same way. Then only the
+  worse one is dropped. The other one is correct only as far as the
+  dropped factor really is 1.0, so add a run that separates them. The
+  tool prints a note if this matters (COUPLING_LIMIT).
 - Ky (lateral scale) is only observable when lateral encoder increments
   are non-zero (omnidirectional/steered platforms). For a pure
   differential drive all lateral increments are ~0, so Ky is fixed at
-  1.0 and reported as unobservable — matching UMBmark practice where the
-  lateral parameter degenerates for Ackermann/diff geometry.
+  1.0 and reported as unobservable, matching UMBmark practice where the
+  lateral parameter degenerates for Ackermann/diff geometry. The limit
+  above is not applied to Ky; read its estimated error, ``ky_error``.
+  Fitting Ky as well can raise the errors of Kx and A.
+
+``kx_error``, ``ky_error`` and ``a_error`` are these estimated errors
+(1 sigma, 0.01 = 1 %), and ``error_limit`` is the limit. An error is null
+if the final poses do not depend on the factor, or if Ky is not fitted.
+``coupling`` says how much the reported one of Kx and A changes per unit
+of error in the dropped one. It is null if both or neither are reported.
 
 Input format (JSON)::
 
@@ -33,6 +61,11 @@ Input format (JSON)::
 
 ``steps`` are encoder-measured increments per control tick (metres,
 metres, radians). ``actual_final`` is the hand-measured final pose.
+A plain list of runs, without the ``runs`` key, is accepted too.
+
+A run without steps, a run without movement and a value that is not a
+finite number are refused, because the fit would return the ideal
+factors (1.0) or NaN for them.
 
 Evidence label: commissioning tool — consumes E2 component data
 (encoder logs + surveyed endpoints); outputs [CALC] parameters for the
@@ -49,6 +82,32 @@ import json
 import math
 import sys
 from pathlib import Path
+
+# Encoder increments up to this size (metres or radians) count as no movement.
+MIN_INCREMENT = 1e-9
+
+# [EST] These four values are engineering estimates, not measured on a robot.
+# Assumed error (1 sigma) of a measured final position, per axis, in metres.
+POSITION_ERROR_M = 0.005
+# A factor with a larger estimated error than this is not determined (0.01 = 1 %).
+MAX_FACTOR_ERROR = 0.01
+# The check after the fit allows this multiple of the limit, so that measuring
+# noise does not decide about a path that is just below it.
+RECHECK_MARGIN = 2.0
+# A note is printed if an error in the dropped factor changes the reported one by
+# more than this part of it (0.1: an error of 1 % changes it by more than 0.1 %).
+COUPLING_LIMIT = 0.1
+
+# Heading errors are weighted by this lever arm, so that they are commensurate
+# with position errors in metres. POSITION_ERROR_M is then about 1 degree.
+HEADING_LEVER_M = 0.3
+
+# Columns of the numeric Jacobian smaller than this are rounding noise.
+JACOBIAN_NOISE = 1e-6
+
+# The factors in the order of the parameter list.
+FACTORS = ("kx", "ky", "a")
+KX, KY, A = range(3)
 
 
 def wrap_angle(a: float) -> float:
@@ -70,78 +129,190 @@ def integrate(steps: list[dict], init: dict, kx: float, ky: float, a: float) -> 
     return {"x": x, "y": y, "theta": wrap_angle(th)}
 
 
-def residuals(params: list[float], runs: list[dict], estimate_ky: bool) -> list[float]:
-    kx, ky, a = (params[0], params[1] if estimate_ky else 1.0, params[-1])
+def residuals(params: list[float], runs: list[dict]) -> list[float]:
     res = []
     for run in runs:
-        pred = integrate(run["steps"], run["initial_pose"], kx, ky, a)
+        pred = integrate(run["steps"], run["initial_pose"], *params)
         act = run["actual_final"]
         res.append(pred["x"] - act["x"])
         res.append(pred["y"] - act["y"])
-        # heading residual weighted by a nominal lever arm (0.3 m) so it is
-        # commensurate with position residuals in metres.
-        res.append(0.3 * wrap_angle(pred["theta"] - act["theta"]))
+        res.append(HEADING_LEVER_M * wrap_angle(pred["theta"] - act["theta"]))
     return res
 
 
-def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
-    """Gauss-Newton fit of (Kx, [Ky,] A) minimising pose residuals."""
-    n_par = 3 if estimate_ky else 2
-    p = [1.0] * n_par  # Kx, (Ky), A — start at ideal
+def jacobian(params: list[float], runs: list[dict], free: list[int]) -> list[list[float]]:
+    """Change of all residuals with each free factor, one list per factor.
+
+    It depends on the steps and the factors, not on the measured final poses.
+    """
+    eps = 1e-6
+    columns = []
+    for j in free:
+        low, high = list(params), list(params)
+        low[j] -= eps
+        high[j] += eps
+        column = []
+        for run in runs:
+            p0 = integrate(run["steps"], run["initial_pose"], *low)
+            p1 = integrate(run["steps"], run["initial_pose"], *high)
+            column.append((p1["x"] - p0["x"]) / (2 * eps))
+            column.append((p1["y"] - p0["y"]) / (2 * eps))
+            turn = wrap_angle(p1["theta"] - p0["theta"])
+            column.append(HEADING_LEVER_M * turn / (2 * eps))
+        columns.append(column)
+    return columns
+
+
+def _dot(u: list[float], v: list[float]) -> float:
+    return sum(a * b for a, b in zip(u, v))
+
+
+def _remove_span(column: list[float], others: list[list[float]]) -> list[float]:
+    """Return the part of a column that the other columns cannot imitate."""
+
+    def remove(vector: list[float], basis: list[list[float]]) -> list[float]:
+        for unit in basis:
+            along = _dot(vector, unit)
+            vector = [v - along * e for v, e in zip(vector, unit)]
+        return vector
+
+    basis: list[list[float]] = []
+    for other in others:
+        rest = remove(other, basis)
+        size = math.sqrt(_dot(rest, rest))
+        if size > JACOBIAN_NOISE:
+            basis.append([v / size for v in rest])
+    return remove(column, basis)
+
+
+def factor_error(column: list[float], others: list[list[float]]) -> float:
+    """Standard error of a factor that is fitted together with the others.
+
+    It is infinite if the other columns can imitate the whole column.
+    """
+    rest = _remove_span(column, others)
+    size = math.sqrt(_dot(rest, rest))
+    return POSITION_ERROR_M / size if size > JACOBIAN_NOISE else math.inf
+
+
+def drop_undetermined(
+    params: list[float], runs: list[dict], free: list[int], errors: list[float], limit: float
+) -> list[int]:
+    """Return the free factors that the runs determine, and update the errors.
+
+    While Kx or A is above the limit, the worse of the two is dropped and
+    the errors of the others are estimated again without it.
+    """
+    free = list(free)
+    columns = dict(zip(free, jacobian(params, runs, free)))
+    while True:
+        for j in free:
+            errors[j] = factor_error(columns[j], [columns[k] for k in free if k != j])
+        too_large = [j for j in free if j != KY and not errors[j] <= limit]
+        if not too_large:
+            return free
+        # Two factors with the same effect both have an infinite error; the
+        # worse one is then the one with the larger error on its own.
+        worst = max(too_large, key=lambda j: (errors[j], factor_error(columns[j], [])))
+        free.remove(worst)
+
+
+def fit(runs: list[dict], free: list[int], iters: int) -> list[float]:
+    """Gauss-Newton fit of the free factors; the others stay at the ideal 1.0."""
+    p = [1.0] * len(FACTORS)
     lam = 1e-3
-
-    def unpack(v):
-        return (v[0], v[1] if estimate_ky else 1.0, v[-1])
-
-    def cost(v):
-        r = residuals(list(v), runs, estimate_ky)
-        return sum(e * e for e in r)
-
-    for _ in range(iters):
-        base = cost(p)
-        # numeric Jacobian
-        J = []
-        eps = 1e-6
-        for j in range(n_par):
-            pj = list(p)
-            pj[j] += eps
-            r0 = residuals(list(p), runs, estimate_ky)
-            r1 = residuals(pj, runs, estimate_ky)
-            J.append([(b - a) / eps for a, b in zip(r0, r1)])
+    for _ in range(iters if free else 0):
         # normal equations J^T J dp = -J^T r  (J stored param-major)
-        m = len(runs) * 3
-        n = n_par
-        A = [[0.0] * n for _ in range(n)]
-        g = [0.0] * n
-        r0 = residuals(list(p), runs, estimate_ky)
-        for i in range(m):
-            for a_ in range(n):
-                g[a_] += J[a_][i] * r0[i]
-                for b_ in range(n):
-                    A[a_][b_] += J[a_][i] * J[b_][i]
-        for i in range(n):
-            A[i][i] += lam
-        # solve A dp = -g by Gaussian elimination
-        dp = solve_linear(A, [-x for x in g])
+        J = jacobian(p, runs, free)
+        r = residuals(p, runs)
+        JtJ = [[_dot(u, v) for v in J] for u in J]
+        for i in range(len(free)):
+            JtJ[i][i] += lam
+        dp = solve_linear(JtJ, [-_dot(u, r) for u in J])
         if dp is None:
             break
-        cand = [p[i] + dp[i] for i in range(n)]
-        if cost(cand) < base:
+        cand = list(p)
+        for j, step in zip(free, dp):
+            cand[j] += step
+        r_cand = residuals(cand, runs)
+        if _dot(r_cand, r_cand) < _dot(r, r):
             p = cand
             lam = max(lam * 0.5, 1e-9)
         else:
             lam *= 4
             if lam > 1e3:
                 break
-    kx, ky, a = unpack(p)
-    return {
-        "kx": kx,
-        "ky": ky if estimate_ky else None,
-        "a": a,
-        "ky_observable": estimate_ky,
-        "rms_residual_m": math.sqrt(cost(p) / max(len(runs) * 3, 1)),
-        "runs_used": len(runs),
-    }
+    return p
+
+
+def dropped_coupling(params: list[float], runs: list[dict], free: list[int]) -> float | None:
+    """Change of the reported one of Kx and A per unit of error in the dropped one.
+
+    None if both or neither are reported.
+    """
+    if (KX in free) == (A in free):
+        return None
+    kept, dropped = (KX, A) if KX in free else (A, KX)
+    others = [j for j in free if j != kept]
+    kept_column, dropped_column, *rest = jacobian(params, runs, [kept, dropped, *others])
+    own = _remove_span(kept_column, rest)
+    return _dot(own, dropped_column) / _dot(own, own)
+
+
+def solve(runs: list[dict], estimate_ky: bool, iters: int = 50) -> dict:
+    """Fit the factors that the runs determine, minimising pose residuals."""
+    errors = [math.inf] * len(FACTORS)
+    free = [KX, KY, A] if estimate_ky else [KX, A]
+    # Rounding must not decide about a path that is exactly at the limit.
+    limit = MAX_FACTOR_ERROR * (1 + 1e-6)
+    free = drop_undetermined([1.0] * len(FACTORS), runs, free, errors, limit)
+    while True:
+        p = fit(runs, free, iters)
+        # A path can be open at the ideal factors and closed at the fitted ones.
+        still_free = drop_undetermined(p, runs, free, errors, RECHECK_MARGIN * limit)
+        if still_free == free:
+            break
+        free = still_free
+    result: dict = {}
+    for j, name in enumerate(FACTORS):
+        result[name] = p[j] if j in free else None
+        result[f"{name}_observable"] = j in free
+        result[f"{name}_error"] = None if math.isinf(errors[j]) else errors[j]
+    result["error_limit"] = MAX_FACTOR_ERROR
+    result["coupling"] = dropped_coupling(p, runs, free)
+    r = residuals(p, runs)
+    result["rms_residual_m"] = math.sqrt(_dot(r, r) / max(len(r), 1))
+    result["runs_used"] = len(runs)
+    return result
+
+
+def notes(result: dict) -> list[str]:
+    """One line for the user per factor that is not determined or depends on a dropped one.
+
+    Ky is left out: it is not expected on a differential drive.
+    """
+    lines = []
+    for name, advice in (
+        ("kx", "add a straight run, for example 2 m"),
+        ("a", "add a turning run, for example 3 rad on the spot"),
+    ):
+        if result[f"{name}_observable"]:
+            continue
+        error = result[f"{name}_error"]
+        if error is None:
+            reason = "the final poses do not depend on it separately, so its error has no bound"
+        else:
+            reason = f"estimated error {100 * error:.3g} %"
+        limit = f"limit {100 * MAX_FACTOR_ERROR:g} %"
+        lines.append(f"{name} is not determined by these runs ({reason}, {limit}); {advice}")
+    coupling = result["coupling"]
+    if coupling is not None and abs(coupling) > COUPLING_LIMIT:
+        kept, dropped = ("kx", "a") if result["kx_observable"] else ("a", "kx")
+        lines.append(
+            f"{kept} is only correct if {dropped} is 1.0 (an error of 1 % in {dropped} "
+            f"changes {kept} by about {abs(coupling):.2g} %); adding that run separates them"
+        )
+    return lines
 
 
 def solve_linear(A: list[list[float]], b: list[float]) -> list[float] | None:
@@ -163,26 +334,69 @@ def solve_linear(A: list[list[float]], b: list[float]) -> list[float] | None:
     return x
 
 
+def _check_finite(value: object, where: str, field: str) -> None:
+    """Refuse a field that is not a finite number (bools, blanks, strings, NaN/Inf)."""
+    if not isinstance(value, bool) and isinstance(value, (int, float)):
+        try:
+            if math.isfinite(value):
+                return
+        except OverflowError:  # JSON integers can be too large for a float
+            pass
+    raise ValueError(f"{where}: '{field}' must be a finite number")
+
+
+def _check_fields(obj: object, where: str, required: tuple[str, ...]) -> dict:
+    """Return obj if it is an object whose required fields are finite numbers."""
+    if not isinstance(obj, dict):
+        raise ValueError(f"{where}: expected an object, got {type(obj).__name__}")
+    for key in required:
+        if key not in obj:
+            raise ValueError(f"{where}: missing '{key}'")
+        _check_finite(obj[key], where, key)
+    return obj
+
+
+def _check_run(run: object, index: int) -> None:
+    """Refuse a run that cannot support a calibration, naming the run."""
+    where = f"run {index}"
+    if not isinstance(run, dict):
+        raise ValueError(f"{where}: expected an object, got {type(run).__name__}")
+    if "name" in run:
+        where += f" ({run['name']!r})"
+    for key in ("steps", "actual_final", "initial_pose"):
+        if key not in run:
+            raise ValueError(f"{where}: missing '{key}'")
+    for key in ("initial_pose", "actual_final"):
+        _check_fields(run[key], f"{where} {key}", ("x", "y", "theta"))
+
+    steps = run["steps"]
+    if not isinstance(steps, list) or not steps:
+        raise ValueError(f"{where}: 'steps' must be a non-empty list")
+    moved = False
+    for i, raw in enumerate(steps):
+        step = _check_fields(raw, f"{where} step {i}", ("fwd", "dtheta"))
+        lat = step.get("lat", 0.0)
+        _check_finite(lat, f"{where} step {i}", "lat")
+        moved = moved or any(abs(v) > MIN_INCREMENT for v in (step["fwd"], lat, step["dtheta"]))
+    if not moved:
+        raise ValueError(f"{where}: the steps contain no movement")
+
+
 def load_runs(path: Path) -> list[dict]:
-    doc = json.loads(path.read_text())
-    runs = doc.get("runs", doc if isinstance(doc, list) else None)
-    if not runs:
+    """Load runs from {"runs": [...]} or a plain list, refusing unusable ones."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    runs = doc.get("runs") if isinstance(doc, dict) else doc
+    if not isinstance(runs, list) or not runs:
         raise ValueError("input must contain a non-empty 'runs' list")
     for i, run in enumerate(runs):
-        for key in ("steps", "actual_final", "initial_pose"):
-            if key not in run:
-                raise ValueError(f"run {i} missing '{key}'")
-        for s in run["steps"]:
-            for k in ("fwd", "dtheta"):
-                if k not in s:
-                    raise ValueError(f"run {i} step missing '{k}'")
+        _check_run(run, i)
     return runs
 
 
 def calibrate(path: Path) -> dict:
     runs = load_runs(path)
     has_lat = any(
-        abs(s.get("lat", 0.0)) > 1e-9 for r in runs for s in r["steps"]
+        abs(s.get("lat", 0.0)) > MIN_INCREMENT for r in runs for s in r["steps"]
     )
     return solve(runs, estimate_ky=has_lat)
 
@@ -192,10 +406,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("input", type=Path, help="runs JSON file")
     ap.add_argument("--out", type=Path, help="write calibration JSON here")
     args = ap.parse_args(argv)
-    result = calibrate(args.input)
-    result["tool"] = "umbmark"
-    result["input"] = str(args.input)
-    text = json.dumps(result, indent=2)
+    try:
+        result = calibrate(args.input)
+        result["tool"] = "umbmark"
+        result["input"] = str(args.input)
+        # finite but huge inputs can still overflow in the fit
+        text = json.dumps(result, indent=2, allow_nan=False)
+    except (OSError, ValueError, OverflowError) as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    for note in notes(result):
+        print(note, file=sys.stderr)
     if args.out:
         args.out.write_text(text + "\n")
     else:

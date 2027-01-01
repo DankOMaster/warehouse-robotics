@@ -19,15 +19,35 @@ export function InventoryPanel() {
   const [newName, setNewName] = useState('');
   const [newNode, setNewNode] = useState('pick_1');
   const [newQty, setNewQty] = useState(25);
+  const [reservedBySku, setReservedBySku] = useState<Record<string, number>>({});
+  const [consistencyLabel, setConsistencyLabel] = useState<string>('');
 
   const refresh = useCallback(async () => {
     try {
-      const res = await api.getInventory({ search, low_stock: lowOnly });
+      const [res, rsv] = await Promise.all([
+        api.getInventory({ search, low_stock: lowOnly }),
+        api.getFulfillmentReservations('ACTIVE'),
+      ]);
       setInventory(res.items, res.alerts, res.movements);
+      const map: Record<string, number> = {};
+      for (const r of rsv.reservations) {
+        map[r.sku] = (map[r.sku] ?? 0) + Math.max(0, r.quantity - r.committed_qty);
+      }
+      setReservedBySku(map);
     } catch {
       /* ignore transient */
     }
   }, [search, lowOnly, setInventory]);
+
+  const checkConsistency = async () => {
+    try {
+      const c = await api.getInventoryConsistency();
+      setConsistencyLabel(c.ok ? `OK (${c.accuracy_pct}% · ${c.total_reserved} rsv)` : `${c.issues.length} issue(s)`);
+      showToast(c.ok ? 'Inventory consistency check passed' : `Found ${c.issues.length} consistency issue(s)`);
+    } catch (err) {
+      showToast(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
 
   useEffect(() => {
     refresh();
@@ -107,7 +127,20 @@ export function InventoryPanel() {
         >
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
+        <button
+          type="button"
+          onClick={checkConsistency}
+          className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/20"
+          title="Run inventory consistency check"
+        >
+          Check
+        </button>
       </div>
+      {consistencyLabel && (
+        <div className="rounded border border-slate-800 bg-[#080d16] px-2 py-1 font-mono text-[10px] text-emerald-300">
+          Consistency: {consistencyLabel}
+        </div>
+      )}
 
       {showAdd && (
         <form onSubmit={addItem} className="space-y-1.5 rounded-lg border border-cyan-500/35 bg-cyan-950/20 p-2.5 text-[11px]">
@@ -211,6 +244,9 @@ export function InventoryPanel() {
                 </div>
                 <span className="font-mono text-[10px] text-slate-300">
                   {item.quantity}/{item.max_capacity}
+                  {(reservedBySku[item.sku] ?? 0) > 0 && (
+                    <span className="ml-1 text-amber-300">({reservedBySku[item.sku]} rsv)</span>
+                  )}
                 </span>
               </div>
             </div>

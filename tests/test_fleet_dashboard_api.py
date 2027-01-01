@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -91,6 +93,22 @@ class DashboardApiTests(unittest.TestCase):
             finally:
                 exc.close()
 
+    def test_dashboard_forecast_tab_and_ops_feedback(self) -> None:
+        status, html = self.request("GET", self.origin + "/", full_url=True)
+        self.assertEqual(status, 200)
+        self.assertIsInstance(html, str)
+        self.assertRegex(html, r'data-tab="intelligence"[^>]*>\s*Forecasts\s*</button>')
+        self.assertNotIn("AI Intelligence", html)
+        self.assertIn('id="ops-feedback"', html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_ops_panel_requests_in_node(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        result = subprocess.run(
+            ["node", "tests/dashboard_ops.cjs"], cwd=root, capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_dashboard_static_assets_load_when_auth_enabled(self) -> None:
         for path, marker in (
             ("/", "Valtoryn Fleet Control Room"),
@@ -133,6 +151,15 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(audit["entries"][0]["credential"], "wms-ui")
         self.assertNotIn(WMS_CRED.token, json.dumps(audit))
         self.assertNotIn(OP_CRED.token, json.dumps(audit))
+
+    def test_overflowing_sim_speed_returns_400(self) -> None:
+        status, payload = self.request(
+            "POST", "/sim/control", {"action": "set_speed", "speed": 10**399},
+            token=OP_CRED.token,
+        )
+        self.assertEqual(status, 400, payload)
+        self.assertEqual(payload["error"]["code"], "INVALID_REQUEST")
+        self.assertIn("speed", payload["error"]["detail"])
 
     def test_dashboard_state_reflects_live_sim_and_hold_override(self) -> None:
         # Seed demo orders as operator

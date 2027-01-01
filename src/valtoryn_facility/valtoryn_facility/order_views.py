@@ -113,14 +113,35 @@ class OrderViewsMixin(_Host):
                 },
                 "holds": holds,
                 "analytics": self.coordinator.analytics(now),
+                "reassignment": self.coordinator.reassignment_snapshot(now),
+                "traffic": self.coordinator.traffic_snapshot(now),
+                "health": self.coordinator.health_snapshot(now),
+                "charging": self.coordinator.charging_snapshot(now),
                 "events": list(self.coordinator.events[-200:]),
             }
 
     def _robot_view(self, robot: RobotState) -> dict[str, Any]:
+        failure = self.coordinator.failure_records.get(robot.robot_id)
+        last_hb = self.coordinator.last_heartbeat.get(robot.robot_id)
+        assessment = self.coordinator.health_engine.assessments.get(robot.robot_id)
+        batt_rec = self.coordinator.battery_monitor.records.get(robot.robot_id)
         return {
             "robot_id": robot.robot_id,
             "at_node": robot.at_node,
             "available": robot.available,
+            "lifecycle_state": self.coordinator.robot_lifecycle_state(robot.robot_id).value,
+            "health_score": None if assessment is None else assessment.score,
+            "health_status": (
+                self.coordinator.robot_health_status(robot.robot_id).value
+            ),
+            "health_simulated": True if assessment is None else assessment.simulated_data,
+            "in_maintenance": self.coordinator.health_engine.is_in_maintenance(robot.robot_id),
+            "battery_state": None if batt_rec is None else batt_rec.charge_state.value,
+            "battery_soh_pct": None if batt_rec is None else batt_rec.soh_pct,
+            "eta_full_s": None if batt_rec is None else (None if batt_rec.eta_full_s is None else round(batt_rec.eta_full_s, 1)),
+            "battery_stale": False if batt_rec is None else batt_rec.stale,
+            "failure": None if failure is None else failure.to_dict(),
+            "last_heartbeat": None if last_hb is None else round(last_hb, 3),
             "battery": round(robot.battery, 4),
             "offline": robot.robot_id in self.coordinator.offline,
             "paused": robot.robot_id in self.coordinator.paused,

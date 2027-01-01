@@ -97,7 +97,12 @@ class AuditTests(unittest.TestCase):
 
     def test_internal_error_is_generic_audited_and_logged_server_side(self):
         def boom():
-            raise RuntimeError("/srv/private/state.json: Permission denied")
+            try:
+                raise ValueError("chained-cause-marker")
+            except ValueError as cause:
+                raise RuntimeError(
+                    "/srv/private/state.json: Permission denied"
+                ) from cause
 
         self.service.health = boom
         status, headers, payload = self.call("GET", "/health", token=None)
@@ -107,9 +112,41 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn("RuntimeError", detail)
         self.assertIn(headers["X-Request-Id"], detail)
         self.assertEqual(self.entries()[-1]["status"], 500)
+        self.assertNotIn("Permission denied", detail)
         self.assertTrue(
             any("/srv/private/state.json" in line for line in self.logged), self.logged
         )
+        # The log line also says where it happened, with the request id,
+        # so an operator can report the file and line (issue #587).
+        # Every traceback line carries the request id, so the lines stay
+        # tied to this request if a collector splits them on newlines.
+        tb_lines = [
+            line
+            for message in self.logged
+            for line in message.splitlines()
+            if "Traceback" in line or "test_api_audit.py" in line
+        ]
+        self.assertTrue(tb_lines, self.logged)
+        # A bare Traceback header is not enough: the failing frame's
+        # file name has to be in the log too.
+        self.assertTrue(
+            any("test_api_audit.py" in line for line in tb_lines), self.logged
+        )
+        for line in tb_lines:
+            self.assertIn(headers["X-Request-Id"], line)
+        # One log record holds the request id and the failing file
+        # together, not just the joined log.
+        self.assertTrue(
+            any(
+                headers["X-Request-Id"] in message
+                and "test_api_audit.py" in message
+                for message in self.logged
+            ),
+            self.logged,
+        )
+        # The chained cause was never logged before this change and
+        # stays out: only the outer error and where it happened.
+        self.assertNotIn("chained-cause-marker", "\n".join(self.logged))
 
 
 class RateLimitAuditTests(unittest.TestCase):

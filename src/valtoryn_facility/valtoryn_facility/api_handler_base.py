@@ -81,8 +81,10 @@ class FleetApiHandlerBase(BaseHTTPRequestHandler):
             limited = tokens < 1.0
             self.server._buckets[key] = (tokens if limited else tokens - 1.0, now)
             self.server._evict_buckets(now)
-            self.server._flush_buckets(now)
-            return limited
+        # Outside the lock: the flush writes and fsyncs, and no other request
+        # should wait behind that disk write.
+        self.server._flush_buckets(now)
+        return limited
 
     def _audit(self, status: int) -> None:
         """Record each request in memory and append to the audit log file, if configured.

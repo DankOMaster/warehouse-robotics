@@ -1,0 +1,134 @@
+# Four-way intersection and narrow-aisle traffic scenario facility.
+#
+# Valid against schemas/facility-map.schema.json.
+# Models a central 4-way intersection hub (`hub_c`), narrow bidirectional east/west
+# approach spurs, parallel north/south bypass loops, four staging bays, and two
+# charging stations so deadlock prevention, intersection scheduling, narrow-aisle
+# access control, and congestion-aware bypass routing can be exercised.
+#
+# Status: software/simulation fixture paired with worlds/warehouse_intersection_4way.sdf.
+# Not physically validated and not a real site survey.
+
+schema_version: "1.0.0"
+name: "warehouse-intersection-4way"
+facility_map_version: 1
+frame: "map"
+default_speed: 1.0
+
+nodes:
+  - id: "bay_w"
+    node_type: "station"
+    pose: { x: -8.0, y: 0.0, theta: 0.0 }
+  - id: "bay_e"
+    node_type: "station"
+    pose: { x: 8.0, y: 0.0, theta: 3.141593 }
+  - id: "bay_n"
+    node_type: "station"
+    pose: { x: 0.0, y: 6.0, theta: -1.570796 }
+  - id: "bay_s"
+    node_type: "station"
+    pose: { x: 0.0, y: -6.0, theta: 1.570796 }
+
+  - id: "w_j"
+    node_type: "junction"
+    pose: { x: -4.0, y: 0.0, theta: 0.0 }
+  - id: "hub_c"
+    node_type: "junction"
+    pose: { x: 0.0, y: 0.0, theta: 0.0 }
+  - id: "e_j"
+    node_type: "junction"
+    pose: { x: 4.0, y: 0.0, theta: 0.0 }
+  - id: "n_j"
+    node_type: "junction"
+    pose: { x: 0.0, y: 3.0, theta: -1.570796 }
+  - id: "s_j"
+    node_type: "junction"
+    pose: { x: 0.0, y: -3.0, theta: 1.570796 }
+
+  - id: "nw"
+    node_type: "waypoint"
+    pose: { x: -4.0, y: 3.0, theta: 0.0 }
+  - id: "ne"
+    node_type: "waypoint"
+    pose: { x: 4.0, y: 3.0, theta: 0.0 }
+  - id: "sw"
+    node_type: "waypoint"
+    pose: { x: -4.0, y: -3.0, theta: 0.0 }
+  - id: "se"
+    node_type: "waypoint"
+    pose: { x: 4.0, y: -3.0, theta: 0.0 }
+
+  - id: "charge_nw"
+    node_type: "charging"
+    pose: { x: -8.0, y: 3.0, theta: 0.0 }
+  - id: "charge_se"
+    node_type: "charging"
+    pose: { x: 8.0, y: -3.0, theta: 3.141593 }
+
+edges:
+  # Central 4-way intersection approaches (narrow bidirectional lanes).
+  - { id: "e_bayw_wj", start_node: "bay_w", end_node: "w_j", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_wj_hub", start_node: "w_j", end_node: "hub_c", max_velocity: 0.6, bidirectional: true, edge_type: "lane" }
+  - { id: "e_hub_ej", start_node: "hub_c", end_node: "e_j", max_velocity: 0.6, bidirectional: true, edge_type: "lane" }
+  - { id: "e_ej_baye", start_node: "e_j", end_node: "bay_e", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_bayn_nj", start_node: "bay_n", end_node: "n_j", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+  - { id: "e_nj_hub", start_node: "n_j", end_node: "hub_c", max_velocity: 0.6, bidirectional: true, edge_type: "lane" }
+  - { id: "e_hub_sj", start_node: "hub_c", end_node: "s_j", max_velocity: 0.6, bidirectional: true, edge_type: "lane" }
+  - { id: "e_sj_bays", start_node: "s_j", end_node: "bay_s", max_velocity: 0.9, bidirectional: true, edge_type: "lane" }
+
+  # Outer bypass ring for rerouting and siding yields.
+  - { id: "e_wj_nw", start_node: "w_j", end_node: "nw", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_nw_nj", start_node: "nw", end_node: "n_j", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_nj_ne", start_node: "n_j", end_node: "ne", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_ne_ej", start_node: "ne", end_node: "e_j", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+  - { id: "e_wj_sw", start_node: "w_j", end_node: "sw", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_sw_sj", start_node: "sw", end_node: "s_j", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_sj_se", start_node: "s_j", end_node: "se", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+  - { id: "e_se_ej", start_node: "se", end_node: "e_j", max_velocity: 1.0, bidirectional: true, edge_type: "lane" }
+
+  # Charging spurs.
+  - { id: "e_cnw_nw", start_node: "charge_nw", end_node: "nw", max_velocity: 0.7, bidirectional: true, edge_type: "lane" }
+  - { id: "e_cse_se", start_node: "charge_se", end_node: "se", max_velocity: 0.7, bidirectional: true, edge_type: "lane" }
+
+zones:
+  - id: "zone_narrow_hub"
+    zone_type: "speed_limit"
+    polygon: [[-3.5, -2.5], [3.5, -2.5], [3.5, 2.5], [-3.5, 2.5]]
+    speed_limit: 0.55
+    active: true
+
+assets:
+  - id: "pick_west"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: -8.0, y: 0.0, theta: 0.0 }
+    parent_node: "bay_w"
+  - id: "drop_east"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 8.0, y: 0.0, theta: 3.141593 }
+    parent_node: "bay_e"
+  - id: "pick_north"
+    asset_type: "pick_station"
+    asset_version: 1
+    pose: { x: 0.0, y: 6.0, theta: -1.570796 }
+    parent_node: "bay_n"
+  - id: "drop_south"
+    asset_type: "drop_station"
+    asset_version: 1
+    pose: { x: 0.0, y: -6.0, theta: 1.570796 }
+    parent_node: "bay_s"
+  - id: "charger_nw"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: -8.0, y: 3.0, theta: 0.0 }
+    parent_node: "charge_nw"
+    available: true
+  - id: "charger_se"
+    asset_type: "charging_station"
+    asset_version: 1
+    pose: { x: 8.0, y: -3.0, theta: 3.141593 }
+    parent_node: "charge_se"
+    available: true

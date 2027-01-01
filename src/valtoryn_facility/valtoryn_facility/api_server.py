@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import secrets
 import socket
 import ssl
 import sys
@@ -21,6 +22,18 @@ from typing import Any, Callable
 from .api_auth import ADMIN_SCOPE, Credential, validate_credentials
 from .api_http import FleetApiHandler
 from .order_service import OrderService
+from .state_io import _fsync_directory as fsync_directory
+
+
+def _existing_file_mode(path: Path) -> int | None:
+    """The mode an existing bucket file already has, or ``None`` for a new one.
+
+    A new file is left to the process umask, as ``main`` does; an existing file
+    keeps the mode its deployment gave it."""
+    try:
+        return path.stat().st_mode & 0o777
+    except OSError:
+        return None
 
 
 class FleetApiServer(ThreadingHTTPServer):
@@ -28,6 +41,10 @@ class FleetApiServer(ThreadingHTTPServer):
 
     daemon_threads = True
     allow_reuse_address = True
+
+    # Python 3.12's TCPServer defaults to a listen backlog of 5.
+    # On macOS, concurrent connections can fill the queue and trigger resets.
+    request_queue_size = socket.SOMAXCONN
 
     # Everything the request handler reads from its server, declared in one place.
     service: OrderService
@@ -65,6 +82,10 @@ class FleetApiServer(ThreadingHTTPServer):
         self.rate_limit = rate_limit
         self._buckets: dict[str, tuple[float, float]] = {}
         self._buckets_lock = threading.Lock()
+        # One flush at a time, tried but never waited for: a request that
+        # finds a write in progress skips it instead of blocking, and no
+        # older snapshot can land on top of a newer one.
+        self._flush_lock = threading.Lock()
         self._bucket_path: Path | None = None
         self._bucket_flush_at = 0.0
         self._bucket_evict_at = 0.0
@@ -152,29 +173,53 @@ class FleetApiServer(ThreadingHTTPServer):
             self._buckets[str(key)] = (tokens, mono - age)
 
     def _flush_buckets(self, now: float) -> None:
-        """Persist rate-limit buckets at most once per second."""
+        """Persist rate-limit buckets at most once per second.
+
+        The write goes to a uniquely named temporary file in the target
+        directory, so two servers sharing one path never share it, and the
+        caller's lock is not held while the disk is written. Only one flush
+        writes at a time; a flush that finds another in progress returns, so
+        a slow write cannot replace the file with an older snapshot."""
         path = self._bucket_path
         if path is None or now - self._bucket_flush_at < 1.0:
             return
         self._bucket_flush_at = now
-        wall = time.time()
+        if not self._flush_lock.acquire(blocking=False):
+            return
         try:
-            tmp = path.with_suffix(path.suffix + ".tmp")
-            tmp.write_text(
-                json.dumps(
-                    {
-                        "version": 2,
-                        "buckets": {
-                            key: [t, wall - (now - last)]
-                            for key, (t, last) in self._buckets.items()
-                        },
-                    }
-                ),
-                encoding="utf-8",
-            )
-            os.replace(tmp, path)
+            self._write_buckets(path, now)
+        finally:
+            self._flush_lock.release()
+
+    def _write_buckets(self, path: Path, now: float) -> None:
+        wall = time.time()
+        with self._buckets_lock:
+            buckets = dict(self._buckets)
+        document = {
+            "version": 2,
+            "buckets": {
+                key: [t, wall - (now - last)] for key, (t, last) in buckets.items()
+            },
+        }
+        tmp_name = None
+        try:
+            tmp_name = path.with_name(f"{path.name}.{secrets.token_hex(8)}.tmp")
+            with open(tmp_name, "x", encoding="utf-8") as handle:
+                handle.write(json.dumps(document))
+                handle.flush()
+                os.fsync(handle.fileno())
+            mode = _existing_file_mode(path)
+            if mode is not None:
+                os.chmod(tmp_name, mode)
+            os.replace(tmp_name, path)
         except OSError:
-            pass
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+            return
+        fsync_directory(path.parent)
 
 
 def make_server(

@@ -185,5 +185,7 @@ The architecture diagram remains a target decomposition; it must not be read as 
 - Docking and material-handling primitives remain fail-closed stubs.
 - VDA 5050 MQTT, WMS API, and facility exporters are prototypes with explicit interoperability gaps.
 - Two-robot evidence is Gazebo simulation, not site or physical validation.
+- Predictive fleet health scoring, anomaly detection, and maintenance recommendations (`health_telemetry.py`, `health_scoring.py`, `health_anomaly.py`, `health_engine.py`, `coordinator_health.py`) are implemented and unit-tested over software telemetry and `DiagnosticStatusReport` adapters; live ROS 2/Gazebo telemetry streams and physical hardware diagnostics remain unvalidated. See [PREDICTIVE_HEALTH.md](../engineering/PREDICTIVE_HEALTH.md).
+- Intelligent battery monitoring, deterministic energy estimation, and charging station/queue scheduling (`battery_energy.py`, `charging_scheduler.py`, `coordinator_charging.py`, `charging_service.py`) are implemented and simulated in software; hardware BMS calibration, CC/CV curves, and physical charger protocols remain unvalidated. See [CHARGING_SCHEDULING.md](../engineering/CHARGING_SCHEDULING.md).
 
 See the [implementation status](../engineering/IMPLEMENTATION_STATUS.md) and [development roadmap](../engineering/DEVELOPMENT_ROADMAP.md) before making capability claims.

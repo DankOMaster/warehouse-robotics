@@ -35,7 +35,12 @@ from .motion_gate import (
     DEFAULT_REQUEST_TIMEOUT_S,
     MotionGateCore,
 )
-from .safety_gate import Verdict, verdict_from_code
+from .safety_gate import (
+    Verdict,
+    stamp_from_message_age,
+    verdict_from_code,
+)
+from .safety_monitor_node import message_age_seconds
 
 DEFAULT_PUBLISH_RATE_HZ = 20.0
 
@@ -103,17 +108,31 @@ def main() -> int:
             )
             self.create_timer(1.0 / publish_rate, self._tick)
 
+        def _message_stamp(self, msg_stamp) -> float:
+            receipt = time.monotonic()
+            now_ns = self.get_clock().now().nanoseconds
+            age = message_age_seconds(msg_stamp.sec, msg_stamp.nanosec, now_ns)
+            return stamp_from_message_age(receipt, age)
+
         def _on_gate(self, msg: SafetyGateStatus) -> None:
             try:
                 verdict = verdict_from_code(int(msg.verdict))
             except ValueError:
                 # An unknown code is not a reason to trust the gate.
                 verdict = Verdict.DENY
-            self._core.on_gate(verdict, time.monotonic())
+            else:
+                motion_allowed = getattr(msg, "motion_allowed", None)
+                if motion_allowed is not None:
+                    expected = verdict in (Verdict.ALLOW, Verdict.ALLOW_DEGRADED)
+                    if bool(motion_allowed) != expected:
+                        verdict = Verdict.DENY
+            self._core.on_gate(verdict, self._message_stamp(msg.stamp))
 
         def _on_request(self, msg: TwistStamped) -> None:
             self._core.on_request(
-                float(msg.twist.linear.x), float(msg.twist.angular.z), time.monotonic()
+                float(msg.twist.linear.x),
+                float(msg.twist.angular.z),
+                self._message_stamp(msg.header.stamp),
             )
 
         def _tick(self) -> None:

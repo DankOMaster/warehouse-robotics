@@ -71,6 +71,10 @@ check "Type check (mypy)" \
     tools
 check "Documentation checks" python tools/check_docs.py
 check "Robot config and manifest checks" python tools/check_config.py
+check "Hardware profile, drive config, and deploy template checks" \
+  python tools/check_hardware_profile.py
+check "Parameter registry validation" \
+  python tools/check_params.py config/parameters/ref-amr-diff-v1.yaml
 check "F-dimension threshold registry" python tools/check_thresholds.py
 check "E3 campaign manifest template" \
   python tools/e3_campaign.py config/e3/campaign-template.yaml --validate-only
@@ -95,9 +99,58 @@ check "Single-lane stall acceptance scenario (unit, simulated)" \
 check "ROS interface and BT XML static checks" python tools/check_interfaces.py
 check "Facility model checks" python tools/check_facility.py
 check "Fleet coordination simulation" python tools/run_fleet_sim.py
+check "Enterprise SLA, incident detection, and recovery smoke check" \
+  python tools/run_ops_check.py --out "$out/ops_check_report.json"
+check "Predictive warehouse intelligence smoke check (E1 sim)" \
+  python tools/run_predictive_check.py --out "$out/predictive_check_report.json"
 check "Order API smoke test" python tools/serve_fleet_api.py --self-check --port 0 --quiet
 check "Coordinator throughput benchmark (smoke)" \
   python tools/benchmark_fleet.py --quick --report "$out/benchmark_report.json"
+check "Task reassignment benchmark (smoke, E1 sim)" \
+  python tools/benchmark_reassignment.py --quick --report "$out/reassignment_benchmark.json"
+check "Traffic recovery benchmark (smoke, E1 sim)" \
+  python tools/benchmark_traffic.py --quick --report "$out/traffic_benchmark.json"
+check "Predictive fleet health benchmark (smoke, E1 sim)" \
+  python tools/benchmark_health.py --samples 60 --orders 8 --output "$out/health_benchmark.json"
+check "Battery and charging scenario (E1 sim)" \
+  python tools/benchmark_charging.py --output "$out/charging_benchmark.json"
+check "Phase 6 energy management benchmark (smoke, E1 sim)" \
+  python tools/benchmark_energy.py --quick \
+    --out-json "$out/energy_benchmark.json" \
+    --out-csv "$out/energy_benchmark.csv" \
+    --out-md "$out/energy_benchmark.md"
+check "Order orchestration benchmark (smoke, E1 sim)" \
+  python tools/benchmark_orchestration.py --quick \
+    --out-json "$out/orchestration_benchmark.json" \
+    --out-csv "$out/orchestration_benchmark.csv" \
+    --out-md "$out/orchestration_benchmark.md"
+check "Inventory replenishment benchmark (smoke, E1 sim)" \
+  python tools/benchmark_inventory.py --quick \
+    --out-json "$out/inventory_benchmark.json" \
+    --out-csv "$out/inventory_benchmark.csv" \
+    --out-md "$out/inventory_benchmark.md"
+check "Autonomous self-optimization benchmark (smoke, E1 sim)" \
+  python tools/benchmark_self_optimization.py --quick \
+    --out-json "$out/self_opt_benchmark.json" \
+    --out-csv "$out/self_opt_benchmark.csv" \
+    --out-md "$out/self_opt_benchmark.md"
+check "Multi-agent coordination benchmark (smoke, E1 sim)" \
+  python tools/benchmark_multi_agent.py --quick \
+    --out-json "$out/multi_agent_benchmark.json" \
+    --out-csv "$out/multi_agent_benchmark.csv" \
+    --out-md "$out/multi_agent_benchmark.md"
+check "Fleet intelligence benchmark (smoke, E1 sim)" \
+  python tools/benchmark_intelligence.py --quick \
+    --report "$out/intelligence_benchmark.json" \
+    --csv "$out/intelligence_benchmark.csv" \
+    --markdown "$out/intelligence_benchmark.md" \
+    --chart "$out/intelligence_benchmark.svg"
+check "Cloud-native deployment manifest validation" \
+  python tools/validate_deploy.py
+check "Simulated HAL hardware-in-the-loop check" \
+  python tools/run_hal_hil_check.py --out "$out/hal_hil_report.json"
+check "Tiered HIL suite (offline + virtual drive daemon)" \
+  python tools/run_hil_suite.py --tier offline,virtual_drive --out "$out/hil_suite_report.json"
 check "URDF generation smoke test" \
   python tools/gen_urdf.py config/robots/ref-amr-diff-v1.yaml --backend mock --out "$out/ref-amr.urdf"
 check "Launch/params generation smoke test" \

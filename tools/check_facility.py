@@ -32,6 +32,9 @@ def check_document(path: Path, schema: dict) -> tuple[list[str], list[str]]:
     if not isinstance(document, dict):
         return [f"{path.name}: document is not a mapping"], []
     errors = [f"{path.name}: {e}" for e in schema_errors(document, schema)]
+    if errors:
+        # The structural checks assume the document shape the schema describes.
+        return errors, []
     facility = FacilityMap.from_dict(document)
     structural_errors, warnings = facility.validate()
     errors.extend(f"{path.name}: {e}" for e in structural_errors)

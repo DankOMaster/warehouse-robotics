@@ -1,0 +1,42 @@
+name: Setup problem
+description: The installation, the simulator or the check script does not work on your computer
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The setup is described in CONTRIBUTING.md, section "Local validation". On Windows, use WSL; some tests do not pass on Windows itself yet (issue 306).
+  - type: dropdown
+    id: step
+    attributes:
+      label: What fails
+      options:
+        - Installing the Python packages
+        - Starting the simulator and the web pages
+        - python-checks.sh or the unit tests
+        - Building the web page in frontend/
+        - Building the ROS 2 workspace
+        - Gazebo or Nav2
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands and full output
+      description: Copy the commands you ran, in order, and the complete error. Remove credentials and private data first.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit, operating system, and the output of `python --version`. For ROS 2, also the ROS and Gazebo versions.
+      placeholder: "commit abc1234, Ubuntu 24.04 in WSL, Python 3.12.3, virtual environment"
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried

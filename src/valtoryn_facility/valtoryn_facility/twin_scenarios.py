@@ -68,6 +68,7 @@ class ScenarioMixin(_Host):
                 self.obstacles.clear()
                 self._trails.clear()
                 self._prev_dist.clear()
+                self._total_dist.clear()
                 self._energy_wh.clear()
                 self._idle_energy_wh.clear()
                 self._charged_wh.clear()
@@ -108,6 +109,9 @@ class ScenarioMixin(_Host):
                 self.coordination.reset()
                 self.maintenance.reset()
                 self.oms.reset()
+                self.platform.reset()
+                self.intelligence.reset()
+                self.fulfillment.reset()
                 self.custom_shelves = []
                 self._log("system", f"Simulation reset with {robot_count} AMRs")
                 return {"robot_count": robot_count, "sim_time": 0.0}

@@ -4,7 +4,9 @@ Split out of ``coordinator.py`` (roadmap step 4.2); the methods are unchanged.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from .pathfinding import find_path
 
 
 
@@ -89,6 +91,7 @@ class TrafficMixin(_Host):
         t: float = 0.0,
         reason: str = "dynamic obstacle ahead",
         avoid_robots: bool = True,
+        congestion_aware: bool = False,
     ) -> bool:
         """Atomically re-route an active robot around dynamic obstacles/reservations.
 
@@ -112,26 +115,38 @@ class TrafficMixin(_Host):
 
         pickup = order.request.pickup_node
         dropoff = order.request.dropoff_node
+        e_cost: dict[str, float] = {}
+        n_cost: dict[str, float] = {}
+        if congestion_aware:
+            e_cost, n_cost = self.traffic_manager.congestion_maps(self)
+
+        def _plan(src: str, dst: str):
+            if congestion_aware:
+                return find_path(
+                    self.facility,
+                    src,
+                    dst,
+                    algorithm="congestion_astar",
+                    blocked_nodes=blocked_nodes,
+                    blocked_edges=blocked_edges,
+                    edge_congestion=e_cost,
+                    node_congestion=n_cost,
+                    congestion_weight=self.traffic_manager.policy.congestion_weight,
+                ).route
+            return self.facility.shortest_path(
+                src, dst, blocked_nodes=blocked_nodes, blocked_edges=blocked_edges
+            )
+
         # If pickup has not yet been reached on the remaining nodes, preserve two-leg routing.
         if current_node != pickup and pickup in route[idx + 1 :]:
-            leg1 = self.facility.shortest_path(
-                current_node, pickup, blocked_nodes=blocked_nodes, blocked_edges=blocked_edges
-            )
-            leg2 = (
-                None
-                if leg1 is None
-                else self.facility.shortest_path(
-                    pickup, dropoff, blocked_nodes=blocked_nodes, blocked_edges=blocked_edges
-                )
-            )
+            leg1 = _plan(current_node, pickup)
+            leg2 = None if leg1 is None else _plan(pickup, dropoff)
             if leg1 is None or leg2 is None:
                 return False
             new_nodes = leg1.node_ids + leg2.node_ids[1:]
             new_edges = leg1.edge_ids + leg2.edge_ids
         else:
-            leg = self.facility.shortest_path(
-                current_node, dropoff, blocked_nodes=blocked_nodes, blocked_edges=blocked_edges
-            )
+            leg = _plan(current_node, dropoff)
             if leg is None:
                 return False
             new_nodes = leg.node_ids
@@ -168,3 +183,24 @@ class TrafficMixin(_Host):
                 if self.reroute_robot(robot_id, t=t, reason="dynamic obstacle"):
                     rerouted.append(robot_id)
         return rerouted
+
+    def detect_traffic_deadlocks(self, t: float | None = None) -> dict[str, Any]:
+        """Run wait-for graph deadlock classification via ``traffic_manager``."""
+        now = self._now(t)
+        return self.traffic_manager.detect(self, now).to_dict()
+
+    def resolve_traffic_deadlocks(self, t: float = 0.0) -> list[dict[str, Any]]:
+        """Run idempotent, starvation-aware deadlock recovery via ``traffic_manager``."""
+        now = self._touch_time(t)
+        actions = self.traffic_manager.resolve(self, now)
+        for act in actions:
+            self._log(
+                now,
+                f"traffic_recovery {act['status']} kind={act['kind']} "
+                f"victim={act.get('victim_robot') or '-'} {act.get('detail', '')}".rstrip(),
+            )
+        return actions
+
+    def traffic_snapshot(self, now: float | None = None) -> dict[str, Any]:
+        """Serializable traffic, wait-for graph, reservations, and recovery snapshot."""
+        return self.traffic_manager.snapshot(self, self._now(now))

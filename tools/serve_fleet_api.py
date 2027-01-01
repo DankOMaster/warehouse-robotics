@@ -3,9 +3,11 @@
 
 Wraps `valtoryn_facility.api.OrderService` in its stdlib HTTP server, using the
 same reference fleet and facility the coordination simulation uses. This is a
-development/demonstration surface for the order contract (FR-F7): in-memory
-state, no authentication, no TLS, loopback by default. It is not a production
-fleet-control service.
+development/demonstration surface for the order contract (FR-F7): state lives in
+memory unless ``--state-file`` is given, and the default bind is loopback.
+Authentication is off unless ``--token``, ``--token-file`` or
+``--credentials-file`` is given, and TLS is off unless ``--cert`` and ``--key``
+are given together. It is not a production fleet-control service.
 
 Order progress over HTTP follows the robot-gateway callbacks:
 
@@ -21,6 +23,7 @@ Usage:
   python tools/serve_fleet_api.py --port 9000 --facility facilities/warehouse_ref.yaml
   python tools/serve_fleet_api.py --quiet
   python tools/serve_fleet_api.py --self-check --port 0  # serve, GET /health, exit
+  python tools/serve_fleet_api.py --self-check --cert cert.pem --key key.pem  # over TLS
 
 Then, for example:
   curl -s -X POST http://127.0.0.1:8080/api/v1/orders \
@@ -33,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import ssl
 import sys
 import threading
 import urllib.error
@@ -284,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.self_check:
-        return _self_check(server)
+        return _self_check(server, cert=args.cert, configured_host=args.host)
 
     host, port = server.server_address[:2]
     print(f"facility : {facility.name} (map version {facility.facility_map_version})")
@@ -303,15 +307,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"auth     : credentials {described} (except /health)")
     elif token:
         print("auth     : bearer token required (except /health)")
+    else:
+        print("auth     : off (--token, --token-file or --credentials-file turn it on)")
     if args.cert:
         print(f"tls      : {args.cert} / {args.key}")
+    else:
+        print("tls      : off (--cert and --key turn it on)")
     print("endpoints: /health /facility /facility/map /dashboard/state /audit")
     print("           /orders /orders/{id} /orders/{id}/outcome")
     print("           /orders/{id}/verification /dispatch /robots /robots/{id}")
     print("           /robots/{id}/position /robots/{id}/completed")
     print("           /robots/{id}/connectivity /robots/{id}/telemetry")
     print("           /robots/{id}/hold/clear /snapshot /sim/control")
-    print("state is in-memory only; this is a development surface, not a service contract")
+    if args.state_file:
+        print(f"state    : persisted to {args.state_file}")
+    else:
+        print("state    : in-memory only (--state-file persists it)")
+    if args.history_db:
+        print(f"history  : {args.history_db}")
+    print("this is a development surface, not a service contract")
     if sim_controller is not None:
         sim_controller.start()
     try:
@@ -331,27 +345,77 @@ def main(argv: list[str] | None = None) -> int:
 SELF_CHECK_PAGES = ("/", "/wms", "/twin")
 
 
-def _self_check(server: FleetApiServer) -> int:
-    """Serve on loopback, request /health and each dashboard page, report real codes."""
+def _self_check_host(configured: str | None, bound: str) -> str:
+    """The name the check connects to, chosen so a certificate can match it.
+
+    A wildcard bind is not a name any certificate can carry, so the loopback of the same
+    address family is used. Any other bind keeps the host the operator configured, which is
+    the name a certificate is issued for; using the resolved address instead would reject a
+    perfectly valid certificate.
+    """
+    wildcard = ("", "0.0.0.0", "::")
+    if (configured or "") in wildcard or bound in wildcard:
+        return "::1" if ":" in (configured or bound) else "127.0.0.1"
+    return configured or bound
+
+
+def _self_check(
+    server: FleetApiServer,
+    cert: Path | None = None,
+    configured_host: str | None = None,
+) -> int:
+    """Serve on loopback, request /health and each dashboard page, report real codes.
+
+    With ``cert`` the requests go over TLS and the certificate is verified with hostname
+    checking on, so the check proves the server presents a certificate a client would accept.
+    The given file is trusted *in addition to* the system roots: a self-signed certificate
+    works, and so does a CA-issued one, without either turning verification off.
+    """
+    ok = True
+    context = None
+    if cert:
+        # Built before the server thread starts: an unreadable or unusable certificate must
+        # not leave a thread and a listening socket behind.
+        try:
+            context = ssl.create_default_context()
+            context.load_verify_locations(cafile=str(cert))
+        except (OSError, ssl.SSLError) as exc:
+            print(f"self-check: cannot use {cert} as a trust anchor: {exc}")
+            return 1
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    ok = True
     try:
-        host, port = server.server_address[:2]
-        base = f"http://{host}:{port}"
-        with urllib.request.urlopen(f"{base}{API_PREFIX}/health", timeout=10) as response:
-            payload = json.loads(response.read())
-            status = response.status
-        print(f"self-check: GET {API_PREFIX}/health -> {status} ({payload.get('status')})")
-        ok = status == 200 and payload.get("status") == "ok"
+        bound_host, port = server.server_address[:2]
+        host = _self_check_host(configured_host, str(bound_host))
+        host_part = f"[{host}]" if ":" in host else host
+        scheme = "https" if cert else "http"
+        base = f"{scheme}://{host_part}:{port}"
+        try:
+            with urllib.request.urlopen(
+                f"{base}{API_PREFIX}/health", timeout=10, context=context
+            ) as response:
+                payload = json.loads(response.read())
+                status = response.status
+            print(f"self-check: GET {API_PREFIX}/health -> {status} ({payload.get('status')})")
+            ok = status == 200 and payload.get("status") == "ok"
+        except urllib.error.HTTPError as exc:
+            print(f"self-check: GET {API_PREFIX}/health -> {exc.code}")
+            ok = False
+        except (urllib.error.URLError, ssl.SSLError, OSError) as exc:
+            print(f"self-check: GET {API_PREFIX}/health failed: {exc}")
+            return 1
         for page in SELF_CHECK_PAGES:
             try:
-                with urllib.request.urlopen(f"{base}{page}", timeout=10) as response:
+                with urllib.request.urlopen(
+                    f"{base}{page}", timeout=10, context=context
+                ) as response:
                     page_status = response.status
                     html = response.headers.get("Content-Type", "").startswith("text/html")
                     body = response.read(64).lstrip().lower()
             except urllib.error.HTTPError as exc:
                 page_status, html, body = exc.code, False, b""
+            except (urllib.error.URLError, ssl.SSLError, OSError):
+                page_status, html, body = 0, False, b""
             page_ok = page_status == 200 and html and body.startswith(b"<!doctype html")
             print(f"self-check: GET {page} -> {page_status} ({'html' if page_ok else 'NOT a page'})")
             ok = ok and page_ok
