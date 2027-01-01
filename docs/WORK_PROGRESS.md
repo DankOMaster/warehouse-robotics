@@ -4,6 +4,10 @@ Newest first. Each entry says what changed and links the pull request; results a
 [IMPLEMENTATION_STATUS.md](engineering/IMPLEMENTATION_STATUS.md), which is the source of truth for what is true now.
 Everything before 12 December 2026 is in the [archived log](archive/WORK_PROGRESS_2026_11_12.md).
 
+## 2027-01-01: contributor changes
+
+- evgeniia-dev renamed the forecast tab to "Forecasts" and made the operations panel show failed requests ([#631](https://github.com/valtoryn/warehouse-robotics/pull/631)). Checked in a browser with the simulator and with one request that was made to fail. The Node test of this change now runs with the Python tests.
+
 ## 2027-01-01: review of the hardware adapter, the operations panel and the forecasts
 
 The three large changes of panditbhavik15 ([#601](https://github.com/valtoryn/warehouse-robotics/pull/601), [#602](https://github.com/valtoryn/warehouse-robotics/pull/602), [#603](https://github.com/valtoryn/warehouse-robotics/pull/603)) were reviewed after their merge. No hardware was used.
